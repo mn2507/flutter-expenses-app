@@ -1,0 +1,466 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:home_widget/home_widget.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/catalog.dart';
+import '../../core/currencies.dart';
+import '../../core/dates.dart';
+import '../../data/models.dart';
+import '../../services/app_lock.dart';
+import '../../services/backup.dart';
+import '../../services/demo_data.dart';
+import '../../services/reminders.dart';
+import '../../services/quick_entry.dart';
+import '../../state/providers.dart';
+import '../app_keys.dart';
+import '../split/person_form.dart';
+import '../theme.dart';
+import '../widgets/adaptive.dart';
+import '../widgets/common.dart';
+import '../widgets/files.dart';
+import '../widgets/pickers.dart';
+import 'rates_screen.dart';
+
+const appVersion = '1.0.0';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  bool _lockAvailable = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    AppLock.available().then((v) {
+      if (mounted) setState(() => _lockAvailable = v);
+    });
+  }
+
+  Future<void> _change(AppSettings Function(AppSettings) edit) =>
+      ref.read(settingsProvider.notifier).change(edit);
+
+  Future<void> _syncReminders() =>
+      Reminders.sync(ref.read(settingsProvider), ref.read(recurringProvider));
+
+  /// Runs [work] with a progress bar and turns failures into a message.
+  Future<void> _run(Future<void> Function() work) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await work();
+    } on FormatException catch (e) {
+      toast(e.message);
+    } catch (e) {
+      toast('Something went wrong: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String get _stamp => DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+  Future<void> _backup() => _run(() async {
+    final bytes = await ref.read(backupProvider).exportJson();
+    final saved = await saveBytes('expense-backup-$_stamp.json', 'application/json', bytes);
+    if (saved) toast('Backup saved');
+  });
+
+  Future<void> _restore() async {
+    final ok = await confirm(
+      context,
+      title: 'Restore a backup?',
+      message: 'Everything in the app now is replaced by the content of the backup file.',
+      confirmLabel: 'Choose file',
+      destructive: false,
+    );
+    if (!ok) return;
+    await _run(() async {
+      final bytes = await pickFileBytes(['json']);
+      if (bytes == null) return;
+      await ref.read(backupProvider).restoreJson(bytes);
+      await _syncReminders();
+      toast('Backup restored');
+    });
+  }
+
+  Future<void> _exportCsv() => _run(() async {
+    final txns = ref.read(sortedTxnsProvider);
+    if (txns.isEmpty) {
+      toast('There are no transactions to export.');
+      return;
+    }
+    await shareBytes('transactions-$_stamp.csv', 'text/csv', ref.read(backupProvider).transactionsCsv(txns));
+  });
+
+  Future<void> _importCsv() async {
+    final account = await pickAccount(context, ref, title: 'Import into which account?');
+    if (account == null) return;
+    await _run(() async {
+      final bytes = await pickFileBytes(['csv', 'txt']);
+      if (bytes == null) return;
+      final result = await ref
+          .read(backupProvider)
+          .importTransactionsCsv(utf8.decode(bytes, allowMalformed: true), accountId: account.id);
+      toast(
+        'Imported ${result.imported} transactions'
+        '${result.skipped > 0 ? ', skipped ${result.skipped} rows' : ''}'
+        '${result.createdCategories > 0 ? ', added ${result.createdCategories} categories' : ''}.',
+      );
+    });
+  }
+
+  Future<void> _erase() async {
+    final ok = await confirm(
+      context,
+      title: 'Erase everything?',
+      message:
+          'All accounts, transactions, budgets, friends and bills are deleted from this device. '
+          'This cannot be undone. Save a backup first if you might want them back.',
+      confirmLabel: 'Erase everything',
+    );
+    if (!ok) return;
+    await _run(() async {
+      await ref.read(backupProvider).eraseAll();
+      await _syncReminders();
+      toast('Everything was erased');
+    });
+  }
+
+  Future<void> _toggleLock(bool on) async {
+    if (on) {
+      final ok = await AppLock.unlock(reason: 'Confirm to turn on the app lock');
+      if (!ok) return;
+    }
+    await _change((s) => s.copyWith(lockEnabled: on));
+  }
+
+  Future<void> _toggleReminder(bool on) async {
+    if (on && !await Reminders.requestPermission()) {
+      toast('Allow notifications for this app in system settings first.');
+      return;
+    }
+    await _change((s) => s.copyWith(dailyReminder: on));
+    await _syncReminders();
+  }
+
+  Future<void> _pickReminderTime(AppSettings s) async {
+    final t = await showTimePicker(
+      context: context,
+      useRootNavigator: true,
+      initialTime: TimeOfDay(hour: s.reminderHour, minute: s.reminderMinute),
+    );
+    if (t == null) return;
+    await _change((x) => x.copyWith(reminderHour: t.hour, reminderMinute: t.minute));
+    await _syncReminders();
+  }
+
+  Future<void> _pickBaseCurrency(AppSettings s) async {
+    final c = await pickCurrency(context, ref, selected: s.baseCurrency);
+    if (c == null || c == s.baseCurrency) return;
+    await _change((x) => x.copyWith(baseCurrency: c));
+    toast('Totals and reports now show in $c. Amounts already recorded keep their own currency.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(settingsProvider);
+    final me = ref.watch(meProvider);
+    final accounts = ref.watch(accountMapProvider);
+    final rates = ref.watch(ratesProvider);
+    final isEmpty = ref.watch(transactionsProvider).isEmpty && ref.watch(accountsProvider).isEmpty;
+    final base = currencyOf(s.baseCurrency);
+    final muted = context.scheme.onSurfaceVariant;
+    const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+    Widget header(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 22, 16, 6),
+      child: Text(text, style: context.text.labelLarge?.copyWith(color: context.scheme.primary)),
+    );
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Settings'),
+        bottom: _busy
+            ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator(minHeight: 3))
+            : null,
+      ),
+      body: ContentWidth(
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 40),
+          children: [
+            ListTile(
+              leading: PersonAvatar(me, size: 48),
+              title: Text(me.name == 'You' ? 'Add your name' : me.name),
+              subtitle: const Text('How you appear on shared bills'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => openPersonForm(context, existing: me),
+            ),
+
+            header('Appearance'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: SegmentedButton<AppThemeMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: AppThemeMode.system,
+                    label: Text('System'),
+                    icon: Icon(Icons.brightness_auto_rounded),
+                  ),
+                  ButtonSegment(
+                    value: AppThemeMode.light,
+                    label: Text('Light'),
+                    icon: Icon(Icons.light_mode_rounded),
+                  ),
+                  ButtonSegment(value: AppThemeMode.dark, label: Text('Dark'), icon: Icon(Icons.dark_mode_rounded)),
+                ],
+                selected: {s.themeMode},
+                showSelectedIcon: false,
+                onSelectionChanged: (v) => _change((x) => x.copyWith(themeMode: v.first)),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final e in themeSeeds.entries)
+                    Tooltip(
+                      message: e.key,
+                      child: GestureDetector(
+                        onTap: () => _change((x) => x.copyWith(seedColor: argb(e.value), useDynamicColor: false)),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: e.value,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: !s.useDynamicColor && s.seedColor == argb(e.value)
+                                  ? context.scheme.onSurface
+                                  : Colors.transparent,
+                              width: 3,
+                            ),
+                          ),
+                          child: !s.useDynamicColor && s.seedColor == argb(e.value)
+                              ? const Icon(Icons.check_rounded, color: Colors.white, size: 20)
+                              : null,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+              SwitchListTile(
+                secondary: const Icon(Icons.wallpaper_rounded),
+                title: const Text('Match my wallpaper'),
+                subtitle: const Text('Uses your phone\'s colors on Android 12 and newer.'),
+                value: s.useDynamicColor,
+                onChanged: (v) => _change((x) => x.copyWith(useDynamicColor: v)),
+              ),
+            SwitchListTile(
+              secondary: const Icon(Icons.contrast_rounded),
+              title: const Text('True black in dark mode'),
+              subtitle: const Text('Saves battery on OLED screens.'),
+              value: s.amoled,
+              onChanged: (v) => _change((x) => x.copyWith(amoled: v)),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.vibration_rounded),
+              title: const Text('Vibrate on taps'),
+              value: s.haptics,
+              onChanged: (v) => _change((x) => x.copyWith(haptics: v)),
+            ),
+
+            header('Money'),
+            ListTile(
+              leading: const Icon(Icons.payments_rounded),
+              title: const Text('Main currency'),
+              subtitle: Text('${base.flag}  ${base.code} · ${base.name}'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _pickBaseCurrency(s),
+            ),
+            ListTile(
+              leading: const Icon(Icons.currency_exchange_rounded),
+              title: const Text('Exchange rates'),
+              subtitle: Text(
+                rates.isLive ? 'Updated ${relativeDays(rates.fetchedAt!)}' : 'Not downloaded yet',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => openPage<void>(context, const RatesScreen()),
+            ),
+            ListTile(
+              leading: const Icon(Icons.account_balance_wallet_rounded),
+              title: const Text('Default account'),
+              subtitle: Text(accounts[s.defaultAccountId]?.name ?? 'The first account'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                final a = await pickAccount(context, ref, selected: s.defaultAccountId, title: 'Default account');
+                if (a != null) await _change((x) => x.copyWith(defaultAccountId: a.id));
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.view_week_rounded),
+              title: const Text('Week starts on'),
+              trailing: DropdownButton<int>(
+                value: s.firstDayOfWeek,
+                underline: const SizedBox.shrink(),
+                items: [
+                  for (final d in const [1, 6, 7]) DropdownMenuItem(value: d, child: Text(weekdays[d - 1])),
+                ],
+                onChanged: (v) => _change((x) => x.copyWith(firstDayOfWeek: v)),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.calendar_month_rounded),
+              title: const Text('Month starts on day'),
+              subtitle: const Text('Set this to your payday to budget from pay to pay.'),
+              trailing: DropdownButton<int>(
+                value: s.monthStartDay,
+                underline: const SizedBox.shrink(),
+                menuMaxHeight: 320,
+                items: [for (var d = 1; d <= 28; d++) DropdownMenuItem(value: d, child: Text('$d'))],
+                onChanged: (v) => _change((x) => x.copyWith(monthStartDay: v)),
+              ),
+            ),
+
+            header('Privacy'),
+            SwitchListTile(
+              secondary: const Icon(Icons.visibility_off_rounded),
+              title: const Text('Hide amounts'),
+              subtitle: const Text('Shows dots instead of numbers, handy in public.'),
+              value: s.hideAmounts,
+              onChanged: (v) => _change((x) => x.copyWith(hideAmounts: v)),
+            ),
+            if (_lockAvailable)
+              SwitchListTile(
+                secondary: const Icon(Icons.fingerprint_rounded),
+                title: const Text('App lock'),
+                subtitle: const Text('Ask for your fingerprint, face or screen lock to open the app.'),
+                value: s.lockEnabled,
+                onChanged: _toggleLock,
+              ),
+
+            if (Reminders.supported) ...[
+              header('Reminders'),
+              SwitchListTile(
+                secondary: const Icon(Icons.notifications_active_rounded),
+                title: const Text('Daily reminder'),
+                subtitle: const Text('A nudge to record the day\'s spending.'),
+                value: s.dailyReminder,
+                onChanged: _toggleReminder,
+              ),
+              if (s.dailyReminder)
+                ListTile(
+                  leading: const Icon(Icons.schedule_rounded),
+                  title: const Text('Remind me at'),
+                  trailing: Text(
+                    TimeOfDay(hour: s.reminderHour, minute: s.reminderMinute).format(context),
+                    style: context.text.titleSmall,
+                  ),
+                  onTap: () => _pickReminderTime(s),
+                ),
+            ],
+
+            if (QuickEntry.supported) ...[
+              header('Widgets'),
+              if (defaultTargetPlatform == TargetPlatform.android)
+                ListTile(
+                  leading: const Icon(Icons.widgets_rounded),
+                  title: const Text('Add the quick-add widget'),
+                  subtitle: const Text('Puts add, scan and split buttons on your home screen.'),
+                  onTap: () async {
+                    if (await HomeWidget.isRequestPinWidgetSupported() ?? false) {
+                      await HomeWidget.requestPinWidget(androidName: 'QuickAddWidgetProvider');
+                    } else {
+                      toast('Long-press your home screen, choose Widgets and find Expense Tracker.');
+                    }
+                  },
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                child: Text(
+                  defaultTargetPlatform == TargetPlatform.android
+                      ? 'For the lock screen, add the widget from your phone\'s lock screen settings where the '
+                            'phone supports it. You can also long-press the app icon for shortcuts.'
+                      : 'Long-press your Home Screen or Lock Screen, tap Edit, and add Expense Tracker. '
+                            'You can also long-press the app icon for shortcuts.',
+                  style: context.text.bodySmall?.copyWith(color: muted),
+                ),
+              ),
+            ],
+
+            header('Your data'),
+            ListTile(
+              leading: const Icon(Icons.cloud_download_rounded),
+              title: const Text('Save a backup'),
+              subtitle: Text(
+                s.lastBackupAt == null
+                    ? 'One file with everything, including receipt photos.'
+                    : 'Last saved ${relativeDays(s.lastBackupAt!)}',
+              ),
+              onTap: _backup,
+            ),
+            ListTile(
+              leading: const Icon(Icons.settings_backup_restore_rounded),
+              title: const Text('Restore a backup'),
+              onTap: _restore,
+            ),
+            ListTile(
+              leading: const Icon(Icons.table_view_rounded),
+              title: const Text('Export transactions as a spreadsheet'),
+              subtitle: const Text('A CSV file for Excel, Numbers or Google Sheets.'),
+              onTap: _exportCsv,
+            ),
+            ListTile(
+              leading: const Icon(Icons.upload_file_rounded),
+              title: const Text('Import transactions from CSV'),
+              subtitle: const Text('Needs Date and Amount columns. Category, Payee, Note and Type are optional.'),
+              onTap: _importCsv,
+            ),
+            if (isEmpty)
+              ListTile(
+                leading: const Icon(Icons.auto_awesome_rounded),
+                title: const Text('Load sample data'),
+                subtitle: const Text('Three months of made-up activity to explore the app with.'),
+                onTap: () => _run(() async {
+                  await ref.read(demoDataProvider).load();
+                  toast('Sample data loaded');
+                }),
+              ),
+            ListTile(
+              leading: Icon(Icons.delete_forever_rounded, color: context.scheme.error),
+              title: Text('Erase everything', style: TextStyle(color: context.scheme.error)),
+              onTap: _erase,
+            ),
+
+            header('About'),
+            ListTile(
+              leading: const Icon(Icons.info_outline_rounded),
+              title: const Text('Expense Tracker'),
+              subtitle: const Text('Version $appVersion. Your data stays on this device.'),
+              onTap: () => showLicensePage(
+                context: context,
+                applicationName: 'Expense Tracker',
+                applicationVersion: appVersion,
+                useRootNavigator: true,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
