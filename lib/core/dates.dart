@@ -16,8 +16,7 @@ class DateRange {
   DateRange get previous => DateRange(start.subtract(end.difference(start)), start);
 
   @override
-  bool operator ==(Object other) =>
-      other is DateRange && other.start == start && other.end == end;
+  bool operator ==(Object other) => other is DateRange && other.start == start && other.end == end;
 
   @override
   int get hashCode => Object.hash(start, end);
@@ -40,8 +39,7 @@ DateTime dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
 
 DateTime today() => dayOf(DateTime.now());
 
-bool isSameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
+bool isSameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
 int daysInMonth(int year, int month) => DateTime(year, month + 1, 0).day;
 
@@ -71,12 +69,7 @@ DateTime startOfMonth(DateTime d, [int startDay = 1]) {
 }
 
 /// The range of [period] that contains [anchor].
-DateRange rangeFor(
-  Period period,
-  DateTime anchor, {
-  int firstDayOfWeek = 1,
-  int monthStartDay = 1,
-}) {
+DateRange rangeFor(Period period, DateTime anchor, {int firstDayOfWeek = 1, int monthStartDay = 1}) {
   final a = dayOf(anchor);
   switch (period) {
     case Period.day:
@@ -154,9 +147,8 @@ String friendlyDay(DateTime d) {
   return DateFormat('EEE, d MMM y').format(d);
 }
 
-String shortDate(DateTime d) => d.year == DateTime.now().year
-    ? DateFormat.MMMd().format(d)
-    : DateFormat.yMMMd().format(d);
+String shortDate(DateTime d) =>
+    d.year == DateTime.now().year ? DateFormat.MMMd().format(d) : DateFormat.yMMMd().format(d);
 
 String timeOfDay(DateTime d) => DateFormat.jm().format(d);
 

@@ -23,13 +23,7 @@ Future<void> addRecurring(BuildContext context, WidgetRef ref) async {
   await openModal<void>(context, TxnForm(onSubmit: (t) => template = t));
   final t = template;
   if (t == null || !context.mounted) return;
-  final rule = Recurring(
-    id: newId(),
-    template: t,
-    frequency: Frequency.monthly,
-    startDate: t.date,
-    nextDate: t.date,
-  );
+  final rule = Recurring(id: newId(), template: t, frequency: Frequency.monthly, startDate: t.date, nextDate: t.date);
   await openModal<void>(context, _ScheduleForm(rule: rule, isNew: true), maxWidth: 480);
 }
 
@@ -212,9 +206,13 @@ void _showActions(BuildContext context, WidgetRef ref, Recurring r) {
               TxnForm(
                 template: r.template,
                 type: r.template.type,
-                onSubmit: (t) => ref.read(recurringProvider.notifier).upsert(
-                  r.copyWith(template: t.copyWith(id: r.template.id, date: r.template.date)),
-                ),
+                onSubmit: (t) => ref
+                    .read(recurringProvider.notifier)
+                    .upsert(
+                      r.copyWith(
+                        template: t.copyWith(id: r.template.id, date: r.template.date),
+                      ),
+                    ),
               ),
             );
           },
@@ -271,21 +269,23 @@ class _ScheduleFormState extends ConsumerState<_ScheduleForm> {
 
   Future<void> _save() async {
     final r = widget.rule;
-    await ref.read(recurringProvider.notifier).upsert(
-      Recurring(
-        id: r.id,
-        template: r.template,
-        frequency: _frequency,
-        interval: _interval,
-        // The start date fixes the day of the month a monthly rule falls on.
-        startDate: _next,
-        endDate: _end,
-        nextDate: _next,
-        autoPost: _auto,
-        remindDaysBefore: _remind,
-        active: r.active,
-      ),
-    );
+    await ref
+        .read(recurringProvider.notifier)
+        .upsert(
+          Recurring(
+            id: r.id,
+            template: r.template,
+            frequency: _frequency,
+            interval: _interval,
+            // The start date fixes the day of the month a monthly rule falls on.
+            startDate: _next,
+            endDate: _end,
+            nextDate: _next,
+            autoPost: _auto,
+            remindDaysBefore: _remind,
+            active: r.active,
+          ),
+        );
     if (!mounted) return;
     Navigator.pop(context);
     if (widget.isNew) {
@@ -363,10 +363,7 @@ class _ScheduleFormState extends ConsumerState<_ScheduleForm> {
               value: _end == null ? 'Never' : friendlyDay(_end!),
               trailing: _end == null
                   ? null
-                  : IconButton(
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: () => setState(() => _end = null),
-                    ),
+                  : IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _end = null)),
               onTap: () async {
                 final d = await pickDate(context, _end ?? _next, first: _next);
                 if (d != null) setState(() => _end = d);

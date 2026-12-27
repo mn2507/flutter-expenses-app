@@ -29,10 +29,7 @@ Future<void> openSettleUp(BuildContext context, WidgetRef ref, {String? friendId
   final suggestions = <_Suggestion>[];
   if (groupId != null) {
     final group = ref.read(groupMapProvider)[groupId];
-    final debts = groupDebts(
-      ref.read(groupExpensesProvider(groupId)),
-      simplify: group?.simplifyDebts ?? true,
-    );
+    final debts = groupDebts(ref.read(groupExpensesProvider(groupId)), simplify: group?.simplifyDebts ?? true);
     // My own debts first.
     debts.sort((a, b) {
       final am = a.from == me || a.to == me ? 0 : 1;
@@ -152,16 +149,18 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
     }
     if (_saving) return;
     setState(() => _saving = true);
-    await ref.read(actionsProvider).settleUp(
-      from: _debt.from,
-      to: _debt.to,
-      amount: amount,
-      currency: _debt.currency,
-      groupId: widget.suggestion.groupId,
-      date: _date,
-      myAccountId: _accountId,
-      note: _note.text.trim(),
-    );
+    await ref
+        .read(actionsProvider)
+        .settleUp(
+          from: _debt.from,
+          to: _debt.to,
+          amount: amount,
+          currency: _debt.currency,
+          groupId: widget.suggestion.groupId,
+          date: _date,
+          myAccountId: _accountId,
+          note: _note.text.trim(),
+        );
     tapFeedback(ref);
     if (!mounted) return;
     Navigator.pop(context);

@@ -209,9 +209,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
     // adjustment so history stays intact.
     final current = a == null ? null : (ref.read(balancesProvider)[a.id] ?? 0);
     _balance = TextEditingController(text: current == null ? '' : plainAmount(current, a!.currency));
-    _limit = TextEditingController(
-      text: a?.creditLimit == null ? '' : plainAmount(a!.creditLimit!, a.currency),
-    );
+    _limit = TextEditingController(text: a?.creditLimit == null ? '' : plainAmount(a!.creditLimit!, a.currency));
   }
 
   @override
@@ -255,20 +253,22 @@ class _AccountFormState extends ConsumerState<AccountForm> {
       final current = ref.read(balancesProvider)[old.id] ?? 0;
       final diff = typed - current;
       if (diff != 0) {
-        await ref.read(actionsProvider).saveTxn(
-          Txn(
-            id: newId(),
-            type: diff > 0 ? TxType.income : TxType.expense,
-            amount: diff.abs(),
-            currency: _currency,
-            accountId: account.id,
-            accountAmount: diff.abs(),
-            date: DateTime.now(),
-            payee: 'Balance adjustment',
-            excludeFromReports: true,
-            createdAt: DateTime.now(),
-          ),
-        );
+        await ref
+            .read(actionsProvider)
+            .saveTxn(
+              Txn(
+                id: newId(),
+                type: diff > 0 ? TxType.income : TxType.expense,
+                amount: diff.abs(),
+                currency: _currency,
+                accountId: account.id,
+                accountAmount: diff.abs(),
+                date: DateTime.now(),
+                payee: 'Balance adjustment',
+                excludeFromReports: true,
+                createdAt: DateTime.now(),
+              ),
+            );
       }
     } else if (ref.read(settingsProvider).defaultAccountId == null) {
       await ref.read(settingsProvider.notifier).change((s) => s.copyWith(defaultAccountId: account.id));
@@ -278,10 +278,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
 
   Future<void> _delete() async {
     final a = widget.existing!;
-    final count = ref
-        .read(transactionsProvider)
-        .where((t) => t.accountId == a.id || t.toAccountId == a.id)
-        .length;
+    final count = ref.read(transactionsProvider).where((t) => t.accountId == a.id || t.toAccountId == a.id).length;
     final ok = await confirm(
       context,
       title: 'Delete "${a.name}"?',
@@ -304,11 +301,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
         title: Text(old == null ? 'New account' : 'Edit account'),
         actions: [
           if (old != null)
-            IconButton(
-              tooltip: 'Delete account',
-              icon: const Icon(Icons.delete_outline_rounded),
-              onPressed: _delete,
-            ),
+            IconButton(tooltip: 'Delete account', icon: const Icon(Icons.delete_outline_rounded), onPressed: _delete),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: FilledButton(onPressed: _save, child: const Text('Save')),
@@ -388,10 +381,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
               TextField(
                 controller: _limit,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(
-                  labelText: 'Credit limit (optional)',
-                  prefixText: '${currency.symbol} ',
-                ),
+                decoration: InputDecoration(labelText: 'Credit limit (optional)', prefixText: '${currency.symbol} '),
               ),
             ],
             const SizedBox(height: 20),

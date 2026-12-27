@@ -35,16 +35,15 @@ class Person implements Entity {
 
   String get firstName => name.trim().split(RegExp(r'\s+')).first;
 
-  Person copyWith({String? name, String? email, String? phone, int? color, String? note}) =>
-      Person(
-        id: id,
-        name: name ?? this.name,
-        email: email ?? this.email,
-        phone: phone ?? this.phone,
-        color: color ?? this.color,
-        isMe: isMe,
-        note: note ?? this.note,
-      );
+  Person copyWith({String? name, String? email, String? phone, int? color, String? note}) => Person(
+    id: id,
+    name: name ?? this.name,
+    email: email ?? this.email,
+    phone: phone ?? this.phone,
+    color: color ?? this.color,
+    isMe: isMe,
+    note: note ?? this.note,
+  );
 
   factory Person.fromJson(Json j) => Person(
     id: str(j, 'id'),
@@ -57,15 +56,7 @@ class Person implements Entity {
   );
 
   @override
-  Json toJson() => {
-    'id': id,
-    'name': name,
-    'email': email,
-    'phone': phone,
-    'color': color,
-    'isMe': isMe,
-    'note': note,
-  };
+  Json toJson() => {'id': id, 'name': name, 'email': email, 'phone': phone, 'color': color, 'isMe': isMe, 'note': note};
 }
 
 enum GroupType { trip, home, couple, friends, work, event, other }
@@ -220,12 +211,8 @@ class Share {
 
   int get net => paid - owed;
 
-  Share copyWith({int? paid, int? owed, double? weight}) => Share(
-    personId: personId,
-    paid: paid ?? this.paid,
-    owed: owed ?? this.owed,
-    weight: weight ?? this.weight,
-  );
+  Share copyWith({int? paid, int? owed, double? weight}) =>
+      Share(personId: personId, paid: paid ?? this.paid, owed: owed ?? this.owed, weight: weight ?? this.weight);
 
   factory Share.fromJson(Json j) => Share(
     personId: str(j, 'personId'),
@@ -245,17 +232,11 @@ class SplitItem {
   final int amount;
   final List<String> personIds;
 
-  SplitItem copyWith({String? name, int? amount, List<String>? personIds}) => SplitItem(
-    name: name ?? this.name,
-    amount: amount ?? this.amount,
-    personIds: personIds ?? this.personIds,
-  );
+  SplitItem copyWith({String? name, int? amount, List<String>? personIds}) =>
+      SplitItem(name: name ?? this.name, amount: amount ?? this.amount, personIds: personIds ?? this.personIds);
 
-  factory SplitItem.fromJson(Json j) => SplitItem(
-    name: str(j, 'name'),
-    amount: integer(j, 'amount'),
-    personIds: strings(j, 'personIds'),
-  );
+  factory SplitItem.fromJson(Json j) =>
+      SplitItem(name: str(j, 'name'), amount: integer(j, 'amount'), personIds: strings(j, 'personIds'));
 
   Json toJson() => {'name': name, 'amount': amount, 'personIds': personIds};
 }
@@ -267,8 +248,7 @@ class Comment {
   final String text;
   final DateTime at;
 
-  factory Comment.fromJson(Json j) =>
-      Comment(personId: str(j, 'personId'), text: str(j, 'text'), at: dt(j, 'at'));
+  factory Comment.fromJson(Json j) => Comment(personId: str(j, 'personId'), text: str(j, 'text'), at: dt(j, 'at'));
 
   Json toJson() => {'personId': personId, 'text': text, 'at': iso(at)};
 }
@@ -331,7 +311,10 @@ class SharedExpense implements Entity {
     return null;
   }
 
-  List<Share> get payers => [for (final s in shares) if (s.paid > 0) s];
+  List<Share> get payers => [
+    for (final s in shares)
+      if (s.paid > 0) s,
+  ];
 
   SharedExpense copyWith({
     List<Comment>? comments,

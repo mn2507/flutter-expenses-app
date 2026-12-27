@@ -115,9 +115,7 @@ class BudgetCard extends ConsumerWidget {
                 status.isOver
                     ? '${formatMoney(-status.remaining, b.currency)} over'
                     : '${formatMoney(status.remaining, b.currency)} left',
-                style: context.text.labelLarge?.copyWith(
-                  color: status.isOver ? context.colors.expense : null,
-                ),
+                style: context.text.labelLarge?.copyWith(color: status.isOver ? context.colors.expense : null),
               ),
             ],
           ),
@@ -141,7 +139,10 @@ class BudgetsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final statuses = ref.watch(budgetStatusesProvider);
-    final archived = [for (final b in ref.watch(budgetsProvider)) if (b.archived) b];
+    final archived = [
+      for (final b in ref.watch(budgetsProvider))
+        if (b.archived) b,
+    ];
     return Scaffold(
       appBar: AppBar(title: const Text('Budgets')),
       floatingActionButton: FloatingActionButton.extended(
@@ -238,21 +239,23 @@ class _BudgetFormState extends ConsumerState<BudgetForm> {
           : _categories.map((id) => categories[id]?.name).nonNulls.take(2).join(' & ');
     }
     final old = widget.existing;
-    await ref.read(budgetsProvider.notifier).upsert(
-      Budget(
-        id: old?.id ?? newId(),
-        name: name,
-        amount: amount,
-        currency: _currency,
-        period: _period,
-        categoryIds: _categories.toList(),
-        startDate: _start,
-        endDate: _period == BudgetPeriod.once ? _end : null,
-        rollover: _period != BudgetPeriod.once && _rollover,
-        alertPercent: _alert.round(),
-        archived: _archived,
-      ),
-    );
+    await ref
+        .read(budgetsProvider.notifier)
+        .upsert(
+          Budget(
+            id: old?.id ?? newId(),
+            name: name,
+            amount: amount,
+            currency: _currency,
+            period: _period,
+            categoryIds: _categories.toList(),
+            startDate: _start,
+            endDate: _period == BudgetPeriod.once ? _end : null,
+            rollover: _period != BudgetPeriod.once && _rollover,
+            alertPercent: _alert.round(),
+            archived: _archived,
+          ),
+        );
     if (mounted) Navigator.pop(context);
   }
 
@@ -300,10 +303,7 @@ class _BudgetFormState extends ConsumerState<BudgetForm> {
                     autofocus: old == null,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     style: context.text.headlineSmall,
-                    decoration: InputDecoration(
-                      labelText: 'Limit',
-                      prefixText: '${currencyOf(_currency).symbol} ',
-                    ),
+                    decoration: InputDecoration(labelText: 'Limit', prefixText: '${currencyOf(_currency).symbol} '),
                   ),
                 ),
                 const SizedBox(width: 10),

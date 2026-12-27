@@ -17,9 +17,7 @@ SharedExpense bill(
   amount: amount,
   currency: currency,
   date: DateTime(2026, 1, 1),
-  shares: [
-    for (final e in shares.entries) Share(personId: e.key, paid: e.value[0], owed: e.value[1]),
-  ],
+  shares: [for (final e in shares.entries) Share(personId: e.key, paid: e.value[0], owed: e.value[1])],
   isPayment: payment,
   createdAt: DateTime(2026, 1, 1),
 );
@@ -33,22 +31,12 @@ void main() {
       expect(r.ok, isTrue);
       expect(r.owed, [334, 333, 333]);
 
-      final two = computeOwed(
-        method: SplitMethod.equal,
-        total: 1000,
-        people: people,
-        included: {'me', 'bob'},
-      );
+      final two = computeOwed(method: SplitMethod.equal, total: 1000, people: people, included: {'me', 'bob'});
       expect(two.owed, [500, 0, 500]);
     });
 
     test('exact amounts must add up', () {
-      final bad = computeOwed(
-        method: SplitMethod.exact,
-        total: 1000,
-        people: people,
-        weights: {'me': 500, 'ann': 300},
-      );
+      final bad = computeOwed(method: SplitMethod.exact, total: 1000, people: people, weights: {'me': 500, 'ann': 300});
       expect(bad.ok, isFalse);
       final good = computeOwed(
         method: SplitMethod.exact,
@@ -61,12 +49,7 @@ void main() {
 
     test('percentages must total 100', () {
       expect(
-        computeOwed(
-          method: SplitMethod.percent,
-          total: 1000,
-          people: people,
-          weights: {'me': 50, 'ann': 30},
-        ).ok,
+        computeOwed(method: SplitMethod.percent, total: 1000, people: people, weights: {'me': 50, 'ann': 30}).ok,
         isFalse,
       );
       expect(
@@ -91,20 +74,10 @@ void main() {
     });
 
     test('adjustment splits the rest equally', () {
-      final r = computeOwed(
-        method: SplitMethod.adjustment,
-        total: 1000,
-        people: people,
-        weights: {'ann': 100},
-      );
+      final r = computeOwed(method: SplitMethod.adjustment, total: 1000, people: people, weights: {'ann': 100});
       expect(r.owed, [300, 400, 300]);
       expect(
-        computeOwed(
-          method: SplitMethod.adjustment,
-          total: 100,
-          people: people,
-          weights: {'ann': 500},
-        ).ok,
+        computeOwed(method: SplitMethod.adjustment, total: 100, people: people, weights: {'ann': 500}).ok,
         isFalse,
       );
     });
@@ -213,14 +186,7 @@ void main() {
   });
 
   group('mirroring into my accounts', () {
-    const account = Account(
-      id: 'acc',
-      name: 'Bank',
-      type: AccountType.bank,
-      currency: 'USD',
-      color: 0,
-      icon: 'bank',
-    );
+    const account = Account(id: 'acc', name: 'Bank', type: AccountType.bank, currency: 'USD', color: 0, icon: 'bank');
     const fx = Fx(Rates(), 'USD');
 
     test('paying the whole bill records my share and what I lent', () {

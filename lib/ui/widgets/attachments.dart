@@ -8,14 +8,11 @@ import '../theme.dart';
 import 'adaptive.dart';
 
 /// Loads the bytes of a stored receipt photo.
-final attachmentProvider = FutureProvider.family<Uint8List?, String>(
-  (ref, id) => ref.watch(dbProvider).readFile(id),
-);
+final attachmentProvider = FutureProvider.family<Uint8List?, String>((ref, id) => ref.watch(dbProvider).readFile(id));
 
 /// Whether this device can take a photo from inside the app.
 bool get hasCamera =>
-    !kIsWeb &&
-    (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+    !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
 /// Lets the user take a photo or choose one. Returns its bytes, shrunk to a
 /// size that keeps receipts readable without filling the phone.
@@ -108,15 +105,8 @@ void showPhoto(BuildContext context, Uint8List bytes) {
       fullscreenDialog: true,
       builder: (context) => Scaffold(
         backgroundColor: Colors.black,
-        appBar: AppBar(
-          backgroundColor: Colors.black,
-          foregroundColor: Colors.white,
-          title: const Text('Receipt'),
-        ),
-        body: InteractiveViewer(
-          maxScale: 6,
-          child: Center(child: Image.memory(bytes)),
-        ),
+        appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: const Text('Receipt')),
+        body: InteractiveViewer(maxScale: 6, child: Center(child: Image.memory(bytes))),
       ),
     ),
   );

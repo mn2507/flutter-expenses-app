@@ -49,11 +49,7 @@ class _GroupFormState extends ConsumerState<GroupForm> {
 
   Future<void> _pickMembers() async {
     final me = ref.read(meProvider).id;
-    final picked = await pickPeople(
-      context,
-      selected: {..._members}..remove(me),
-      title: 'Group members',
-    );
+    final picked = await pickPeople(context, selected: {..._members}..remove(me), title: 'Group members');
     if (picked == null) return;
     final old = widget.existing;
     if (old != null) {
@@ -65,7 +61,9 @@ class _GroupFormState extends ConsumerState<GroupForm> {
       final dropped = _members.difference({...picked, me}).intersection(onBills);
       if (dropped.isNotEmpty) {
         final people = ref.read(personMapProvider);
-        toast('${dropped.map((id) => people[id]?.firstName ?? '?').join(', ')} still on bills here, so kept in the group.');
+        toast(
+          '${dropped.map((id) => people[id]?.firstName ?? '?').join(', ')} still on bills here, so kept in the group.',
+        );
         picked.addAll(dropped);
       }
     }

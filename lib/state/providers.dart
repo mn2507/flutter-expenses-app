@@ -60,14 +60,23 @@ class Collection<T extends Entity> extends Notifier<List<T>> {
   }
 
   Future<void> remove(String id) async {
-    state = [for (final e in state) if (e.id != id) e];
+    state = [
+      for (final e in state)
+        if (e.id != id) e,
+    ];
     await _db.delete(store, id);
   }
 
   Future<void> removeWhere(bool Function(T) test) async {
-    final gone = [for (final e in state) if (test(e)) e.id];
+    final gone = [
+      for (final e in state)
+        if (test(e)) e.id,
+    ];
     if (gone.isEmpty) return;
-    state = [for (final e in state) if (!test(e)) e];
+    state = [
+      for (final e in state)
+        if (!test(e)) e,
+    ];
     await _db.deleteAll(store, gone);
   }
 
@@ -89,21 +98,13 @@ final CollectionProvider<Category> categoriesProvider = NotifierProvider(
 final CollectionProvider<Txn> transactionsProvider = NotifierProvider(
   () => Collection(Stores.transactions, Txn.fromJson),
 );
-final CollectionProvider<Budget> budgetsProvider = NotifierProvider(
-  () => Collection(Stores.budgets, Budget.fromJson),
-);
+final CollectionProvider<Budget> budgetsProvider = NotifierProvider(() => Collection(Stores.budgets, Budget.fromJson));
 final CollectionProvider<Recurring> recurringProvider = NotifierProvider(
   () => Collection(Stores.recurring, Recurring.fromJson),
 );
-final CollectionProvider<Goal> goalsProvider = NotifierProvider(
-  () => Collection(Stores.goals, Goal.fromJson),
-);
-final CollectionProvider<Person> peopleProvider = NotifierProvider(
-  () => Collection(Stores.people, Person.fromJson),
-);
-final CollectionProvider<Group> groupsProvider = NotifierProvider(
-  () => Collection(Stores.groups, Group.fromJson),
-);
+final CollectionProvider<Goal> goalsProvider = NotifierProvider(() => Collection(Stores.goals, Goal.fromJson));
+final CollectionProvider<Person> peopleProvider = NotifierProvider(() => Collection(Stores.people, Person.fromJson));
+final CollectionProvider<Group> groupsProvider = NotifierProvider(() => Collection(Stores.groups, Group.fromJson));
 final CollectionProvider<SharedExpense> sharedExpensesProvider = NotifierProvider(
   () => Collection(Stores.sharedExpenses, SharedExpense.fromJson),
 );
@@ -126,18 +127,14 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   /// Remembers [code] at the front of the recently used currencies.
   Future<void> touchCurrency(String code) => change(
-    (s) => s.copyWith(
-      recentCurrencies: [code, ...s.recentCurrencies.where((c) => c != code)].take(6).toList(),
-    ),
+    (s) => s.copyWith(recentCurrencies: [code, ...s.recentCurrencies.where((c) => c != code)].take(6).toList()),
   );
 }
 
 final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);
 
 /// Downloads the latest rates. Replaced with a fake in tests.
-final ratesFetcherProvider = Provider<Future<Map<String, double>> Function()>(
-  (ref) => fetchLatestRates,
-);
+final ratesFetcherProvider = Provider<Future<Map<String, double>> Function()>((ref) => fetchLatestRates);
 
 class RatesNotifier extends Notifier<Rates> {
   @override
@@ -202,17 +199,16 @@ final categoryMapProvider = Provider<Map<String, Category>>(
   (ref) => {for (final c in ref.watch(categoriesProvider)) c.id: c},
 );
 
-final personMapProvider = Provider<Map<String, Person>>(
-  (ref) => {for (final p in ref.watch(peopleProvider)) p.id: p},
-);
+final personMapProvider = Provider<Map<String, Person>>((ref) => {for (final p in ref.watch(peopleProvider)) p.id: p});
 
-final groupMapProvider = Provider<Map<String, Group>>(
-  (ref) => {for (final g in ref.watch(groupsProvider)) g.id: g},
-);
+final groupMapProvider = Provider<Map<String, Group>>((ref) => {for (final g in ref.watch(groupsProvider)) g.id: g});
 
 /// Accounts that are in use, in the user's order.
 final activeAccountsProvider = Provider<List<Account>>((ref) {
-  final list = [for (final a in ref.watch(accountsProvider)) if (!a.archived) a];
+  final list = [
+    for (final a in ref.watch(accountsProvider))
+      if (!a.archived) a,
+  ];
   list.sort((a, b) {
     final c = a.order.compareTo(b.order);
     return c != 0 ? c : a.name.toLowerCase().compareTo(b.name.toLowerCase());
@@ -261,26 +257,27 @@ final payeesProvider = Provider<List<String>>((ref) {
 
 /// The app's owner as a person in shared bills.
 final meProvider = Provider<Person>(
-  (ref) => ref.watch(peopleProvider).firstWhere(
-    (p) => p.isMe,
-    orElse: () => const Person(id: 'me', name: 'You', color: 0xFF5B5BD6, isMe: true),
-  ),
+  (ref) => ref
+      .watch(peopleProvider)
+      .firstWhere(
+        (p) => p.isMe,
+        orElse: () => const Person(id: 'me', name: 'You', color: 0xFF5B5BD6, isMe: true),
+      ),
 );
 
 /// Everyone except me, by name.
 final friendsProvider = Provider<List<Person>>((ref) {
-  final list = [for (final p in ref.watch(peopleProvider)) if (!p.isMe) p];
+  final list = [
+    for (final p in ref.watch(peopleProvider))
+      if (!p.isMe) p,
+  ];
   list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   return list;
 });
 
 /// What stands between me and each friend.
 final friendBalancesProvider = Provider<Map<String, List<BalanceLine>>>(
-  (ref) => balancesWithMe(
-    ref.watch(meProvider).id,
-    ref.watch(groupsProvider),
-    ref.watch(sharedExpensesProvider),
-  ),
+  (ref) => balancesWithMe(ref.watch(meProvider).id, ref.watch(groupsProvider), ref.watch(sharedExpensesProvider)),
 );
 
 /// Shared bills, newest first.

@@ -82,9 +82,7 @@ String localeCurrency() {
 /// Reads all stored data and, on first launch, creates the starting
 /// categories and the owner's own entry for shared bills.
 Future<BootData> loadBoot(AppDb db) async {
-  final records = <String, List<Json>>{
-    for (final s in Stores.collections) s: await db.all(s),
-  };
+  final records = <String, List<Json>>{for (final s in Stores.collections) s: await db.all(s)};
 
   final settingsJson = await db.get(Stores.kv, 'settings');
   final settings = settingsJson == null

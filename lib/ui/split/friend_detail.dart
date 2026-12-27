@@ -114,17 +114,10 @@ class FriendDetail extends ConsumerWidget {
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Row(
                         children: [
-                          Icon(
-                            l.groupId == null ? Icons.person_rounded : Icons.groups_rounded,
-                            size: 18,
-                            color: muted,
-                          ),
+                          Icon(l.groupId == null ? Icons.person_rounded : Icons.groups_rounded, size: 18, color: muted),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              groups[l.groupId]?.name ?? 'Outside groups',
-                              style: context.text.bodyMedium,
-                            ),
+                            child: Text(groups[l.groupId]?.name ?? 'Outside groups', style: context.text.bodyMedium),
                           ),
                           MoneyText(l.amount, l.currency, style: context.text.labelLarge, sign: true, colorize: true),
                         ],

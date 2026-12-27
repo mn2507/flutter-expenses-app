@@ -124,9 +124,7 @@ class MoreScreen extends ConsumerWidget {
               return Wrap(
                 spacing: gap,
                 runSpacing: gap,
-                children: [
-                  for (final (i, t) in tiles.indexed) SizedBox(width: width, child: t.entrance(i)),
-                ],
+                children: [for (final (i, t) in tiles.indexed) SizedBox(width: width, child: t.entrance(i))],
               );
             },
           ),

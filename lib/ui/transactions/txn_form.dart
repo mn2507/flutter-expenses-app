@@ -427,11 +427,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
         ),
         actions: [
           if (!_isEdit && widget.onSubmit == null)
-            IconButton(
-              icon: const Icon(Icons.document_scanner_rounded),
-              tooltip: 'Scan a receipt',
-              onPressed: _scan,
-            ),
+            IconButton(icon: const Icon(Icons.document_scanner_rounded), tooltip: 'Scan a receipt', onPressed: _scan),
           if (!_isEdit && _type == TxType.expense)
             IconButton(
               icon: const Icon(Icons.call_split_rounded),
@@ -439,11 +435,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
               onPressed: _splitInstead,
             ),
           if (_isEdit)
-            IconButton(
-              icon: const Icon(Icons.delete_outline_rounded),
-              tooltip: 'Delete',
-              onPressed: _delete,
-            ),
+            IconButton(icon: const Icon(Icons.delete_outline_rounded), tooltip: 'Delete', onPressed: _delete),
         ],
       ),
       body: SafeArea(
@@ -461,9 +453,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
                         padding: const EdgeInsets.all(14),
                         child: Text(
                           'This entry belongs to a split bill. Edit the bill to change it.',
-                          style: context.text.bodyMedium?.copyWith(
-                            color: context.scheme.onTertiaryContainer,
-                          ),
+                          style: context.text.bodyMedium?.copyWith(color: context.scheme.onTertiaryContainer),
                         ),
                       ),
                     ),
@@ -511,19 +501,14 @@ class _TxnFormState extends ConsumerState<TxnForm> {
                     textCapitalization: TextCapitalization.sentences,
                     minLines: 1,
                     maxLines: 3,
-                    decoration: const InputDecoration(
-                      hintText: 'Note',
-                      prefixIcon: Icon(Icons.notes_rounded),
-                    ),
+                    decoration: const InputDecoration(hintText: 'Note', prefixIcon: Icon(Icons.notes_rounded)),
                   ),
                   const SizedBox(height: 4),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
                       onPressed: () => setState(() => _showDetails = !_showDetails),
-                      icon: Icon(
-                        _showDetails ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                      ),
+                      icon: Icon(_showDetails ? Icons.expand_less_rounded : Icons.expand_more_rounded),
                       label: Text(_showDetails ? 'Fewer details' : 'Tags, photo, repeat and more'),
                     ),
                   ),
@@ -771,10 +756,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             for (final t in _tags)
-              InputChip(
-                label: Text('#$t'),
-                onDeleted: () => setState(() => _tags = [..._tags]..remove(t)),
-              ),
+              InputChip(label: Text('#$t'), onDeleted: () => setState(() => _tags = [..._tags]..remove(t))),
             ActionChip(
               avatar: const Icon(Icons.tag_rounded, size: 18),
               label: const Text('Add tag'),
@@ -821,11 +803,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
                           child: CircleAvatar(
                             radius: 12,
                             backgroundColor: context.scheme.inverseSurface,
-                            child: Icon(
-                              Icons.close_rounded,
-                              size: 14,
-                              color: context.scheme.onInverseSurface,
-                            ),
+                            child: Icon(Icons.close_rounded, size: 14, color: context.scheme.onInverseSurface),
                           ),
                         ),
                       ),
@@ -935,12 +913,7 @@ Category? matchCategory(List<Category> categories, String? hint) {
 
 /// A scrolling row of the categories used most, for one-tap choice.
 class _CategoryStrip extends ConsumerWidget {
-  const _CategoryStrip({
-    required this.kind,
-    required this.selected,
-    required this.onSelected,
-    required this.onMore,
-  });
+  const _CategoryStrip({required this.kind, required this.selected, required this.onSelected, required this.onMore});
 
   final CategoryKind kind;
   final Category? selected;
@@ -971,7 +944,7 @@ class _CategoryStrip extends ConsumerWidget {
     }
 
     return SizedBox(
-      height: 84,
+      height: 96,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: shown.length + 1,
@@ -999,12 +972,7 @@ class _CategoryStrip extends ConsumerWidget {
 }
 
 class _StripItem extends StatelessWidget {
-  const _StripItem({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    required this.child,
-  });
+  const _StripItem({required this.label, required this.selected, required this.onTap, required this.child});
 
   final String label;
   final bool selected;
@@ -1024,13 +992,13 @@ class _StripItem extends StatelessWidget {
         color: selected ? context.scheme.secondaryContainer : Colors.transparent,
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           child,
           const SizedBox(height: 5),
           Text(
             label,
-            maxLines: 1,
+            maxLines: 2,
+            textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
             style: context.text.labelSmall?.copyWith(
               color: selected ? context.scheme.onSecondaryContainer : context.scheme.onSurfaceVariant,

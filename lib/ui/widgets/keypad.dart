@@ -227,10 +227,7 @@ class _Key extends StatelessWidget {
               ? Icon(Icons.backspace_outlined, color: foreground, size: 22)
               : Text(
                   label == '-' ? '−' : label,
-                  style: context.text.titleLarge?.copyWith(
-                    color: foreground,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: context.text.titleLarge?.copyWith(color: foreground, fontWeight: FontWeight.w600),
                 ),
         ),
       ),

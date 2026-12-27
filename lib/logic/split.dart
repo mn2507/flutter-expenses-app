@@ -52,7 +52,10 @@ SplitResult computeOwed({
 
   switch (method) {
     case SplitMethod.equal:
-      final idx = [for (var i = 0; i < people.length; i++) if (inSplit.contains(people[i])) i];
+      final idx = [
+        for (var i = 0; i < people.length; i++)
+          if (inSplit.contains(people[i])) i,
+      ];
       if (idx.isEmpty) return SplitResult(zero, 'Choose who takes part.');
       final parts = splitEvenly(total, idx.length);
       final owed = [...zero];
@@ -66,10 +69,7 @@ SplitResult computeOwed({
       final sum = owed.fold(0, (a, b) => a + b);
       if (sum != total) {
         final diff = total - sum;
-        return SplitResult(
-          owed,
-          diff > 0 ? '${fmt(diff)} left to assign.' : '${fmt(-diff)} over the total.',
-        );
+        return SplitResult(owed, diff > 0 ? '${fmt(diff)} left to assign.' : '${fmt(-diff)} over the total.');
       }
       return SplitResult(owed);
 
@@ -80,9 +80,7 @@ SplitResult computeOwed({
         final left = 100 - sum;
         return SplitResult(
           splitByWeights(total, pcts),
-          left > 0
-              ? '${_trim(left)}% left to assign.'
-              : '${_trim(-left)}% over 100%.',
+          left > 0 ? '${_trim(left)}% left to assign.' : '${_trim(-left)}% over 100%.',
         );
       }
       return SplitResult(splitByWeights(total, pcts));
@@ -96,7 +94,10 @@ SplitResult computeOwed({
 
     case SplitMethod.adjustment:
       final adj = [for (final p in people) inSplit.contains(p) ? (weights[p] ?? 0).round() : 0];
-      final idx = [for (var i = 0; i < people.length; i++) if (inSplit.contains(people[i])) i];
+      final idx = [
+        for (var i = 0; i < people.length; i++)
+          if (inSplit.contains(people[i])) i,
+      ];
       if (idx.isEmpty) return SplitResult(zero, 'Choose who takes part.');
       final rest = total - adj.fold<int>(0, (a, b) => a + b);
       if (rest < 0) {
@@ -130,9 +131,7 @@ SplitResult computeOwed({
       // Tax, tip and discounts are shared in proportion to what each person had.
       final extra = total - itemsTotal;
       final extras = splitByWeights(extra, subtotals);
-      return SplitResult([
-        for (var i = 0; i < people.length; i++) subtotals[i] + extras[i],
-      ]);
+      return SplitResult([for (var i = 0; i < people.length; i++) subtotals[i] + extras[i]]);
   }
 }
 
@@ -179,8 +178,7 @@ List<Debt> settle(Map<String, int> net, String currency) {
 }
 
 /// Who owes whom on a single bill.
-List<Debt> expenseDebts(SharedExpense e) =>
-    settle({for (final s in e.shares) s.personId: s.net}, e.currency);
+List<Debt> expenseDebts(SharedExpense e) => settle({for (final s in e.shares) s.personId: s.net}, e.currency);
 
 /// Net balance per person (positive means "is owed") for each currency.
 Map<String, Map<String, int>> netByCurrency(Iterable<SharedExpense> expenses) {
@@ -213,11 +211,7 @@ List<Debt> pairwiseDebts(Iterable<SharedExpense> expenses) {
   for (final e in pairs.entries) {
     if (e.value == 0) continue;
     final parts = e.key.split('|');
-    out.add(
-      e.value > 0
-          ? Debt(parts[1], parts[2], e.value, parts[0])
-          : Debt(parts[2], parts[1], -e.value, parts[0]),
-    );
+    out.add(e.value > 0 ? Debt(parts[1], parts[2], e.value, parts[0]) : Debt(parts[2], parts[1], -e.value, parts[0]));
   }
   return out;
 }
@@ -243,11 +237,7 @@ class BalanceLine {
 }
 
 /// For every friend, what stands between us in each group and currency.
-Map<String, List<BalanceLine>> balancesWithMe(
-  String me,
-  Iterable<Group> groups,
-  Iterable<SharedExpense> expenses,
-) {
+Map<String, List<BalanceLine>> balancesWithMe(String me, Iterable<Group> groups, Iterable<SharedExpense> expenses) {
   final groupsById = {for (final g in groups) g.id: g};
   final byGroup = <String?, List<SharedExpense>>{};
   for (final e in expenses) {
@@ -260,13 +250,9 @@ Map<String, List<BalanceLine>> balancesWithMe(
     final simplify = entry.key != null && groupsById[entry.key]!.simplifyDebts;
     for (final d in groupDebts(entry.value, simplify: simplify)) {
       if (d.to == me) {
-        out.putIfAbsent(d.from, () => []).add(
-          BalanceLine(groupId: entry.key, currency: d.currency, amount: d.amount),
-        );
+        out.putIfAbsent(d.from, () => []).add(BalanceLine(groupId: entry.key, currency: d.currency, amount: d.amount));
       } else if (d.from == me) {
-        out.putIfAbsent(d.to, () => []).add(
-          BalanceLine(groupId: entry.key, currency: d.currency, amount: -d.amount),
-        );
+        out.putIfAbsent(d.to, () => []).add(BalanceLine(groupId: entry.key, currency: d.currency, amount: -d.amount));
       }
     }
   }
@@ -347,23 +333,22 @@ List<Txn> mirrorTxns(
   final share = e.shareOf(me);
   if (share == null) return const [];
 
-  Txn make(String suffix, TxType type, int amount, {required bool excluded, required String note}) =>
-      Txn(
-        id: '${e.id}:$suffix',
-        type: type,
-        amount: amount,
-        currency: e.currency,
-        accountId: account.id,
-        accountAmount: fx.convert(amount, e.currency, account.currency),
-        categoryId: excluded ? null : e.categoryId,
-        date: e.date,
-        payee: e.description,
-        note: note,
-        sharedExpenseId: e.id,
-        excludeFromReports: excluded,
-        attachmentIds: excluded ? const [] : e.attachmentIds,
-        createdAt: e.createdAt,
-      );
+  Txn make(String suffix, TxType type, int amount, {required bool excluded, required String note}) => Txn(
+    id: '${e.id}:$suffix',
+    type: type,
+    amount: amount,
+    currency: e.currency,
+    accountId: account.id,
+    accountAmount: fx.convert(amount, e.currency, account.currency),
+    categoryId: excluded ? null : e.categoryId,
+    date: e.date,
+    payee: e.description,
+    note: note,
+    sharedExpenseId: e.id,
+    excludeFromReports: excluded,
+    attachmentIds: excluded ? const [] : e.attachmentIds,
+    createdAt: e.createdAt,
+  );
 
   String others(bool Function(Share) test) {
     final names = [
@@ -376,43 +361,16 @@ List<Txn> mirrorTxns(
   if (e.isPayment) {
     return [
       if (share.paid > 0)
-        make(
-          'pay',
-          TxType.expense,
-          share.paid,
-          excluded: true,
-          note: 'Paid back ${others((s) => s.owed > 0)}',
-        ),
+        make('pay', TxType.expense, share.paid, excluded: true, note: 'Paid back ${others((s) => s.owed > 0)}'),
       if (share.owed > 0)
-        make(
-          'recv',
-          TxType.income,
-          share.owed,
-          excluded: true,
-          note: 'Paid back by ${others((s) => s.paid > 0)}',
-        ),
+        make('recv', TxType.income, share.owed, excluded: true, note: 'Paid back by ${others((s) => s.paid > 0)}'),
     ];
   }
 
   final diff = share.paid - share.owed;
   return [
-    if (share.owed > 0)
-      make('share', TxType.expense, share.owed, excluded: false, note: 'My share of a split bill'),
-    if (diff > 0)
-      make(
-        'lent',
-        TxType.expense,
-        diff,
-        excluded: true,
-        note: 'Paid for ${others((s) => s.net < 0)}',
-      ),
-    if (diff < 0)
-      make(
-        'owed',
-        TxType.income,
-        -diff,
-        excluded: true,
-        note: 'Covered by ${others((s) => s.net > 0)}',
-      ),
+    if (share.owed > 0) make('share', TxType.expense, share.owed, excluded: false, note: 'My share of a split bill'),
+    if (diff > 0) make('lent', TxType.expense, diff, excluded: true, note: 'Paid for ${others((s) => s.net < 0)}'),
+    if (diff < 0) make('owed', TxType.income, -diff, excluded: true, note: 'Covered by ${others((s) => s.net > 0)}'),
   ];
 }

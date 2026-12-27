@@ -26,7 +26,7 @@ import 'widgets/common.dart';
 
 const _destinations = [
   (AppTab.home, Icons.home_outlined, Icons.home_rounded, 'Home'),
-  (AppTab.transactions, Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'Transactions'),
+  (AppTab.transactions, Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'Activity'),
   (AppTab.split, Icons.call_split_rounded, Icons.call_split_rounded, 'Split'),
   (AppTab.reports, Icons.insights_outlined, Icons.insights_rounded, 'Reports'),
   (AppTab.more, Icons.grid_view_outlined, Icons.grid_view_rounded, 'More'),
@@ -143,9 +143,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
 
     final body = _FadeIndexedStack(
       index: tab.index,
-      children: [
-        for (final t in AppTab.values) _visited.contains(t) ? _screen(t) : const SizedBox.shrink(),
-      ],
+      children: [for (final t in AppTab.values) _visited.contains(t) ? _screen(t) : const SizedBox.shrink()],
     );
 
     final Widget content;
@@ -219,11 +217,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                 ),
                 destinations: [
                   for (final (_, icon, selected, label) in _destinations)
-                    NavigationRailDestination(
-                      icon: Icon(icon),
-                      selectedIcon: Icon(selected),
-                      label: Text(label),
-                    ),
+                    NavigationRailDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: Text(label)),
                 ],
               ),
             ),
@@ -256,11 +250,7 @@ class _FadeIndexedStack extends StatefulWidget {
 }
 
 class _FadeIndexedStackState extends State<_FadeIndexedStack> with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 260),
-    value: 1,
-  );
+  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 260), value: 1);
   late final _curve = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
 
   @override

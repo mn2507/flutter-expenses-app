@@ -88,11 +88,7 @@ class _BillDetailState extends ConsumerState<BillDetail> {
               icon: const Icon(Icons.edit_rounded),
               onPressed: () => openSharedExpenseForm(context, existing: bill),
             ),
-          IconButton(
-            tooltip: 'Delete',
-            icon: const Icon(Icons.delete_outline_rounded),
-            onPressed: () => _delete(bill),
-          ),
+          IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline_rounded), onPressed: () => _delete(bill)),
         ],
       ),
       body: SafeArea(
@@ -109,10 +105,7 @@ class _BillDetailState extends ConsumerState<BillDetail> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        bill.isPayment ? 'Payment' : bill.description,
-                        style: context.text.titleLarge,
-                      ),
+                      Text(bill.isPayment ? 'Payment' : bill.description, style: context.text.titleLarge),
                       MoneyText(bill.amount, bill.currency, style: context.text.headlineMedium),
                     ],
                   ),
@@ -171,12 +164,7 @@ class _BillDetailState extends ConsumerState<BillDetail> {
                       ListTile(
                         leading: PersonAvatar(people[s.personId]),
                         title: Text(people[s.personId]?.isMe == true ? 'You' : (people[s.personId]?.name ?? 'Someone')),
-                        subtitle: Text(
-                          [
-                            if (s.paid > 0) 'paid ${money(s.paid)}',
-                            'share ${money(s.owed)}',
-                          ].join(' · '),
-                        ),
+                        subtitle: Text([if (s.paid > 0) 'paid ${money(s.paid)}', 'share ${money(s.owed)}'].join(' · ')),
                         trailing: s.net == 0
                             ? Text('even', style: context.text.labelMedium?.copyWith(color: muted))
                             : Column(
@@ -303,10 +291,7 @@ class _BillDetailState extends ConsumerState<BillDetail> {
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(
                 hintText: 'Add a comment',
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.send_rounded),
-                  onPressed: () => _sendComment(bill),
-                ),
+                suffixIcon: IconButton(icon: const Icon(Icons.send_rounded), onPressed: () => _sendComment(bill)),
               ),
               onSubmitted: (_) => _sendComment(bill),
             ),

@@ -55,11 +55,13 @@ class Dashboard extends ConsumerWidget {
       monthStartDay: settings.monthStartDay,
     );
     final totals = totalsFor(txns, month, fx, accountMap);
-    final byCategory =
-        totalsByCategory(txns, month, TxType.expense, fx, accountMap, categories).entries.toList()
-          ..sort((a, b) => b.value.compareTo(a.value));
+    final byCategory = totalsByCategory(txns, month, TxType.expense, fx, accountMap, categories).entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
     final budgets = [...ref.watch(budgetStatusesProvider)]..sort((a, b) => b.ratio.compareTo(a.ratio));
-    final goals = [for (final g in ref.watch(goalsProvider)) if (!g.archived && g.saved < g.target) g];
+    final goals = [
+      for (final g in ref.watch(goalsProvider))
+        if (!g.archived && g.saved < g.target) g,
+    ];
     final soon = today().add(const Duration(days: 7));
     final upcoming = [
       for (final r in ref.watch(recurringProvider))
@@ -84,11 +86,7 @@ class Dashboard extends ConsumerWidget {
           colors: [colors.heroStart, colors.heroEnd],
         ),
         boxShadow: [
-          BoxShadow(
-            color: colors.heroStart.withValues(alpha: 0.35),
-            blurRadius: 28,
-            offset: const Offset(0, 14),
-          ),
+          BoxShadow(color: colors.heroStart.withValues(alpha: 0.35), blurRadius: 28, offset: const Offset(0, 14)),
         ],
       ),
       padding: const EdgeInsets.all(24),
@@ -107,9 +105,8 @@ class Dashboard extends ConsumerWidget {
                 ),
                 InkWell(
                   borderRadius: BorderRadius.circular(20),
-                  onTap: () => ref
-                      .read(settingsProvider.notifier)
-                      .change((s) => s.copyWith(hideAmounts: !s.hideAmounts)),
+                  onTap: () =>
+                      ref.read(settingsProvider.notifier).change((s) => s.copyWith(hideAmounts: !s.hideAmounts)),
                   child: Padding(
                     padding: const EdgeInsets.all(6),
                     child: Icon(
@@ -231,7 +228,8 @@ class Dashboard extends ConsumerWidget {
               height: 104,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
+                // Bleeds to the screen edge on phones; stays inside its column elsewhere.
+                clipBehavior: isCompact(context) ? Clip.none : Clip.hardEdge,
                 itemCount: accounts.length + 1,
                 separatorBuilder: (_, _) => const SizedBox(width: 10),
                 itemBuilder: (context, i) {
@@ -382,11 +380,7 @@ class Dashboard extends ConsumerWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SectionTitle(
-              'Budgets',
-              action: 'See all',
-              onAction: () => openPage<void>(context, const BudgetsScreen()),
-            ),
+            SectionTitle('Budgets', action: 'See all', onAction: () => openPage<void>(context, const BudgetsScreen())),
             for (final (i, s) in budgets.take(3).indexed) ...[
               if (i > 0) const SizedBox(height: 10),
               BudgetCard(s, dense: true),
@@ -433,15 +427,8 @@ class Dashboard extends ConsumerWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SectionTitle(
-              'Goals',
-              action: 'See all',
-              onAction: () => openPage<void>(context, const GoalsScreen()),
-            ),
-            for (final (i, g) in goals.take(2).indexed) ...[
-              if (i > 0) const SizedBox(height: 10),
-              GoalCard(g),
-            ],
+            SectionTitle('Goals', action: 'See all', onAction: () => openPage<void>(context, const GoalsScreen())),
+            for (final (i, g) in goals.take(2).indexed) ...[if (i > 0) const SizedBox(height: 10), GoalCard(g)],
           ],
         ),
 
@@ -484,8 +471,7 @@ class Dashboard extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              for (final n in notes.take(3))
-                Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(n)),
+              for (final n in notes.take(3)) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(n)),
             ],
           ),
         ),
@@ -538,10 +524,7 @@ class Dashboard extends ConsumerWidget {
                       children: [
                         top.entrance(0),
                         const SizedBox(height: 24),
-                        ColumnsLayout(
-                          gap: 20,
-                          children: [for (final (i, s) in sections.indexed) s.entrance(i + 1)],
-                        ),
+                        ColumnsLayout(gap: 20, children: [for (final (i, s) in sections.indexed) s.entrance(i + 1)]),
                       ],
                     );
                   },
@@ -569,10 +552,7 @@ class _HeroStat extends StatelessWidget {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: on.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(18),
-        ),
+        decoration: BoxDecoration(color: on.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(18)),
         child: Row(
           children: [
             Container(

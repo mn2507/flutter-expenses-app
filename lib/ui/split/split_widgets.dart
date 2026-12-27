@@ -150,11 +150,7 @@ class BillTile extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      MoneyText(
-                        bill.amount,
-                        bill.currency,
-                        style: context.text.bodySmall?.copyWith(color: muted),
-                      ),
+                      MoneyText(bill.amount, bill.currency, style: context.text.bodySmall?.copyWith(color: muted)),
                     ],
                   ),
                 ],
@@ -209,10 +205,7 @@ class BillList extends StatelessWidget {
         children.add(
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
-            child: Text(
-              label,
-              style: context.text.labelLarge?.copyWith(color: context.scheme.onSurfaceVariant),
-            ),
+            child: Text(label, style: context.text.labelLarge?.copyWith(color: context.scheme.onSurfaceVariant)),
           ),
         );
       }

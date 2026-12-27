@@ -284,21 +284,23 @@ class _GoalFormState extends ConsumerState<GoalForm> {
       return;
     }
     final old = widget.existing;
-    await ref.read(goalsProvider.notifier).upsert(
-      Goal(
-        id: old?.id ?? newId(),
-        name: name,
-        target: target,
-        currency: _currency,
-        contributions: old?.contributions ?? const [],
-        deadline: _deadline,
-        color: argb(_color),
-        icon: _icon,
-        note: _note.text.trim(),
-        archived: _archived,
-        createdAt: old?.createdAt ?? DateTime.now(),
-      ),
-    );
+    await ref
+        .read(goalsProvider.notifier)
+        .upsert(
+          Goal(
+            id: old?.id ?? newId(),
+            name: name,
+            target: target,
+            currency: _currency,
+            contributions: old?.contributions ?? const [],
+            deadline: _deadline,
+            color: argb(_color),
+            icon: _icon,
+            note: _note.text.trim(),
+            archived: _archived,
+            createdAt: old?.createdAt ?? DateTime.now(),
+          ),
+        );
     if (mounted) Navigator.pop(context);
   }
 
@@ -358,10 +360,7 @@ class _GoalFormState extends ConsumerState<GoalForm> {
                   child: TextField(
                     controller: _target,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: 'Target',
-                      prefixText: '${currencyOf(_currency).symbol} ',
-                    ),
+                    decoration: InputDecoration(labelText: 'Target', prefixText: '${currencyOf(_currency).symbol} '),
                   ),
                 ),
                 const SizedBox(width: 10),

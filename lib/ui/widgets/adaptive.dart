@@ -27,8 +27,7 @@ Rect? verticalHingeOf(BuildContext context) {
 
 /// Whether there is room for a list and its detail side by side: a wide
 /// window, or a foldable opened flat like a book.
-bool hasTwoPanes(BuildContext context) =>
-    verticalHingeOf(context) != null || MediaQuery.sizeOf(context).width >= 840;
+bool hasTwoPanes(BuildContext context) => verticalHingeOf(context) != null || MediaQuery.sizeOf(context).width >= 840;
 
 /// Shows [list] and [detail] side by side when there is room. On a foldable
 /// the panes meet exactly at the hinge so nothing is hidden behind it.
@@ -138,9 +137,10 @@ class ColumnsLayout extends StatelessWidget {
 /// unfolded foldables and desktops.
 Future<T?> openModal<T>(BuildContext context, Widget page, {double maxWidth = 560}) {
   if (isCompact(context)) {
-    return Navigator.of(context, rootNavigator: true).push<T>(
-      MaterialPageRoute(fullscreenDialog: true, builder: (_) => page),
-    );
+    return Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push<T>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => page));
   }
   return showDialog<T>(
     context: context,
@@ -157,21 +157,18 @@ Future<T?> openModal<T>(BuildContext context, Widget page, {double maxWidth = 56
 }
 
 /// Opens a bottom sheet that stays a comfortable width on large screens.
-Future<T?> openSheet<T>(
-  BuildContext context,
-  WidgetBuilder builder, {
-  bool scrollable = true,
-}) => showModalBottomSheet<T>(
-  context: context,
-  useRootNavigator: true,
-  isScrollControlled: scrollable,
-  useSafeArea: true,
-  constraints: const BoxConstraints(maxWidth: 640),
-  builder: (context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: builder(context),
-  ),
-);
+Future<T?> openSheet<T>(BuildContext context, WidgetBuilder builder, {bool scrollable = true}) =>
+    showModalBottomSheet<T>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: scrollable,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: builder(context),
+      ),
+    );
 
 /// Pushes [page] over the whole app, above the navigation bar.
 Future<T?> openPage<T>(BuildContext context, Widget page) =>

@@ -11,20 +11,11 @@ class Currency {
 
   /// Emoji flag derived from the currency's country code.
   String get flag {
-    const special = {
-      'XAF': '🌍',
-      'XOF': '🌍',
-      'XCD': '🌎',
-      'XPF': '🌏',
-      'ANG': '🇨🇼',
-    };
+    const special = {'XAF': '🌍', 'XOF': '🌍', 'XCD': '🌎', 'XPF': '🌏', 'ANG': '🇨🇼'};
     final s = special[code];
     if (s != null) return s;
     const base = 0x1F1E6 - 0x41;
-    return String.fromCharCodes([
-      base + code.codeUnitAt(0),
-      base + code.codeUnitAt(1),
-    ]);
+    return String.fromCharCodes([base + code.codeUnitAt(0), base + code.codeUnitAt(1)]);
   }
 
   /// 10^decimals, the number of minor units in one major unit.
@@ -193,7 +184,6 @@ final Map<String, Currency> _byCode = {for (final c in _table) c.code: c};
 
 /// Looks up a currency, falling back to a generic two-decimal currency so
 /// imported data with an unknown code still displays.
-Currency currencyOf(String code) =>
-    _byCode[code] ?? Currency(code, code, code, 2);
+Currency currencyOf(String code) => _byCode[code] ?? Currency(code, code, code, 2);
 
 bool isKnownCurrency(String code) => _byCode.containsKey(code);

@@ -49,44 +49,36 @@ class AppDb {
   static Future<AppDb> open() async => AppDb(await platform.openAppDatabase());
 
   /// A throwaway database for tests.
-  static Future<AppDb> memory() async => AppDb(
-    await newDatabaseFactoryMemory().openDatabase('memory.db'),
-    inMemory: true,
-  );
+  static Future<AppDb> memory() async =>
+      AppDb(await newDatabaseFactoryMemory().openDatabase('memory.db'), inMemory: true);
 
   StoreRef<String, Json> _store(String name) => stringMapStoreFactory.store(name);
 
-  Future<List<Json>> all(String store) async => [
-    for (final r in await _store(store).find(_db)) r.value,
-  ];
+  Future<List<Json>> all(String store) async => [for (final r in await _store(store).find(_db)) r.value];
 
   Future<Json?> get(String store, String id) => _store(store).record(id).get(_db);
 
-  Future<void> put(String store, String id, Json value) =>
-      _store(store).record(id).put(_db, value);
+  Future<void> put(String store, String id, Json value) => _store(store).record(id).put(_db, value);
 
-  Future<void> putAll(String store, Map<String, Json> items) =>
-      _db.transaction((t) async {
-        for (final e in items.entries) {
-          await _store(store).record(e.key).put(t, e.value);
-        }
-      });
+  Future<void> putAll(String store, Map<String, Json> items) => _db.transaction((t) async {
+    for (final e in items.entries) {
+      await _store(store).record(e.key).put(t, e.value);
+    }
+  });
 
   Future<void> delete(String store, String id) => _store(store).record(id).delete(_db);
 
-  Future<void> deleteAll(String store, Iterable<String> ids) =>
-      _store(store).records(ids.toList()).delete(_db);
+  Future<void> deleteAll(String store, Iterable<String> ids) => _store(store).records(ids.toList()).delete(_db);
 
   Future<void> clear(String store) => _store(store).delete(_db);
 
   /// Replaces the whole content of [store] in one transaction.
-  Future<void> replace(String store, Map<String, Json> items) =>
-      _db.transaction((t) async {
-        await _store(store).delete(t);
-        for (final e in items.entries) {
-          await _store(store).record(e.key).put(t, e.value);
-        }
-      });
+  Future<void> replace(String store, Map<String, Json> items) => _db.transaction((t) async {
+    await _store(store).delete(t);
+    for (final e in items.entries) {
+      await _store(store).record(e.key).put(t, e.value);
+    }
+  });
 
   // Attachments (receipt photos).
 
@@ -98,8 +90,7 @@ class AppDb {
     }
   }
 
-  Future<Uint8List?> readFile(String id) async =>
-      inMemory ? _memoryFiles[id] : platform.readAttachment(id);
+  Future<Uint8List?> readFile(String id) async => inMemory ? _memoryFiles[id] : platform.readAttachment(id);
 
   Future<void> deleteFile(String id) async {
     if (inMemory) {

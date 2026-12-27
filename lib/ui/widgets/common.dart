@@ -55,10 +55,7 @@ class MoneyText extends ConsumerWidget {
                   ? context.colors.expense
                   : null)
             : null);
-    final textStyle = (style ?? DefaultTextStyle.of(context).style).copyWith(
-      color: c,
-      fontFeatures: tabularFigures,
-    );
+    final textStyle = (style ?? DefaultTextStyle.of(context).style).copyWith(color: c, fontFeatures: tabularFigures);
     if (hidden) return Text(hiddenAmount, style: textStyle);
     if (!animate) {
       return Text(
@@ -147,12 +144,7 @@ class PersonAvatar extends StatelessWidget {
       ),
       child: Text(
         person?.initials ?? '?',
-        style: TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.w700,
-          fontSize: size * 0.38,
-          letterSpacing: 0,
-        ),
+        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: size * 0.38, letterSpacing: 0),
       ),
     );
   }
@@ -197,10 +189,7 @@ class AvatarStack extends StatelessWidget {
                 width: size,
                 height: size,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: context.scheme.surfaceContainerHighest,
-                ),
+                decoration: BoxDecoration(shape: BoxShape.circle, color: context.scheme.surfaceContainerHighest),
                 child: Text('+$extra', style: context.text.labelSmall),
               ),
             ),
@@ -259,10 +248,7 @@ class SectionTitle extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Text(
-                action!,
-                style: context.text.labelLarge?.copyWith(color: context.scheme.primary),
-              ),
+              child: Text(action!, style: context.text.labelLarge?.copyWith(color: context.scheme.primary)),
             ),
           ),
       ],
@@ -271,14 +257,7 @@ class SectionTitle extends StatelessWidget {
 }
 
 class EmptyState extends StatelessWidget {
-  const EmptyState({
-    super.key,
-    required this.icon,
-    required this.title,
-    this.message,
-    this.actionLabel,
-    this.onAction,
-  });
+  const EmptyState({super.key, required this.icon, required this.title, this.message, this.actionLabel, this.onAction});
 
   final IconData icon;
   final String title;
@@ -301,11 +280,7 @@ class EmptyState extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: Icon(icon, size: 40, color: context.scheme.onPrimaryContainer),
-          ).animate().scale(
-            begin: const Offset(0.7, 0.7),
-            duration: 450.ms,
-            curve: Curves.easeOutBack,
-          ),
+          ).animate().scale(begin: const Offset(0.7, 0.7), duration: 450.ms, curve: Curves.easeOutBack),
           const SizedBox(height: 20),
           Text(title, style: context.text.titleLarge, textAlign: TextAlign.center),
           if (message != null) ...[
@@ -321,11 +296,7 @@ class EmptyState extends StatelessWidget {
           ],
           if (actionLabel != null) ...[
             const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: onAction,
-              icon: const Icon(Icons.add_rounded),
-              label: Text(actionLabel!),
-            ),
+            FilledButton.icon(onPressed: onAction, icon: const Icon(Icons.add_rounded), label: Text(actionLabel!)),
           ],
         ],
       ),
@@ -367,10 +338,7 @@ class MeterBar extends StatelessWidget {
               widthFactor: v,
               child: Container(
                 height: height,
-                decoration: BoxDecoration(
-                  color: fill,
-                  borderRadius: BorderRadius.circular(height),
-                ),
+                decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(height)),
               ),
             ),
           ],
@@ -393,10 +361,7 @@ class Pill extends StatelessWidget {
     final c = color ?? context.scheme.primary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: c.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(100),
-      ),
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(100)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -444,10 +409,7 @@ class FieldTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    label,
-                    style: context.text.labelSmall?.copyWith(color: context.scheme.onSurfaceVariant),
-                  ),
+                  Text(label, style: context.text.labelSmall?.copyWith(color: context.scheme.onSurfaceVariant)),
                   const SizedBox(height: 2),
                   Text(
                     value ?? 'Choose',
@@ -471,9 +433,10 @@ class FieldTile extends StatelessWidget {
 
 /// Fades and slides a list item in, staggered by its [index].
 extension Entrance on Widget {
-  Widget entrance(int index) => animate(delay: (30 * index.clamp(0, 12)).ms)
-      .fadeIn(duration: 320.ms, curve: Curves.easeOut)
-      .slideY(begin: 0.08, end: 0, duration: 320.ms, curve: Curves.easeOutCubic);
+  Widget entrance(int index) =>
+      animate(delay: (30 * index.clamp(0, 12)).ms)
+          .fadeIn(duration: 320.ms, curve: Curves.easeOut)
+          .slideY(begin: 0.08, end: 0, duration: 320.ms, curve: Curves.easeOutCubic);
 }
 
 void tapFeedback(WidgetRef ref) {
@@ -497,10 +460,7 @@ Future<bool> confirm(
         TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
         FilledButton(
           style: destructive
-              ? FilledButton.styleFrom(
-                  backgroundColor: context.scheme.error,
-                  foregroundColor: context.scheme.onError,
-                )
+              ? FilledButton.styleFrom(backgroundColor: context.scheme.error, foregroundColor: context.scheme.onError)
               : null,
           onPressed: () => Navigator.pop(context, true),
           child: Text(confirmLabel),
@@ -536,10 +496,7 @@ Future<String?> promptText(
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, controller.text.trim()),
-          child: Text(confirmLabel),
-        ),
+        FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: Text(confirmLabel)),
       ],
     ),
   );
@@ -551,8 +508,7 @@ double bottomInset(BuildContext context) => MediaQuery.paddingOf(context).bottom
 
 /// Color and label for a set of friend balances.
 extension BalanceWords on int {
-  String owedLabel({required String they}) =>
-      this > 0 ? '$they owes you' : (this < 0 ? 'you owe $they' : 'settled up');
+  String owedLabel({required String they}) => this > 0 ? '$they owes you' : (this < 0 ? 'you owe $they' : 'settled up');
 }
 
 /// Converts a palette color to the int stored in the database.

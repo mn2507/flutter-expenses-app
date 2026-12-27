@@ -11,22 +11,14 @@ class Fx {
   /// The user's base currency.
   final String base;
 
-  bool canConvert(String from, String to) =>
-      from == to || (rates.rate(from) != null && rates.rate(to) != null);
+  bool canConvert(String from, String to) => from == to || (rates.rate(from) != null && rates.rate(to) != null);
 
   /// Converts minor units of [from] into minor units of [to]. When a rate is
   /// unknown the amount is returned unconverted so totals stay visible; the
   /// currency screen tells the user which rates are missing.
   int convert(int amount, String from, String to) {
     if (from == to) return amount;
-    return rates.convert(
-          amount,
-          from,
-          to,
-          currencyOf(from).scale,
-          currencyOf(to).scale,
-        ) ??
-        amount;
+    return rates.convert(amount, from, to, currencyOf(from).scale, currencyOf(to).scale) ?? amount;
   }
 
   int toBase(int amount, String from) => convert(amount, from, base);
@@ -165,9 +157,7 @@ class TxFilter {
     }
     if (categoryIds.isNotEmpty) {
       final c = categories[t.categoryId];
-      final hit =
-          categoryIds.contains(t.categoryId) ||
-          (c?.parentId != null && categoryIds.contains(c!.parentId));
+      final hit = categoryIds.contains(t.categoryId) || (c?.parentId != null && categoryIds.contains(c!.parentId));
       if (!hit) return false;
     }
     if (tags.isNotEmpty && !t.tags.any(tags.contains)) return false;
@@ -217,12 +207,7 @@ class Totals {
 /// Whether [t] counts as real spending or earning.
 bool countsInReports(Txn t) => t.type != TxType.transfer && !t.excludeFromReports;
 
-Totals totalsFor(
-  Iterable<Txn> txns,
-  DateRange range,
-  Fx fx,
-  Map<String, Account> accounts,
-) {
+Totals totalsFor(Iterable<Txn> txns, DateRange range, Fx fx, Map<String, Account> accounts) {
   var income = 0, expense = 0, count = 0;
   for (final t in txns) {
     if (!countsInReports(t) || !range.contains(t.date)) continue;
@@ -354,12 +339,7 @@ List<Bucket> series(
 
 /// Net worth at the end of each bucket, working backwards from today's
 /// balances.
-List<int> netWorthSeries(
-  List<Bucket> buckets,
-  Iterable<Account> accounts,
-  Iterable<Txn> txns,
-  Fx fx,
-) {
+List<int> netWorthSeries(List<Bucket> buckets, Iterable<Account> accounts, Iterable<Txn> txns, Fx fx) {
   final included = {
     for (final a in accounts)
       if (!a.archived && a.includeInTotal) a.id: a,

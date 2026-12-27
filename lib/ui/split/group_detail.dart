@@ -18,8 +18,7 @@ import 'shared_expense_form.dart';
 import 'split_widgets.dart';
 
 /// Opens [GroupDetail] as a page.
-Future<void> openGroup(BuildContext context, String groupId) =>
-    openPage<void>(context, GroupDetail(groupId: groupId));
+Future<void> openGroup(BuildContext context, String groupId) => openPage<void>(context, GroupDetail(groupId: groupId));
 
 /// A group's bills, balances and totals.
 class GroupDetail extends ConsumerWidget {
@@ -67,10 +66,7 @@ class GroupDetail extends ConsumerWidget {
                     final file = ref.read(backupProvider).billsCsv(bills);
                     await shareBytes('${group.name}.csv', 'text/csv', file);
                   case 'archive':
-                    await ref.read(actionsProvider).saveGroup(
-                      group.copyWith(archived: !group.archived),
-                      isNew: false,
-                    );
+                    await ref.read(actionsProvider).saveGroup(group.copyWith(archived: !group.archived), isNew: false);
                   case 'delete':
                     await delete();
                 }
@@ -152,7 +148,11 @@ class GroupDetail extends ConsumerWidget {
             ),
             const SliverToBoxAdapter(
               child: TabBar(
-                tabs: [Tab(text: 'Bills'), Tab(text: 'Balances'), Tab(text: 'Totals')],
+                tabs: [
+                  Tab(text: 'Bills'),
+                  Tab(text: 'Balances'),
+                  Tab(text: 'Totals'),
+                ],
               ),
             ),
           ],
@@ -305,11 +305,17 @@ class _Totals extends ConsumerWidget {
     final paidBy = <String, int>{};
     for (final b in bills) {
       if (b.isPayment) continue;
-      byCategory.update(b.categoryId, (v) => v + fx.toBase(b.amount, b.currency),
-          ifAbsent: () => fx.toBase(b.amount, b.currency));
+      byCategory.update(
+        b.categoryId,
+        (v) => v + fx.toBase(b.amount, b.currency),
+        ifAbsent: () => fx.toBase(b.amount, b.currency),
+      );
       for (final s in b.payers) {
-        paidBy.update(s.personId, (v) => v + fx.toBase(s.paid, b.currency),
-            ifAbsent: () => fx.toBase(s.paid, b.currency));
+        paidBy.update(
+          s.personId,
+          (v) => v + fx.toBase(s.paid, b.currency),
+          ifAbsent: () => fx.toBase(s.paid, b.currency),
+        );
       }
     }
     final cats = byCategory.entries.toList()..sort((a, b) => b.value.compareTo(a.value));

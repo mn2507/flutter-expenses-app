@@ -36,8 +36,7 @@ class _SheetFrame extends StatelessWidget {
             ],
           ),
         ),
-        if (search != null)
-          Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: search),
+        if (search != null) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: search),
         Flexible(child: child),
       ],
     ),
@@ -87,10 +86,7 @@ class _CurrencySheetState extends State<_CurrencySheet> {
     return _SheetFrame(
       title: 'Currency',
       search: TextField(
-        decoration: const InputDecoration(
-          hintText: 'Search by name or code',
-          prefixIcon: Icon(Icons.search_rounded),
-        ),
+        decoration: const InputDecoration(hintText: 'Search by name or code', prefixIcon: Icon(Icons.search_rounded)),
         onChanged: (v) => setState(() => _query = v.trim()),
       ),
       child: ListView.builder(
@@ -104,9 +100,7 @@ class _CurrencySheetState extends State<_CurrencySheet> {
             leading: Text(c.flag, style: const TextStyle(fontSize: 26)),
             title: Text(c.name),
             subtitle: Text('${c.code} · ${c.symbol}'),
-            trailing: isSelected
-                ? Icon(Icons.check_circle_rounded, color: context.scheme.primary)
-                : null,
+            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: context.scheme.primary) : null,
             selected: isSelected,
             onTap: () => Navigator.pop(context, c.code),
           );
@@ -158,10 +152,7 @@ Future<Account?> pickAccount(
               onTap: () => Navigator.pop(context, a),
             ),
           if (accounts.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('No accounts yet. Add one under More, Accounts.'),
-            ),
+            const Padding(padding: EdgeInsets.all(24), child: Text('No accounts yet. Add one under More, Accounts.')),
         ],
       ),
     ),
@@ -172,12 +163,7 @@ Future<Account?> pickAccount(
 // Category
 // ---------------------------------------------------------------------------
 
-Future<Category?> pickCategory(
-  BuildContext context,
-  WidgetRef ref,
-  CategoryKind kind, {
-  String? selected,
-}) {
+Future<Category?> pickCategory(BuildContext context, WidgetRef ref, CategoryKind kind, {String? selected}) {
   final all = [
     for (final c in ref.read(categoriesProvider))
       if (c.kind == kind && !c.archived) c,
@@ -201,7 +187,10 @@ class _CategorySheetState extends State<_CategorySheet> {
   @override
   Widget build(BuildContext context) {
     final q = _query.toLowerCase();
-    final parents = [for (final c in widget.categories) if (c.parentId == null) c];
+    final parents = [
+      for (final c in widget.categories)
+        if (c.parentId == null) c,
+    ];
     final children = <String, List<Category>>{};
     for (final c in widget.categories) {
       if (c.parentId != null) children.putIfAbsent(c.parentId!, () => []).add(c);
@@ -211,10 +200,7 @@ class _CategorySheetState extends State<_CategorySheet> {
     return _SheetFrame(
       title: 'Category',
       search: TextField(
-        decoration: const InputDecoration(
-          hintText: 'Search categories',
-          prefixIcon: Icon(Icons.search_rounded),
-        ),
+        decoration: const InputDecoration(hintText: 'Search categories', prefixIcon: Icon(Icons.search_rounded)),
         onChanged: (v) => setState(() => _query = v.trim()),
       ),
       child: ListView(
@@ -260,44 +246,39 @@ class _CategorySheetState extends State<_CategorySheet> {
 // Icon and color
 // ---------------------------------------------------------------------------
 
-Future<String?> pickIcon(BuildContext context, {String? selected, Color? color}) =>
-    openSheet<String>(
-      context,
-      (context) => _SheetFrame(
-        title: 'Icon',
-        child: GridView.extent(
-          shrinkWrap: true,
-          maxCrossAxisExtent: 64,
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-          children: [
-            for (final e in appIcons.entries)
-              InkWell(
+Future<String?> pickIcon(BuildContext context, {String? selected, Color? color}) => openSheet<String>(
+  context,
+  (context) => _SheetFrame(
+    title: 'Icon',
+    child: GridView.extent(
+      shrinkWrap: true,
+      maxCrossAxisExtent: 64,
+      mainAxisSpacing: 8,
+      crossAxisSpacing: 8,
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+      children: [
+        for (final e in appIcons.entries)
+          InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => Navigator.pop(context, e.key),
+            child: Container(
+              decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(18),
-                onTap: () => Navigator.pop(context, e.key),
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    color: e.key == selected
-                        ? (color ?? context.scheme.primary).withValues(alpha: 0.2)
-                        : context.scheme.surfaceContainerHigh,
-                    border: e.key == selected
-                        ? Border.all(color: color ?? context.scheme.primary, width: 2)
-                        : null,
-                  ),
-                  child: Icon(
-                    e.value,
-                    color: e.key == selected
-                        ? (color ?? context.scheme.primary)
-                        : context.scheme.onSurfaceVariant,
-                  ),
-                ),
+                color: e.key == selected
+                    ? (color ?? context.scheme.primary).withValues(alpha: 0.2)
+                    : context.scheme.surfaceContainerHigh,
+                border: e.key == selected ? Border.all(color: color ?? context.scheme.primary, width: 2) : null,
               ),
-          ],
-        ),
-      ),
-    );
+              child: Icon(
+                e.value,
+                color: e.key == selected ? (color ?? context.scheme.primary) : context.scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+      ],
+    ),
+  ),
+);
 
 /// A row of color swatches for forms.
 class ColorSwatches extends StatelessWidget {
@@ -324,10 +305,7 @@ class ColorSwatches extends StatelessWidget {
             decoration: BoxDecoration(
               color: c,
               shape: BoxShape.circle,
-              border: Border.all(
-                color: isSelected ? context.scheme.onSurface : Colors.transparent,
-                width: 3,
-              ),
+              border: Border.all(color: isSelected ? context.scheme.onSurface : Colors.transparent, width: 3),
             ),
             child: isSelected ? const Icon(Icons.check_rounded, color: Colors.white, size: 20) : null,
           ),
@@ -383,13 +361,7 @@ Future<Set<String>?> pickPeople(
   Set<String>? only,
 }) => openSheet<Set<String>>(
   context,
-  (_) => _PeopleSheet(
-    selected: selected,
-    title: title,
-    includeMe: includeMe,
-    single: single,
-    only: only,
-  ),
+  (_) => _PeopleSheet(selected: selected, title: title, includeMe: includeMe, single: single, only: only),
 );
 
 class _PeopleSheet extends ConsumerStatefulWidget {
@@ -416,13 +388,7 @@ class _PeopleSheetState extends ConsumerState<_PeopleSheet> {
   String _query = '';
 
   Future<void> _addFriend() async {
-    final name = await promptText(
-      context,
-      title: 'New friend',
-      hint: 'Name',
-      initial: _query,
-      confirmLabel: 'Add',
-    );
+    final name = await promptText(context, title: 'New friend', hint: 'Name', initial: _query, confirmLabel: 'Add');
     if (name == null || name.isEmpty) return;
     final p = Person(id: newId(), name: name, color: colorForName(name).toARGB32());
     await ref.read(actionsProvider).savePerson(p, isNew: true);
@@ -441,21 +407,15 @@ class _PeopleSheetState extends ConsumerState<_PeopleSheet> {
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider);
     final q = _query.toLowerCase();
-    final people = [
-      if (widget.includeMe) me,
-      ...ref.watch(friendsProvider),
-    ].where((p) => widget.only == null || widget.only!.contains(p.id)).where(
-      (p) => q.isEmpty || p.name.toLowerCase().contains(q),
-    );
+    final people = [if (widget.includeMe) me, ...ref.watch(friendsProvider)]
+        .where((p) => widget.only == null || widget.only!.contains(p.id))
+        .where((p) => q.isEmpty || p.name.toLowerCase().contains(q));
 
     return _SheetFrame(
       title: widget.title,
       trailing: widget.single
           ? null
-          : FilledButton(
-              onPressed: () => Navigator.pop(context, _selected),
-              child: const Text('Done'),
-            ),
+          : FilledButton(onPressed: () => Navigator.pop(context, _selected), child: const Text('Done')),
       search: TextField(
         decoration: const InputDecoration(
           hintText: 'Search or type a new name',

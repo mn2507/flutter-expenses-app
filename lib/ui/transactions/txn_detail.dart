@@ -84,11 +84,7 @@ class TxnDetail extends ConsumerWidget {
               icon: const Icon(Icons.copy_rounded),
               onPressed: () => openTxnForm(context, template: txn, type: txn.type),
             ),
-            IconButton(
-              tooltip: 'Delete',
-              icon: const Icon(Icons.delete_outline_rounded),
-              onPressed: delete,
-            ),
+            IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline_rounded), onPressed: delete),
           ],
         ],
       ),
@@ -199,9 +195,7 @@ class TxnDetail extends ConsumerWidget {
                       child: Row(
                         children: [
                           Expanded(
-                            child: Text(
-                              item.quantity == 1 ? item.name : '${_qty(item.quantity)} × ${item.name}',
-                            ),
+                            child: Text(item.quantity == 1 ? item.name : '${_qty(item.quantity)} × ${item.name}'),
                           ),
                           MoneyText(item.amount, txn.currency, style: context.text.labelLarge),
                         ],

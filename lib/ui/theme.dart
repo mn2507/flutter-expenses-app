@@ -124,17 +124,10 @@ ThemeData buildTheme(ColorScheme scheme) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        padding: buttonPadding,
-        textStyle: textTheme.labelLarge?.copyWith(fontSize: 15),
-      ),
+      style: FilledButton.styleFrom(padding: buttonPadding, textStyle: textTheme.labelLarge?.copyWith(fontSize: 15)),
     ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(padding: buttonPadding),
-    ),
-    textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(textStyle: textTheme.labelLarge),
-    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(padding: buttonPadding)),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(textStyle: textTheme.labelLarge)),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: scheme.primary,
       foregroundColor: scheme.onPrimary,
@@ -145,14 +138,8 @@ ThemeData buildTheme(ColorScheme scheme) {
       filled: true,
       fillColor: scheme.surfaceContainerHigh,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide.none,
-      ),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(color: scheme.primary, width: 2),
@@ -170,9 +157,7 @@ ThemeData buildTheme(ColorScheme scheme) {
       backgroundColor: scheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: scheme.surfaceContainerLow,
@@ -194,10 +179,7 @@ ThemeData buildTheme(ColorScheme scheme) {
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: scheme.surfaceContainer,
       indicatorColor: scheme.primaryContainer,
-      selectedLabelTextStyle: textTheme.labelMedium?.copyWith(
-        color: scheme.onSurface,
-        fontWeight: FontWeight.w700,
-      ),
+      selectedLabelTextStyle: textTheme.labelMedium?.copyWith(color: scheme.onSurface, fontWeight: FontWeight.w700),
       unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
     ),
     chipTheme: ChipThemeData(
@@ -209,10 +191,7 @@ ThemeData buildTheme(ColorScheme scheme) {
     listTileTheme: ListTileThemeData(
       shape: rounded16,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      titleTextStyle: textTheme.bodyLarge?.copyWith(
-        fontWeight: FontWeight.w600,
-        color: scheme.onSurface,
-      ),
+      titleTextStyle: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600, color: scheme.onSurface),
       subtitleTextStyle: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
     ),
     snackBarTheme: SnackBarThemeData(
@@ -220,9 +199,7 @@ ThemeData buildTheme(ColorScheme scheme) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     dividerTheme: DividerThemeData(color: scheme.outlineVariant.withValues(alpha: 0.5), space: 1),
-    segmentedButtonTheme: SegmentedButtonThemeData(
-      style: SegmentedButton.styleFrom(textStyle: textTheme.labelLarge),
-    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(style: SegmentedButton.styleFrom(textStyle: textTheme.labelLarge)),
     tabBarTheme: TabBarThemeData(
       labelStyle: textTheme.titleSmall,
       unselectedLabelStyle: textTheme.titleSmall,
@@ -234,8 +211,6 @@ ThemeData buildTheme(ColorScheme scheme) {
       color: scheme.surfaceContainerHigh,
       surfaceTintColor: Colors.transparent,
     ),
-    progressIndicatorTheme: ProgressIndicatorThemeData(
-      linearTrackColor: scheme.surfaceContainerHighest,
-    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(linearTrackColor: scheme.surfaceContainerHighest),
   );
 }

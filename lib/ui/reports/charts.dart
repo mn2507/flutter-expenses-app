@@ -13,8 +13,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 
 /// A short axis label such as 1.2K for an amount in minor units.
-String _axisMoney(double minor, String currency) =>
-    NumberFormat.compact().format(minor / currencyOf(currency).scale);
+String _axisMoney(double minor, String currency) => NumberFormat.compact().format(minor / currencyOf(currency).scale);
 
 /// A rounded step that gives about four grid lines up to [max].
 double _niceStep(double max) {
@@ -43,13 +42,7 @@ class DonutSlice {
 
 /// A ring chart. Touching a slice shows its name and amount in the middle.
 class Donut extends ConsumerStatefulWidget {
-  const Donut({
-    super.key,
-    required this.slices,
-    required this.currency,
-    this.size = 200,
-    this.centerLabel = 'Total',
-  });
+  const Donut({super.key, required this.slices, required this.currency, this.size = 200, this.centerLabel = 'Total'});
 
   final List<DonutSlice> slices;
   final String currency;
@@ -164,7 +157,10 @@ FlTitlesData _titles(
         interval: step,
         getTitlesWidget: (value, meta) => value == meta.max && value % step != 0
             ? const SizedBox.shrink()
-            : SideTitleWidget(meta: meta, child: Text(_axisMoney(value, currency), style: style)),
+            : SideTitleWidget(
+                meta: meta,
+                child: Text(_axisMoney(value, currency), style: style),
+              ),
       ),
     ),
     bottomTitles: AxisTitles(
@@ -177,7 +173,10 @@ FlTitlesData _titles(
           if (value != i.toDouble() || i < 0 || i >= labels.length || i % every != 0) {
             return const SizedBox.shrink();
           }
-          return SideTitleWidget(meta: meta, child: Text(labels[i], style: style));
+          return SideTitleWidget(
+            meta: meta,
+            child: Text(labels[i], style: style),
+          );
         },
       ),
     ),
@@ -187,8 +186,7 @@ FlTitlesData _titles(
 FlGridData _grid(BuildContext context, double step) => FlGridData(
   drawVerticalLine: false,
   horizontalInterval: step,
-  getDrawingHorizontalLine: (_) =>
-      FlLine(color: context.scheme.outlineVariant.withValues(alpha: 0.5), strokeWidth: 1),
+  getDrawingHorizontalLine: (_) => FlLine(color: context.scheme.outlineVariant.withValues(alpha: 0.5), strokeWidth: 1),
 );
 
 /// Labels for the buckets of a chart: day numbers, week starts or months.
@@ -339,10 +337,7 @@ class ValueLine extends ConsumerWidget {
             ],
           ),
         ),
-        lineBarsData: [
-          line(values, main: true),
-          if (compare != null) line(compare!, main: false),
-        ],
+        lineBarsData: [line(values, main: true), if (compare != null) line(compare!, main: false)],
       ),
       duration: const Duration(milliseconds: 350),
       curve: Curves.easeOutCubic,

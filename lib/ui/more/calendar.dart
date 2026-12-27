@@ -59,8 +59,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
     final first = startOfWeek(_month, settings.firstDayOfWeek);
     final weeks = (monthEnd.difference(first).inHours / 24 / 7).ceil();
-    final dayTxns = [for (final t in txns) if (isSameDay(t.date, _day)) t];
-    final dayRules = isSameDay(DateTime(_day.year, _day.month), _month) ? (upcoming[_day.day] ?? const []) : const <Recurring>[];
+    final dayTxns = [
+      for (final t in txns)
+        if (isSameDay(t.date, _day)) t,
+    ];
+    final dayRules = isSameDay(DateTime(_day.year, _day.month), _month)
+        ? (upcoming[_day.day] ?? const [])
+        : const <Recurring>[];
 
     final grid = Column(
       mainAxisSize: MainAxisSize.min,
@@ -172,7 +177,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         if (dayTxns.isEmpty && dayRules.isEmpty)
           Padding(
             padding: const EdgeInsets.all(24),
-            child: Text('Nothing on this day.', style: TextStyle(color: muted), textAlign: TextAlign.center),
+            child: Text(
+              'Nothing on this day.',
+              style: TextStyle(color: muted),
+              textAlign: TextAlign.center,
+            ),
           ),
         for (final t in dayTxns) TxnTile(t, onTap: () => openTxn(context, t)),
       ],

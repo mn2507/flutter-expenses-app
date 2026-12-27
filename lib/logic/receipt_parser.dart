@@ -85,91 +85,290 @@ String rowsFromLines(List<OcrLine> lines) {
 }
 
 // A number that looks like money: 12.50, 1,234.50, 1.234,50, 12,50 or 1250.
-final _money = RegExp(r'(?<![\d.,])-?\d{1,3}(?:[.,\s]\d{3})*(?:[.,]\d{1,3})?(?![\d])|(?<![\d.,])-?\d+(?:[.,]\d{1,3})?(?![\d])');
+final _money = RegExp(
+  r'(?<![\d.,])-?\d{1,3}(?:[.,\s]\d{3})*(?:[.,]\d{1,3})?(?![\d])|(?<![\d.,])-?\d+(?:[.,]\d{1,3})?(?![\d])',
+);
 
 const _totalWords = [
   // Strongest first.
-  ['grand total', 'total due', 'amount due', 'balance due', 'total payable', 'amount payable', 'total to pay', 'net payable'],
+  [
+    'grand total',
+    'total due',
+    'amount due',
+    'balance due',
+    'total payable',
+    'amount payable',
+    'total to pay',
+    'net payable',
+  ],
   ['total amount', 'net total', 'total incl', 'total (incl', 'invoice total', 'bill total', 'jumlah besar'],
   ['total', 'jumlah', 'montant', 'summe', 'gesamt', 'totale', 'importe', '合計', '合计', '总计', 'ยอดรวม'],
 ];
 
 const _notTotal = [
-  'subtotal', 'sub total', 'sub-total', 'total tax', 'tax total', 'total savings',
-  'total discount', 'total items', 'total qty', 'total quantity', 'item total',
-  'total rounding', 'total saved', 'points',
+  'subtotal',
+  'sub total',
+  'sub-total',
+  'total tax',
+  'tax total',
+  'total savings',
+  'total discount',
+  'total items',
+  'total qty',
+  'total quantity',
+  'item total',
+  'total rounding',
+  'total saved',
+  'points',
 ];
 
 const _subtotalWords = ['subtotal', 'sub total', 'sub-total', 'net amount', 'item total'];
 const _taxWords = ['tax', 'vat', 'gst', 'sst', 'iva', 'mwst', 'tva', 'hst', 'pst'];
-const _notTax = ['invoice', 'reg', 'tax id', 'tax no', 'gst no', 'vat no', 'tin', 'incl', 'summary', 'taxable', 'before tax', 'excl'];
+const _notTax = [
+  'invoice',
+  'reg',
+  'tax id',
+  'tax no',
+  'gst no',
+  'vat no',
+  'tin',
+  'incl',
+  'summary',
+  'taxable',
+  'before tax',
+  'excl',
+];
 const _tipWords = ['tip', 'gratuity', 'service charge', 'svc chg', 'service chg', 'svc charge', 'serv. charge'];
 const _discountWords = ['discount', 'promo', 'coupon', 'voucher', 'savings', 'less'];
 
 // Lines that end in a number but are not something that was bought.
 const _notItem = [
-  'cash', 'change', 'card', 'visa', 'master', 'amex', 'debit', 'credit', 'tender',
-  'paid', 'payment', 'balance', 'rounding', 'round', 'auth', 'approval', 'ref',
-  'invoice', 'receipt', 'tel', 'phone', 'fax', 'www', 'http', '@', 'thank', 'table',
-  'guest', 'server', 'cashier', 'order', 'terminal', 'trans', 'member', 'points',
-  'date', 'time', 'no.', 'pax', 'covers', 'qty', 'price', 'amount', 'description',
+  'cash',
+  'change',
+  'card',
+  'visa',
+  'master',
+  'amex',
+  'debit',
+  'credit',
+  'tender',
+  'paid',
+  'payment',
+  'balance',
+  'rounding',
+  'round',
+  'auth',
+  'approval',
+  'ref',
+  'invoice',
+  'receipt',
+  'tel',
+  'phone',
+  'fax',
+  'www',
+  'http',
+  '@',
+  'thank',
+  'table',
+  'guest',
+  'server',
+  'cashier',
+  'order',
+  'terminal',
+  'trans',
+  'member',
+  'points',
+  'date',
+  'time',
+  'no.',
+  'pax',
+  'covers',
+  'qty',
+  'price',
+  'amount',
+  'description',
   'items',
 ];
 
 const _notMerchant = [
-  'tel', 'fax', 'www', 'http', 'invoice', 'receipt', 'tax', 'gst', 'vat', 'reg',
-  'no.', 'street', 'road', 'jalan', 'avenue', 'ave', 'blvd', 'floor', 'welcome',
-  'thank', 'cashier', 'date', 'time', 'table', 'order', 'customer copy',
+  'tel',
+  'fax',
+  'www',
+  'http',
+  'invoice',
+  'receipt',
+  'tax',
+  'gst',
+  'vat',
+  'reg',
+  'no.',
+  'street',
+  'road',
+  'jalan',
+  'avenue',
+  'ave',
+  'blvd',
+  'floor',
+  'welcome',
+  'thank',
+  'cashier',
+  'date',
+  'time',
+  'table',
+  'order',
+  'customer copy',
 ];
 
 const _categoryHints = <String, List<String>>{
   'Groceries': [
-    'supermarket', 'grocer', 'market', 'mart', 'hypermarket', 'tesco', 'walmart',
-    'aeon', 'giant', 'lotus', 'costco', 'aldi', 'lidl', 'carrefour', 'kroger',
-    'whole foods', 'trader joe', 'safeway', 'sainsbury', 'coles', 'woolworths',
-    '7-eleven', '7 eleven', 'familymart', 'fairprice', 'jaya grocer', 'mydin',
+    'supermarket',
+    'grocer',
+    'market',
+    'mart',
+    'hypermarket',
+    'tesco',
+    'walmart',
+    'aeon',
+    'giant',
+    'lotus',
+    'costco',
+    'aldi',
+    'lidl',
+    'carrefour',
+    'kroger',
+    'whole foods',
+    'trader joe',
+    'safeway',
+    'sainsbury',
+    'coles',
+    'woolworths',
+    '7-eleven',
+    '7 eleven',
+    'familymart',
+    'fairprice',
+    'jaya grocer',
+    'mydin',
   ],
   'Food & Drink': [
-    'restaurant', 'restoran', 'cafe', 'café', 'coffee', 'kopi', 'pizza', 'burger',
-    'kitchen', 'bistro', 'bar ', 'grill', 'sushi', 'bakery', 'kopitiam', 'mamak',
-    'mcdonald', 'kfc', 'starbucks', 'subway', 'domino', 'diner', 'eatery', 'noodle',
-    'ramen', 'steak', 'pub', 'tea', 'dessert', 'food',
+    'restaurant',
+    'restoran',
+    'cafe',
+    'café',
+    'coffee',
+    'kopi',
+    'pizza',
+    'burger',
+    'kitchen',
+    'bistro',
+    'bar ',
+    'grill',
+    'sushi',
+    'bakery',
+    'kopitiam',
+    'mamak',
+    'mcdonald',
+    'kfc',
+    'starbucks',
+    'subway',
+    'domino',
+    'diner',
+    'eatery',
+    'noodle',
+    'ramen',
+    'steak',
+    'pub',
+    'tea',
+    'dessert',
+    'food',
   ],
   'Transport': [
-    'petrol', 'fuel', 'gasoline', 'diesel', 'shell', 'petronas', 'esso', 'caltex',
-    'chevron', 'parking', 'toll', 'uber', 'grab', 'taxi', 'lyft', 'metro', 'railway',
-    'airline', 'airways',
+    'petrol',
+    'fuel',
+    'gasoline',
+    'diesel',
+    'shell',
+    'petronas',
+    'esso',
+    'caltex',
+    'chevron',
+    'parking',
+    'toll',
+    'uber',
+    'grab',
+    'taxi',
+    'lyft',
+    'metro',
+    'railway',
+    'airline',
+    'airways',
   ],
   'Health': [
-    'pharmacy', 'farmasi', 'clinic', 'klinik', 'hospital', 'dental', 'guardian',
-    'watsons', 'cvs', 'walgreens', 'boots', 'medical', 'optical',
+    'pharmacy',
+    'farmasi',
+    'clinic',
+    'klinik',
+    'hospital',
+    'dental',
+    'guardian',
+    'watsons',
+    'cvs',
+    'walgreens',
+    'boots',
+    'medical',
+    'optical',
   ],
   'Shopping': [
-    'uniqlo', 'h&m', 'zara', 'ikea', 'amazon', 'fashion', 'apparel', 'boutique',
-    'department store', 'electronics', 'hardware', 'bookstore', 'decathlon',
+    'uniqlo',
+    'h&m',
+    'zara',
+    'ikea',
+    'amazon',
+    'fashion',
+    'apparel',
+    'boutique',
+    'department store',
+    'electronics',
+    'hardware',
+    'bookstore',
+    'decathlon',
   ],
   'Entertainment': ['cinema', 'movie', 'theatre', 'theater', 'karaoke', 'bowling', 'museum', 'arcade'],
 };
 
 /// Symbols and words that name a currency on a receipt, most specific first.
 const _currencyMarks = <String, String>{
-  r'HK$': 'HKD', r'NT$': 'TWD', r'S$': 'SGD', r'A$': 'AUD', r'C$': 'CAD',
-  r'NZ$': 'NZD', r'R$': 'BRL', r'MX$': 'MXN', 'RM': 'MYR', '€': 'EUR',
-  '£': 'GBP', '₹': 'INR', '₩': 'KRW', '฿': 'THB', '₫': 'VND', '₱': 'PHP',
-  '₺': 'TRY', '₽': 'RUB', '₦': 'NGN', '₪': 'ILS', 'zł': 'PLN', 'Rp': 'IDR',
-  'Rs': 'INR', 'Dhs': 'AED', 'CHF': 'CHF',
+  r'HK$': 'HKD',
+  r'NT$': 'TWD',
+  r'S$': 'SGD',
+  r'A$': 'AUD',
+  r'C$': 'CAD',
+  r'NZ$': 'NZD',
+  r'R$': 'BRL',
+  r'MX$': 'MXN',
+  'RM': 'MYR',
+  '€': 'EUR',
+  '£': 'GBP',
+  '₹': 'INR',
+  '₩': 'KRW',
+  '฿': 'THB',
+  '₫': 'VND',
+  '₱': 'PHP',
+  '₺': 'TRY',
+  '₽': 'RUB',
+  '₦': 'NGN',
+  '₪': 'ILS',
+  'zł': 'PLN',
+  'Rp': 'IDR',
+  'Rs': 'INR',
+  'Dhs': 'AED',
+  'CHF': 'CHF',
 };
 
 /// Reads merchant, date, total, tax and line items out of receipt text.
 ///
 /// [defaultCurrency] is used when the receipt does not name one.
 /// [monthFirst] reads 03/04/2026 as March 4th (US style) instead of 3 April.
-ParsedReceipt parseReceipt(
-  String text, {
-  required String defaultCurrency,
-  bool monthFirst = false,
-  DateTime? now,
-}) {
+ParsedReceipt parseReceipt(String text, {required String defaultCurrency, bool monthFirst = false, DateTime? now}) {
   final lines = [
     for (final l in text.split('\n'))
       if (l.trim().isNotEmpty) l.trim().replaceAll(RegExp(r'[ \t]+'), ' '),
@@ -232,9 +431,7 @@ ParsedReceipt parseReceipt(
   // The first line that names a summary figure ends the list of items.
   var summaryStart = lines.length;
   for (var i = 0; i < lines.length; i++) {
-    if (has(i, _subtotalWords) ||
-        (has(i, const ['total']) && !lower[i].contains('item')) ||
-        i == totalLine) {
+    if (has(i, _subtotalWords) || (has(i, const ['total']) && !lower[i].contains('item')) || i == totalLine) {
       summaryStart = i;
       break;
     }
@@ -272,9 +469,7 @@ ParsedReceipt parseReceipt(
     name = name.replaceFirst(RegExp(r'\s+@?\s*[\d.,]+$'), '').trim();
     name = name.replaceAll(RegExp(r'^[^a-zA-Z\u00C0-\uFFFF\d]+|[^a-zA-Z\u00C0-\uFFFF\d)%]+$'), '');
     if (name.length < 2) continue;
-    items.add(
-      LineItem(name: _tidy(name), amount: fromMajor(value, currency), quantity: quantity <= 0 ? 1 : quantity),
-    );
+    items.add(LineItem(name: _tidy(name), amount: fromMajor(value, currency), quantity: quantity <= 0 ? 1 : quantity));
   }
 
   final itemsTotal = items.fold(0, (a, b) => a + b.amount);
@@ -360,9 +555,7 @@ int? _largestAmount(List<String> lines, List<String> lower, String currency, int
 String? _detectCurrency(String text, String fallback) {
   for (final e in _currencyMarks.entries) {
     final mark = RegExp.escape(e.key);
-    final pattern = RegExp(r'[a-zA-Z]').hasMatch(e.key)
-        ? RegExp('(?<![a-zA-Z])$mark(?![a-zA-Z])')
-        : RegExp(mark);
+    final pattern = RegExp(r'[a-zA-Z]').hasMatch(e.key) ? RegExp('(?<![a-zA-Z])$mark(?![a-zA-Z])') : RegExp(mark);
     if (pattern.hasMatch(text)) return e.value;
   }
   for (final m in RegExp(r'(?<![A-Za-z])[A-Z]{3}(?![A-Za-z])').allMatches(text)) {
@@ -380,9 +573,23 @@ String? _detectCurrency(String text, String fallback) {
 }
 
 const _months = {
-  'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6, 'jul': 7,
-  'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12, 'mac': 3, 'mei': 5,
-  'ogos': 8, 'okt': 10, 'dis': 12,
+  'jan': 1,
+  'feb': 2,
+  'mar': 3,
+  'apr': 4,
+  'may': 5,
+  'jun': 6,
+  'jul': 7,
+  'aug': 8,
+  'sep': 9,
+  'oct': 10,
+  'nov': 11,
+  'dec': 12,
+  'mac': 3,
+  'mei': 5,
+  'ogos': 8,
+  'okt': 10,
+  'dis': 12,
 };
 
 DateTime? _valid(int y, int m, int d, DateTime? now) {
@@ -409,8 +616,8 @@ DateTime? _findDate(String line, bool monthFirst, DateTime? now) {
   }
   m = RegExp(r'(?<!\d)(\d{1,2})[\s\-./]*([A-Za-z]{3,9})[\s\-.,/]*(\d{4}|\d{2})(?!\d)').firstMatch(line);
   if (m != null) {
-    final month = _months[m[2]!.toLowerCase().substring(0, m[2]!.length < 4 ? m[2]!.length : 3)] ??
-        _months[m[2]!.toLowerCase()];
+    final month =
+        _months[m[2]!.toLowerCase().substring(0, m[2]!.length < 4 ? m[2]!.length : 3)] ?? _months[m[2]!.toLowerCase()];
     if (month != null) {
       final d = _valid(int.parse(m[3]!), month, int.parse(m[1]!), now);
       if (d != null) return d;
@@ -469,9 +676,5 @@ String? _categoryHint(String lowerText) {
 /// Turns SHOUTED TEXT into Title Case; leaves mixed-case text alone.
 String _tidy(String s) {
   if (s != s.toUpperCase()) return s;
-  return s
-      .toLowerCase()
-      .split(' ')
-      .map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1))
-      .join(' ');
+  return s.toLowerCase().split(' ').map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1)).join(' ');
 }

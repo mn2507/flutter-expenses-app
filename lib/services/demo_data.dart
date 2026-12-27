@@ -246,8 +246,7 @@ class DemoData {
         target: money(3000),
         currency: base,
         contributions: [
-          for (var m = 3; m >= 1; m--)
-            Contribution(date: DateTime(now.year, now.month - m, 6), amount: money(350)),
+          for (var m = 3; m >= 1; m--) Contribution(date: DateTime(now.year, now.month - m, 6), amount: money(350)),
         ],
         deadline: addMonths(today(), 7),
         color: 0xFF0EA5E9,

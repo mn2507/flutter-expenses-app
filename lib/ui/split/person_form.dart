@@ -100,11 +100,7 @@ class _PersonFormState extends ConsumerState<PersonForm> {
         ),
         actions: [
           if (old != null && !old.isMe)
-            IconButton(
-              tooltip: 'Remove friend',
-              icon: const Icon(Icons.delete_outline_rounded),
-              onPressed: _delete,
-            ),
+            IconButton(tooltip: 'Remove friend', icon: const Icon(Icons.delete_outline_rounded), onPressed: _delete),
         ],
       ),
       body: SafeArea(
@@ -133,19 +129,13 @@ class _PersonFormState extends ConsumerState<PersonForm> {
             TextField(
               controller: _phone,
               keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: 'Phone (optional)',
-                prefixIcon: Icon(Icons.phone_rounded),
-              ),
+              decoration: const InputDecoration(labelText: 'Phone (optional)', prefixIcon: Icon(Icons.phone_rounded)),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _note,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'Note (optional)',
-                prefixIcon: Icon(Icons.notes_rounded),
-              ),
+              decoration: const InputDecoration(labelText: 'Note (optional)', prefixIcon: Icon(Icons.notes_rounded)),
             ),
             const SizedBox(height: 20),
             Text('Color', style: context.text.labelLarge),

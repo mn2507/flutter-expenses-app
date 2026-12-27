@@ -86,12 +86,7 @@ class _SplitScreenState extends ConsumerState<SplitScreen> {
 }
 
 class _SplitLists extends ConsumerWidget {
-  const _SplitLists({
-    required this.onFriend,
-    required this.onGroup,
-    this.selectedFriend,
-    this.selectedGroup,
-  });
+  const _SplitLists({required this.onFriend, required this.onGroup, this.selectedFriend, this.selectedGroup});
 
   final ValueChanged<String> onFriend;
   final ValueChanged<String> onGroup;
@@ -158,10 +153,7 @@ class _SplitLists extends ConsumerWidget {
                                 for (final e in overall.entries)
                                   Row(
                                     children: [
-                                      Text(
-                                        e.value > 0 ? 'you are owed ' : 'you owe ',
-                                        style: context.text.bodyMedium,
-                                      ),
+                                      Text(e.value > 0 ? 'you are owed ' : 'you owe ', style: context.text.bodyMedium),
                                       Flexible(
                                         child: MoneyText(
                                           e.value.abs(),
@@ -180,7 +172,13 @@ class _SplitLists extends ConsumerWidget {
                 ),
               ),
             ),
-            const TabBar(tabs: [Tab(text: 'Friends'), Tab(text: 'Groups'), Tab(text: 'Activity')]),
+            const TabBar(
+              tabs: [
+                Tab(text: 'Friends'),
+                Tab(text: 'Groups'),
+                Tab(text: 'Activity'),
+              ],
+            ),
             Expanded(
               child: TabBarView(
                 children: [

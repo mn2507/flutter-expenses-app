@@ -127,9 +127,7 @@ class Backup {
     await ref.read(sharedExpensesProvider.notifier).replaceAll([
       for (final j in rows(Stores.sharedExpenses)) SharedExpense.fromJson(j),
     ]);
-    await ref.read(activityProvider.notifier).replaceAll([
-      for (final j in rows(Stores.activity)) Activity.fromJson(j),
-    ]);
+    await ref.read(activityProvider.notifier).replaceAll([for (final j in rows(Stores.activity)) Activity.fromJson(j)]);
 
     final settings = decoded['settings'];
     if (settings is Map) {
@@ -137,25 +135,31 @@ class Backup {
       // current state.
       final current = ref.read(settingsProvider);
       final restored = AppSettings.fromJson(settings.cast<String, Object?>());
-      await ref.read(settingsProvider.notifier).change(
-        (_) => AppSettings.fromJson({
-          ...restored.toJson(),
-          'onboarded': true,
-          'lockEnabled': current.lockEnabled,
-          'dailyReminder': current.dailyReminder,
-        }),
-      );
+      await ref
+          .read(settingsProvider.notifier)
+          .change(
+            (_) => AppSettings.fromJson({
+              ...restored.toJson(),
+              'onboarded': true,
+              'lockEnabled': current.lockEnabled,
+              'dailyReminder': current.dailyReminder,
+            }),
+          );
     }
     final manual = decoded['manualRates'];
     if (manual is Map) {
-      await ref.read(ratesProvider.notifier).replace(
-        ref.read(ratesProvider).copyWith(
-          manual: {
-            for (final e in manual.entries)
-              if (e.key is String && e.value is num) e.key as String: (e.value as num).toDouble(),
-          },
-        ),
-      );
+      await ref
+          .read(ratesProvider.notifier)
+          .replace(
+            ref
+                .read(ratesProvider)
+                .copyWith(
+                  manual: {
+                    for (final e in manual.entries)
+                      if (e.key is String && e.value is num) e.key as String: (e.value as num).toDouble(),
+                  },
+                ),
+          );
     }
   }
 
@@ -179,9 +183,9 @@ class Backup {
     await ref.read(groupsProvider.notifier).replaceAll(const []);
     await ref.read(sharedExpensesProvider.notifier).replaceAll(const []);
     await ref.read(activityProvider.notifier).replaceAll(const []);
-    await ref.read(settingsProvider.notifier).change(
-      (s) => AppSettings.fromJson({...s.toJson(), 'defaultAccountId': null}),
-    );
+    await ref
+        .read(settingsProvider.notifier)
+        .change((s) => AppSettings.fromJson({...s.toJson(), 'defaultAccountId': null}));
   }
 
   // -------------------------------------------------------------------------
@@ -369,11 +373,7 @@ class Backup {
 
     await ref.read(categoriesProvider.notifier).upsertAll(newCategories);
     await ref.read(transactionsProvider.notifier).upsertAll(txns);
-    return CsvImportResult(
-      imported: txns.length,
-      skipped: skipped,
-      createdCategories: newCategories.length,
-    );
+    return CsvImportResult(imported: txns.length, skipped: skipped, createdCategories: newCategories.length);
   }
 
   static DateTime? _parseDate(String date, String time) {

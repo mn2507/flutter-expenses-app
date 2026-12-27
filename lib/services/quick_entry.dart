@@ -19,8 +19,7 @@ abstract final class QuickEntry {
   static const iosAppGroup = 'group.com.example.expenseTracker';
 
   static bool get supported =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+      !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
   /// The link waiting to be opened. The navigation shell listens to this and
   /// clears it once handled, so a tap that arrives while the app is still

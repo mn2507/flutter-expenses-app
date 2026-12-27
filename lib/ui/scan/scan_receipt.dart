@@ -55,8 +55,7 @@ Future<void> startScanFlow(BuildContext context, WidgetRef ref) async {
   }
   final settings = ref.read(settingsProvider);
   final account =
-      ref.read(accountMapProvider)[settings.defaultAccountId] ??
-      ref.read(activeAccountsProvider).firstOrNull;
+      ref.read(accountMapProvider)[settings.defaultAccountId] ?? ref.read(activeAccountsProvider).firstOrNull;
   await openTxnForm(
     context,
     receiptImage: result.image,
@@ -101,11 +100,8 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
 
   bool get _monthFirst => (Intl.defaultLocale ?? '').endsWith('US');
 
-  ParsedReceipt _parse(String text) => parseReceipt(
-    text,
-    defaultCurrency: ref.read(settingsProvider).baseCurrency,
-    monthFirst: _monthFirst,
-  );
+  ParsedReceipt _parse(String text) =>
+      parseReceipt(text, defaultCurrency: ref.read(settingsProvider).baseCurrency, monthFirst: _monthFirst);
 
   Future<void> _capture(ImageSource source) async {
     XFile? file;
@@ -161,10 +157,7 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      leading: IconButton(
-        icon: const Icon(Icons.close_rounded),
-        onPressed: () => Navigator.pop(context),
-      ),
+      leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
       title: const Text('Scan a receipt'),
       actions: [
         if (_receipt != null)
@@ -240,7 +233,11 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
       if (_message != null)
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: Text(_message!, style: TextStyle(color: context.scheme.error), textAlign: TextAlign.center),
+          child: Text(
+            _message!,
+            style: TextStyle(color: context.scheme.error),
+            textAlign: TextAlign.center,
+          ),
         ),
     ],
   );
@@ -265,10 +262,7 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
         Row(
           children: [
             Expanded(
-              child: OutlinedButton(
-                onPressed: () => setState(() => _pasting = false),
-                child: const Text('Back'),
-              ),
+              child: OutlinedButton(onPressed: () => setState(() => _pasting = false), child: const Text('Back')),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -337,7 +331,9 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
           const SizedBox(width: 12),
           Text(label, style: context.text.bodyMedium?.copyWith(color: muted)),
           const SizedBox(width: 12),
-          Expanded(child: Align(alignment: Alignment.centerRight, child: value)),
+          Expanded(
+            child: Align(alignment: Alignment.centerRight, child: value),
+          ),
         ],
       ),
     );
@@ -366,10 +362,7 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
                   child: Panel(
                     color: context.scheme.secondaryContainer,
                     padding: const EdgeInsets.all(14),
-                    child: Text(
-                      _message!,
-                      style: TextStyle(color: context.scheme.onSecondaryContainer),
-                    ),
+                    child: Text(_message!, style: TextStyle(color: context.scheme.onSecondaryContainer)),
                   ),
                 ),
               Row(
@@ -413,7 +406,11 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
                     row(
                       Icons.event_rounded,
                       'Date',
-                      text(r.date == null ? null : '${friendlyDay(r.date!)}${r.date!.hour + r.date!.minute > 0 ? ', ${timeOfDay(r.date!)}' : ''}'),
+                      text(
+                        r.date == null
+                            ? null
+                            : '${friendlyDay(r.date!)}${r.date!.hour + r.date!.minute > 0 ? ', ${timeOfDay(r.date!)}' : ''}',
+                      ),
                     ),
                     row(
                       Icons.payments_rounded,
@@ -445,7 +442,11 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
                                       : '${item.quantity.toStringAsFixed(item.quantity.truncateToDouble() == item.quantity ? 0 : 1)} × ${item.name}',
                                 ),
                               ),
-                              MoneyText(item.amount, r.currency, style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                              MoneyText(
+                                item.amount,
+                                r.currency,
+                                style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                              ),
                             ],
                           ),
                         ).entrance(i),
@@ -504,12 +505,7 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
 }
 
 class _SourceTile extends StatelessWidget {
-  const _SourceTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
+  const _SourceTile({required this.icon, required this.title, required this.subtitle, required this.onTap});
 
   final IconData icon;
   final String title;
@@ -531,10 +527,7 @@ class _SourceTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: context.text.titleMedium),
-                Text(
-                  subtitle,
-                  style: context.text.bodySmall?.copyWith(color: context.scheme.onSurfaceVariant),
-                ),
+                Text(subtitle, style: context.text.bodySmall?.copyWith(color: context.scheme.onSurfaceVariant)),
               ],
             ),
           ),

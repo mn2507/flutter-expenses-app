@@ -13,9 +13,7 @@ void toast(String message, {String? actionLabel, VoidCallback? onAction}) {
     ..showSnackBar(
       SnackBar(
         content: Text(message),
-        action: actionLabel == null
-            ? null
-            : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),
+        action: actionLabel == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),
       ),
     );
 }

@@ -11,34 +11,19 @@ NumberFormat _formatter(Currency c, {required bool compact, required bool symbol
   final locale = Intl.defaultLocale ?? 'en_US';
   final key = '${c.code}|$compact|$symbol|$locale';
   return _formatters[key] ??= compact
-      ? NumberFormat.compactCurrency(
-          locale: locale,
-          symbol: symbol ? c.symbol : '',
-          decimalDigits: 0,
-        )
-      : NumberFormat.currency(
-          locale: locale,
-          symbol: symbol ? c.symbol : '',
-          decimalDigits: c.decimals,
-        );
+      ? NumberFormat.compactCurrency(locale: locale, symbol: symbol ? c.symbol : '', decimalDigits: 0)
+      : NumberFormat.currency(locale: locale, symbol: symbol ? c.symbol : '', decimalDigits: c.decimals);
 }
 
 double toMajor(int minor, String code) => minor / currencyOf(code).scale;
 
-int fromMajor(num major, String code) =>
-    (major * currencyOf(code).scale).round();
+int fromMajor(num major, String code) => (major * currencyOf(code).scale).round();
 
 /// Formats [minor] units of [code], for example `$1,234.50`.
 ///
 /// [sign] prefixes positive amounts with `+`. [compact] gives `$1.2K` for
 /// tight spaces such as chart axes.
-String formatMoney(
-  int minor,
-  String code, {
-  bool sign = false,
-  bool compact = false,
-  bool symbol = true,
-}) {
+String formatMoney(int minor, String code, {bool sign = false, bool compact = false, bool symbol = true}) {
   final c = currencyOf(code);
   final value = minor / c.scale;
   final useCompact = compact && value.abs() >= 10000;

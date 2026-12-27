@@ -75,14 +75,16 @@ class _RatesScreenState extends ConsumerState<RatesScreen> {
     final q = _query.toLowerCase();
     // Currencies in use come first, then the rest by code.
     final recent = settings.recentCurrencies.toSet();
-    final list = [
-      for (final c in allCurrencies)
-        if (c.code != fx.base && (q.isEmpty || c.code.toLowerCase().contains(q) || c.name.toLowerCase().contains(q)))
-          c,
-    ]..sort((a, b) {
-        final r = (recent.contains(a.code) ? 0 : 1) - (recent.contains(b.code) ? 0 : 1);
-        return r != 0 ? r : a.code.compareTo(b.code);
-      });
+    final list =
+        [
+          for (final c in allCurrencies)
+            if (c.code != fx.base &&
+                (q.isEmpty || c.code.toLowerCase().contains(q) || c.name.toLowerCase().contains(q)))
+              c,
+        ]..sort((a, b) {
+          final r = (recent.contains(a.code) ? 0 : 1) - (recent.contains(b.code) ? 0 : 1);
+          return r != 0 ? r : a.code.compareTo(b.code);
+        });
 
     return Scaffold(
       appBar: AppBar(

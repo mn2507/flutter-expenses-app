@@ -28,8 +28,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
   late final _min = TextEditingController(text: _amountText(widget.initial.minAmount));
   late final _max = TextEditingController(text: _amountText(widget.initial.maxAmount));
 
-  String _amountText(double? v) =>
-      v == null ? '' : (v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString());
+  String _amountText(double? v) => v == null ? '' : (v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString());
 
   @override
   void dispose() {
@@ -43,10 +42,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
   void _apply() {
     final min = parseDecimal(_min.text);
     final max = parseDecimal(_max.text);
-    Navigator.pop(
-      context,
-      _f.copyWith(clearAmounts: true).copyWith(minAmount: min, maxAmount: max),
-    );
+    Navigator.pop(context, _f.copyWith(clearAmounts: true).copyWith(minAmount: min, maxAmount: max));
   }
 
   @override
@@ -109,8 +105,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                           avatar: Icon(iconFor(a.icon), size: 18, color: Color(a.color)),
                           label: Text(a.name),
                           selected: _f.accountIds.contains(a.id),
-                          onSelected: (_) =>
-                              setState(() => _f = _f.copyWith(accountIds: _toggle(_f.accountIds, a.id))),
+                          onSelected: (_) => setState(() => _f = _f.copyWith(accountIds: _toggle(_f.accountIds, a.id))),
                         ),
                     ],
                   ),
@@ -125,8 +120,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                         avatar: Icon(iconFor(c.icon), size: 18, color: Color(c.color)),
                         label: Text(c.name),
                         selected: _f.categoryIds.contains(c.id),
-                        onSelected: (_) =>
-                            setState(() => _f = _f.copyWith(categoryIds: _toggle(_f.categoryIds, c.id))),
+                        onSelected: (_) => setState(() => _f = _f.copyWith(categoryIds: _toggle(_f.categoryIds, c.id))),
                       ),
                   ],
                 ),

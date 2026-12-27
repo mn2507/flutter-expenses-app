@@ -92,9 +92,11 @@ class _OnboardingState extends ConsumerState<Onboarding> {
           child: Icon(Icons.account_balance_wallet_rounded, size: 56, color: context.colors.onHero),
         ).animate().scale(begin: const Offset(0.6, 0.6), duration: 600.ms, curve: Curves.easeOutBack),
         const SizedBox(height: 28),
-        Text('All your money,\none calm place', style: context.text.headlineMedium, textAlign: TextAlign.center)
-            .animate()
-            .fadeIn(delay: 150.ms, duration: 400.ms),
+        Text(
+          'All your money,\none calm place',
+          style: context.text.headlineMedium,
+          textAlign: TextAlign.center,
+        ).animate().fadeIn(delay: 150.ms, duration: 400.ms),
         const SizedBox(height: 28),
         for (final (i, (icon, color, title, text)) in const [
           (
@@ -139,10 +141,7 @@ class _OnboardingState extends ConsumerState<Onboarding> {
           width: double.infinity,
           height: 54,
           child: FilledButton(
-            onPressed: () => _pages.nextPage(
-              duration: const Duration(milliseconds: 400),
-              curve: Curves.easeOutCubic,
-            ),
+            onPressed: () => _pages.nextPage(duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic),
             child: const Text('Get started'),
           ),
         ),
@@ -160,10 +159,7 @@ class _OnboardingState extends ConsumerState<Onboarding> {
         TextField(
           controller: _name,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(
-            labelText: 'Your name (optional)',
-            prefixIcon: Icon(Icons.person_rounded),
-          ),
+          decoration: const InputDecoration(labelText: 'Your name (optional)', prefixIcon: Icon(Icons.person_rounded)),
         ),
         const SizedBox(height: 12),
         FieldTile(

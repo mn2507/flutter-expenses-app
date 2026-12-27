@@ -7,12 +7,7 @@ import 'ledger.dart';
 // ---------------------------------------------------------------------------
 
 /// The budget period that contains [now].
-DateRange budgetRange(
-  Budget b,
-  DateTime now, {
-  int firstDayOfWeek = 1,
-  int monthStartDay = 1,
-}) {
+DateRange budgetRange(Budget b, DateTime now, {int firstDayOfWeek = 1, int monthStartDay = 1}) {
   switch (b.period) {
     case BudgetPeriod.weekly:
       return rangeFor(Period.week, now, firstDayOfWeek: firstDayOfWeek);
@@ -118,22 +113,11 @@ BudgetStatus budgetStatus(
     for (var i = 0; i < 160; i++) {
       final prevAnchor = cursor.start.subtract(const Duration(days: 1));
       if (prevAnchor.isBefore(dayOf(b.startDate))) break;
-      cursor = budgetRange(
-        b,
-        prevAnchor,
-        firstDayOfWeek: firstDayOfWeek,
-        monthStartDay: monthStartDay,
-      );
+      cursor = budgetRange(b, prevAnchor, firstDayOfWeek: firstDayOfWeek, monthStartDay: monthStartDay);
       carried += b.amount - _spent(b, cursor, txns, categories, accounts, fx);
     }
   }
-  return BudgetStatus(
-    budget: b,
-    range: range,
-    spent: spent,
-    limit: b.amount + carried,
-    carried: carried,
-  );
+  return BudgetStatus(budget: b, range: range, spent: spent, limit: b.amount + carried, carried: carried);
 }
 
 // ---------------------------------------------------------------------------

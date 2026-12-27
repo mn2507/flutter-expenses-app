@@ -49,15 +49,15 @@ class AppActions {
   /// Deletes an account together with its transactions.
   Future<void> deleteAccount(Account a) async {
     await _txns.removeWhere((t) => t.accountId == a.id || t.toAccountId == a.id);
-    await ref.read(recurringProvider.notifier).removeWhere(
-      (r) => r.template.accountId == a.id || r.template.toAccountId == a.id,
-    );
+    await ref
+        .read(recurringProvider.notifier)
+        .removeWhere((r) => r.template.accountId == a.id || r.template.toAccountId == a.id);
     await ref.read(accountsProvider.notifier).remove(a.id);
     if (ref.read(settingsProvider).defaultAccountId == a.id) {
       final next = ref.read(activeAccountsProvider).firstOrNull;
-      await ref.read(settingsProvider.notifier).change(
-        (s) => AppSettings.fromJson({...s.toJson(), 'defaultAccountId': next?.id}),
-      );
+      await ref
+          .read(settingsProvider.notifier)
+          .change((s) => AppSettings.fromJson({...s.toJson(), 'defaultAccountId': next?.id}));
     }
   }
 
@@ -97,9 +97,9 @@ class AppActions {
 
   Future<void> _moveOn(Recurring r, DateTime from) async {
     final next = occurrenceAfter(r, from);
-    await ref.read(recurringProvider.notifier).upsert(
-      next == null ? r.copyWith(active: false) : r.copyWith(nextDate: next),
-    );
+    await ref
+        .read(recurringProvider.notifier)
+        .upsert(next == null ? r.copyWith(active: false) : r.copyWith(nextDate: next));
   }
 
   /// Records the next occurrence of [r] now.
@@ -138,18 +138,20 @@ class AppActions {
     String? expenseId,
     String? groupId,
     String? personId,
-  }) => ref.read(activityProvider.notifier).upsert(
-    Activity(
-      id: newId(),
-      at: DateTime.now(),
-      kind: kind,
-      title: title,
-      detail: detail,
-      expenseId: expenseId,
-      groupId: groupId,
-      personId: personId,
-    ),
-  );
+  }) => ref
+      .read(activityProvider.notifier)
+      .upsert(
+        Activity(
+          id: newId(),
+          at: DateTime.now(),
+          kind: kind,
+          title: title,
+          detail: detail,
+          expenseId: expenseId,
+          groupId: groupId,
+          personId: personId,
+        ),
+      );
 
   String _name(String personId) {
     final p = ref.read(personMapProvider)[personId];
@@ -177,12 +179,7 @@ class AppActions {
     if (e.isPayment) {
       final payer = e.shares.where((s) => s.paid > 0).map((s) => _name(s.personId)).join(', ');
       final payee = e.shares.where((s) => s.owed > 0).map((s) => _name(s.personId)).join(', ');
-      await _log(
-        ActivityKind.payment,
-        '$payer paid $payee $amount$where',
-        expenseId: e.id,
-        groupId: e.groupId,
-      );
+      await _log(ActivityKind.payment, '$payer paid $payee $amount$where', expenseId: e.id, groupId: e.groupId);
     } else {
       await _log(
         isNew ? ActivityKind.expenseAdded : ActivityKind.expenseEdited,
@@ -211,7 +208,10 @@ class AppActions {
   Future<void> addComment(SharedExpense e, String text) async {
     final me = ref.read(meProvider);
     final updated = e.copyWith(
-      comments: [...e.comments, Comment(personId: me.id, text: text, at: DateTime.now())],
+      comments: [
+        ...e.comments,
+        Comment(personId: me.id, text: text, at: DateTime.now()),
+      ],
     );
     await _shared.upsert(updated);
     await _log(
@@ -264,7 +264,10 @@ class AppActions {
 
   /// Deletes a group and all of its bills.
   Future<void> deleteGroup(Group g) async {
-    final bills = [for (final e in ref.read(sharedExpensesProvider)) if (e.groupId == g.id) e];
+    final bills = [
+      for (final e in ref.read(sharedExpensesProvider))
+        if (e.groupId == g.id) e,
+    ];
     final ids = {for (final e in bills) e.id};
     await _shared.removeWhere((e) => ids.contains(e.id));
     await _txns.removeWhere((t) => ids.contains(t.sharedExpenseId));
@@ -289,13 +292,9 @@ class AppActions {
   // Goals
   // -------------------------------------------------------------------------
 
-  Future<void> contribute(Goal g, int amount, {String note = ''}) =>
-      ref.read(goalsProvider.notifier).upsert(
-        g.withContributions([
-          ...g.contributions,
-          Contribution(date: today(), amount: amount, note: note),
-        ]),
-      );
+  Future<void> contribute(Goal g, int amount, {String note = ''}) => ref
+      .read(goalsProvider.notifier)
+      .upsert(g.withContributions([...g.contributions, Contribution(date: today(), amount: amount, note: note)]));
 }
 
 final actionsProvider = Provider<AppActions>(AppActions.new);

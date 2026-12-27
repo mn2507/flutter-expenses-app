@@ -7,8 +7,7 @@ abstract final class AppLock {
   static final _auth = LocalAuthentication();
 
   static bool get _platformSupported =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+      !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
   /// Whether this device has a screen lock or biometrics to unlock with.
   static Future<bool> available() async {

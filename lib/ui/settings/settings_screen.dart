@@ -46,11 +46,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
   }
 
-  Future<void> _change(AppSettings Function(AppSettings) edit) =>
-      ref.read(settingsProvider.notifier).change(edit);
+  Future<void> _change(AppSettings Function(AppSettings) edit) => ref.read(settingsProvider.notifier).change(edit);
 
-  Future<void> _syncReminders() =>
-      Reminders.sync(ref.read(settingsProvider), ref.read(recurringProvider));
+  Future<void> _syncReminders() => Reminders.sync(ref.read(settingsProvider), ref.read(recurringProvider));
 
   /// Runs [work] with a progress bar and turns failures into a message.
   Future<void> _run(Future<void> Function() work) async {
@@ -216,11 +214,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     label: Text('System'),
                     icon: Icon(Icons.brightness_auto_rounded),
                   ),
-                  ButtonSegment(
-                    value: AppThemeMode.light,
-                    label: Text('Light'),
-                    icon: Icon(Icons.light_mode_rounded),
-                  ),
+                  ButtonSegment(value: AppThemeMode.light, label: Text('Light'), icon: Icon(Icons.light_mode_rounded)),
                   ButtonSegment(value: AppThemeMode.dark, label: Text('Dark'), icon: Icon(Icons.dark_mode_rounded)),
                 ],
                 selected: {s.themeMode},
@@ -295,9 +289,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ListTile(
               leading: const Icon(Icons.currency_exchange_rounded),
               title: const Text('Exchange rates'),
-              subtitle: Text(
-                rates.isLive ? 'Updated ${relativeDays(rates.fetchedAt!)}' : 'Not downloaded yet',
-              ),
+              subtitle: Text(rates.isLive ? 'Updated ${relativeDays(rates.fetchedAt!)}' : 'Not downloaded yet'),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => openPage<void>(context, const RatesScreen()),
             ),

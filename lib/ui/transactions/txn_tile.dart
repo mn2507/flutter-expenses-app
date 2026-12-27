@@ -70,26 +70,29 @@ class TxnTile extends ConsumerWidget {
     this.onTap,
     this.onLongPress,
     this.selected = false,
+    this.checked = false,
     this.showDate = false,
   });
 
   final Txn txn;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+
+  /// Highlighted, for example because its details are open beside the list.
   final bool selected;
+
+  /// Ticked as part of a multi-select.
+  final bool checked;
   final bool showDate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final look = TxnLook(txn, ref.watch(categoryMapProvider), ref.watch(accountMapProvider));
     final muted = context.scheme.onSurfaceVariant;
-    final sub = [
-      if (look.subtitle.isNotEmpty) look.subtitle,
-      if (showDate) shortDate(txn.date),
-    ].join(' · ');
+    final sub = [if (look.subtitle.isNotEmpty) look.subtitle, if (showDate) shortDate(txn.date)].join(' · ');
 
     return Material(
-      color: selected ? context.scheme.secondaryContainer : Colors.transparent,
+      color: selected || checked ? context.scheme.secondaryContainer : Colors.transparent,
       borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -102,7 +105,7 @@ class TxnTile extends ConsumerWidget {
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 180),
                 transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
-                child: selected
+                child: checked
                     ? Container(
                         key: const ValueKey('check'),
                         width: 44,
@@ -167,16 +170,13 @@ class TxnTile extends ConsumerWidget {
                     color: look.amountColor(context),
                     style: context.text.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
                   ),
-                  if (look.account != null &&
-                      look.account!.currency != txn.currency &&
-                      !look.isTransfer)
+                  if (look.account != null && look.account!.currency != txn.currency && !look.isTransfer)
                     MoneyText(
                       txn.accountAmount,
                       look.account!.currency,
                       style: context.text.bodySmall?.copyWith(color: muted),
                     ),
-                  if (look.isDebtMove)
-                    Text('Not in reports', style: context.text.labelSmall?.copyWith(color: muted)),
+                  if (look.isDebtMove) Text('Not in reports', style: context.text.labelSmall?.copyWith(color: muted)),
                 ],
               ),
             ],

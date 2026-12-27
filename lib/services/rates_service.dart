@@ -29,7 +29,6 @@ Map<String, double> parseRatesResponse(String body) {
   }
   return {
     for (final e in (json['rates'] as Map).entries)
-      if (e.key is String && e.value is num && (e.value as num) > 0)
-        e.key as String: (e.value as num).toDouble(),
+      if (e.key is String && e.value is num && (e.value as num) > 0) e.key as String: (e.value as num).toDouble(),
   };
 }

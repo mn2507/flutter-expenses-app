@@ -18,8 +18,7 @@ class PeriodSelection {
   final DateRange? custom;
 
   DateRange range(AppSettings s) =>
-      custom ??
-      rangeFor(period, anchor, firstDayOfWeek: s.firstDayOfWeek, monthStartDay: s.monthStartDay);
+      custom ?? rangeFor(period, anchor, firstDayOfWeek: s.firstDayOfWeek, monthStartDay: s.monthStartDay);
 
   String label(AppSettings s) {
     final c = custom;

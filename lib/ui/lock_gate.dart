@@ -43,9 +43,7 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
     } else if (state == AppLifecycleState.resumed) {
       final left = _leftAt;
       _leftAt = null;
-      if (left != null &&
-          ref.read(settingsProvider).lockEnabled &&
-          DateTime.now().difference(left) > _grace) {
+      if (left != null && ref.read(settingsProvider).lockEnabled && DateTime.now().difference(left) > _grace) {
         setState(() => _locked = true);
         _unlock();
       }

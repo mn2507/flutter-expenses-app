@@ -150,12 +150,7 @@ void main() {
     test('monthly on the 31st falls on month ends', () {
       final r = rule(Frequency.monthly, DateTime(2026, 1, 31));
       final due = dueDates(r, DateTime(2026, 4, 30));
-      expect(due, [
-        DateTime(2026, 1, 31),
-        DateTime(2026, 2, 28),
-        DateTime(2026, 3, 31),
-        DateTime(2026, 4, 30),
-      ]);
+      expect(due, [DateTime(2026, 1, 31), DateTime(2026, 2, 28), DateTime(2026, 3, 31), DateTime(2026, 4, 30)]);
     });
 
     test('stops at the end date', () {

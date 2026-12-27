@@ -144,17 +144,68 @@ class Rates {
   /// They are only a starting point and are replaced as soon as live rates
   /// arrive.
   static const Map<String, double> builtIn = {
-    'USD': 1, 'EUR': 0.92, 'GBP': 0.78, 'JPY': 150, 'CNY': 7.2, 'INR': 85,
-    'AUD': 1.52, 'CAD': 1.38, 'CHF': 0.88, 'SGD': 1.33, 'MYR': 4.4, 'HKD': 7.8,
-    'NZD': 1.68, 'KRW': 1400, 'AED': 3.6725, 'SAR': 3.75, 'QAR': 3.64,
-    'THB': 35, 'IDR': 16000, 'PHP': 57, 'VND': 25500, 'TWD': 32, 'PKR': 280,
-    'BDT': 120, 'LKR': 300, 'NPR': 136, 'ZAR': 18, 'NGN': 1550, 'EGP': 50,
-    'KES': 129, 'TRY': 38, 'RUB': 90, 'UAH': 41, 'PLN': 3.95, 'CZK': 23,
-    'HUF': 365, 'RON': 4.6, 'SEK': 10.5, 'NOK': 10.8, 'DKK': 6.9, 'ISK': 138,
-    'ILS': 3.65, 'BRL': 5.6, 'MXN': 19, 'ARS': 1100, 'CLP': 950, 'COP': 4200,
-    'PEN': 3.75, 'KWD': 0.307, 'BHD': 0.376, 'OMR': 0.385, 'JOD': 0.709,
-    'BND': 1.33, 'MOP': 8.05, 'KHR': 4050, 'MMK': 2100, 'LAK': 21800,
-    'BGN': 1.8, 'GHS': 15, 'MAD': 9.9, 'TZS': 2600, 'UGX': 3700,
+    'USD': 1,
+    'EUR': 0.92,
+    'GBP': 0.78,
+    'JPY': 150,
+    'CNY': 7.2,
+    'INR': 85,
+    'AUD': 1.52,
+    'CAD': 1.38,
+    'CHF': 0.88,
+    'SGD': 1.33,
+    'MYR': 4.4,
+    'HKD': 7.8,
+    'NZD': 1.68,
+    'KRW': 1400,
+    'AED': 3.6725,
+    'SAR': 3.75,
+    'QAR': 3.64,
+    'THB': 35,
+    'IDR': 16000,
+    'PHP': 57,
+    'VND': 25500,
+    'TWD': 32,
+    'PKR': 280,
+    'BDT': 120,
+    'LKR': 300,
+    'NPR': 136,
+    'ZAR': 18,
+    'NGN': 1550,
+    'EGP': 50,
+    'KES': 129,
+    'TRY': 38,
+    'RUB': 90,
+    'UAH': 41,
+    'PLN': 3.95,
+    'CZK': 23,
+    'HUF': 365,
+    'RON': 4.6,
+    'SEK': 10.5,
+    'NOK': 10.8,
+    'DKK': 6.9,
+    'ISK': 138,
+    'ILS': 3.65,
+    'BRL': 5.6,
+    'MXN': 19,
+    'ARS': 1100,
+    'CLP': 950,
+    'COP': 4200,
+    'PEN': 3.75,
+    'KWD': 0.307,
+    'BHD': 0.376,
+    'OMR': 0.385,
+    'JOD': 0.709,
+    'BND': 1.33,
+    'MOP': 8.05,
+    'KHR': 4050,
+    'MMK': 2100,
+    'LAK': 21800,
+    'BGN': 1.8,
+    'GHS': 15,
+    'MAD': 9.9,
+    'TZS': 2600,
+    'UGX': 3700,
   };
 
   /// Units of [code] per one US dollar, or null when unknown.
@@ -173,29 +224,17 @@ class Rates {
   }
 
   Rates copyWith({Map<String, double>? live, Map<String, double>? manual, DateTime? fetchedAt}) =>
-      Rates(
-        live: live ?? this.live,
-        manual: manual ?? this.manual,
-        fetchedAt: fetchedAt ?? this.fetchedAt,
-      );
+      Rates(live: live ?? this.live, manual: manual ?? this.manual, fetchedAt: fetchedAt ?? this.fetchedAt);
 
   static Map<String, double> _map(Object? v) => v is Map
       ? {
           for (final e in v.entries)
-            if (e.key is String && e.value is num)
-              e.key as String: (e.value as num).toDouble(),
+            if (e.key is String && e.value is num) e.key as String: (e.value as num).toDouble(),
         }
       : {};
 
-  factory Rates.fromJson(Json j) => Rates(
-    live: _map(j['live']),
-    manual: _map(j['manual']),
-    fetchedAt: dtOrNull(j, 'fetchedAt'),
-  );
+  factory Rates.fromJson(Json j) =>
+      Rates(live: _map(j['live']), manual: _map(j['manual']), fetchedAt: dtOrNull(j, 'fetchedAt'));
 
-  Json toJson() => {
-    'live': live,
-    'manual': manual,
-    'fetchedAt': fetchedAt?.toIso8601String(),
-  };
+  Json toJson() => {'live': live, 'manual': manual, 'fetchedAt': fetchedAt?.toIso8601String()};
 }

@@ -48,6 +48,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
     final totals = totalsFor(txns, range, fx, accounts);
     final previous = isAll ? null : totalsFor(txns, range.previous, fx, accounts);
+    final hasActivity = totals.income != 0 || totals.expense != 0;
     final grain = grainFor(range);
     final buckets = series(txns, range, grain, fx, accounts, firstDayOfWeek: settings.firstDayOfWeek);
     final labels = bucketLabels(buckets, grain);
@@ -66,9 +67,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final pace = running(upToNow);
     final pacePrevious = isAll
         ? null
-        : running(
-            series(txns, range.previous, grain, fx, accounts, firstDayOfWeek: settings.firstDayOfWeek),
-          ).take(buckets.length).toList();
+        : running(series(txns, range.previous, grain, fx, accounts, firstDayOfWeek: settings.firstDayOfWeek))
+              .take(buckets.length)
+              .toList();
 
     final worth = accounts.isEmpty ? const <int>[] : netWorthSeries(upToNow, accounts.values, txns, fx);
 
@@ -167,10 +168,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   Text('Kept', style: context.text.labelMedium?.copyWith(color: muted)),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: MeterBar(
-                      value: totals.savingsRate.clamp(0, 1).toDouble(),
-                      color: context.colors.income,
-                    ),
+                    child: MeterBar(value: totals.savingsRate.clamp(0, 1).toDouble(), color: context.colors.income),
                   ),
                   const SizedBox(width: 10),
                   Text('${(totals.savingsRate * 100).round()}%', style: context.text.labelLarge),
@@ -195,7 +193,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         byCategory.isEmpty
             ? Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: Text('Nothing recorded in this period.', style: TextStyle(color: muted))),
+                child: Center(
+                  child: Text('Nothing recorded in this period.', style: TextStyle(color: muted)),
+                ),
               )
             : Column(
                 children: [
@@ -252,52 +252,49 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 ],
               ),
       ),
-      card(
-        'Money in and out',
-        SizedBox(
-          height: 220,
-          child: CashFlowBars(buckets: buckets, grain: grain, currency: fx.base),
+      if (hasActivity)
+        card(
+          'Money in and out',
+          SizedBox(
+            height: 220,
+            child: CashFlowBars(buckets: buckets, grain: grain, currency: fx.base),
+          ),
         ),
-      ),
-      card(
-        'Spending pace',
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              height: 200,
-              child: ValueLine(
-                values: pace,
-                compare: pacePrevious,
-                labels: labels,
-                currency: fx.base,
-                color: context.scheme.primary,
-                name: 'Now',
-                compareName: 'Before',
-              ),
-            ),
-            if (pacePrevious != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'The dashed line is the period before.',
-                  style: context.text.labelSmall?.copyWith(color: muted),
+      if (hasActivity)
+        card(
+          'Spending pace',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                height: 200,
+                child: ValueLine(
+                  values: pace,
+                  compare: pacePrevious,
+                  labels: labels,
+                  currency: fx.base,
+                  color: context.scheme.primary,
+                  name: 'Now',
+                  compareName: 'Before',
                 ),
               ),
-          ],
+              if (pacePrevious != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'The dashed line is the period before.',
+                    style: context.text.labelSmall?.copyWith(color: muted),
+                  ),
+                ),
+            ],
+          ),
         ),
-      ),
       if (worth.length > 1)
         card(
           'Net worth',
           SizedBox(
             height: 200,
-            child: ValueLine(
-              values: worth,
-              labels: labels,
-              currency: fx.base,
-              color: context.colors.income,
-            ),
+            child: ValueLine(values: worth, labels: labels, currency: fx.base, color: context.colors.income),
           ),
         ),
       if (payees.isNotEmpty) card('Where it went', bars(payees, totals.expense, (k) => k)),
@@ -335,10 +332,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           Expanded(
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset(context)),
-              child: ColumnsLayout(
-                minColumnWidth: 380,
-                children: [for (final (i, c) in cards.indexed) c.entrance(i)],
-              ),
+              child: ColumnsLayout(minColumnWidth: 380, children: [for (final (i, c) in cards.indexed) c.entrance(i)]),
             ),
           ),
         ],

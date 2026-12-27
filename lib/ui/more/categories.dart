@@ -31,21 +31,22 @@ class CategoriesScreen extends ConsumerWidget {
         builder: (context) => Scaffold(
           appBar: AppBar(
             title: const Text('Categories'),
-            bottom: const TabBar(tabs: [Tab(text: 'Expenses'), Tab(text: 'Income')]),
+            bottom: const TabBar(
+              tabs: [
+                Tab(text: 'Expenses'),
+                Tab(text: 'Income'),
+              ],
+            ),
           ),
           floatingActionButton: FloatingActionButton.extended(
             heroTag: 'categories-add',
-            onPressed: () => openCategoryForm(
-              context,
-              kind: CategoryKind.values[DefaultTabController.of(context).index],
-            ),
+            onPressed: () =>
+                openCategoryForm(context, kind: CategoryKind.values[DefaultTabController.of(context).index]),
             icon: const Icon(Icons.add_rounded),
             label: const Text('Add category'),
           ),
           body: TabBarView(
-            children: [
-              for (final kind in CategoryKind.values) _CategoryList(kind: kind, all: all),
-            ],
+            children: [for (final kind in CategoryKind.values) _CategoryList(kind: kind, all: all)],
           ),
         ),
       ),
@@ -67,7 +68,10 @@ class _CategoryList extends StatelessWidget {
       return c != 0 ? c : a.name.toLowerCase().compareTo(b.name.toLowerCase());
     }
 
-    final parents = [for (final c in all) if (c.kind == kind && c.parentId == null) c]..sort(byOrder);
+    final parents = [
+      for (final c in all)
+        if (c.kind == kind && c.parentId == null) c,
+    ]..sort(byOrder);
     final muted = context.scheme.onSurfaceVariant;
 
     Widget tile(Category c, {bool child = false}) => Opacity(
@@ -94,7 +98,11 @@ class _CategoryList extends StatelessWidget {
         children: [
           for (final p in parents) ...[
             tile(p),
-            for (final c in [for (final c in all) if (c.parentId == p.id) c]..sort(byOrder)) tile(c, child: true),
+            for (final c in [
+              for (final c in all)
+                if (c.parentId == p.id) c,
+            ]..sort(byOrder))
+              tile(c, child: true),
           ],
         ],
       ),
@@ -143,18 +151,20 @@ class _CategoryFormState extends ConsumerState<CategoryForm> {
       return;
     }
     final old = widget.existing;
-    await ref.read(categoriesProvider.notifier).upsert(
-      Category(
-        id: old?.id ?? newId(),
-        name: name,
-        kind: _kind,
-        icon: _icon,
-        color: argb(_color),
-        parentId: _parentId,
-        archived: _archived,
-        order: old?.order ?? ref.read(categoriesProvider).length,
-      ),
-    );
+    await ref
+        .read(categoriesProvider.notifier)
+        .upsert(
+          Category(
+            id: old?.id ?? newId(),
+            name: name,
+            kind: _kind,
+            icon: _icon,
+            color: argb(_color),
+            parentId: _parentId,
+            archived: _archived,
+            order: old?.order ?? ref.read(categoriesProvider).length,
+          ),
+        );
     if (mounted) Navigator.pop(context);
   }
 
@@ -190,11 +200,7 @@ class _CategoryFormState extends ConsumerState<CategoryForm> {
         title: Text(old == null ? 'New ${_kind.name} category' : 'Edit category'),
         actions: [
           if (old != null)
-            IconButton(
-              tooltip: 'Delete category',
-              icon: const Icon(Icons.delete_outline_rounded),
-              onPressed: _delete,
-            ),
+            IconButton(tooltip: 'Delete category', icon: const Icon(Icons.delete_outline_rounded), onPressed: _delete),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: FilledButton(onPressed: _save, child: const Text('Save')),

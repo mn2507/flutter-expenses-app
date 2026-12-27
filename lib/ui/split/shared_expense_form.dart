@@ -47,10 +47,8 @@ Future<void> openSharedExpenseForm(
   SharedExpenseDraft? draft,
   String? groupId,
   String? friendId,
-}) => openModal<void>(
-  context,
-  SharedExpenseForm(existing: existing, draft: draft, groupId: groupId, friendId: friendId),
-);
+}) =>
+    openModal<void>(context, SharedExpenseForm(existing: existing, draft: draft, groupId: groupId, friendId: friendId));
 
 class SharedExpenseForm extends ConsumerStatefulWidget {
   const SharedExpenseForm({super.key, this.existing, this.draft, this.groupId, this.friendId});
@@ -121,11 +119,17 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
 
     if (e != null) {
       _attachments = [...e.attachmentIds];
-      _friendIds = {for (final s in e.shares) if (s.personId != me) s.personId};
+      _friendIds = {
+        for (final s in e.shares)
+          if (s.personId != me) s.personId,
+      };
       if (_group != null) _friendIds.addAll(_group!.memberIds.where((id) => id != me));
       _method = e.method;
       _items = [...e.items];
-      _included = {for (final s in e.shares) if (s.owed > 0) s.personId};
+      _included = {
+        for (final s in e.shares)
+          if (s.owed > 0) s.personId,
+      };
       final payers = e.payers;
       if (payers.length == 1) {
         _payer = payers.single.personId;
@@ -152,7 +156,9 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
       _payer = me;
       _included = {me, ..._friendIds};
       if (d != null && d.items.isNotEmpty) {
-        _items = [for (final i in d.items) SplitItem(name: i.name, amount: i.amount, personIds: [me, ..._friendIds])];
+        _items = [
+          for (final i in d.items) SplitItem(name: i.name, amount: i.amount, personIds: [me, ..._friendIds]),
+        ];
         _method = SplitMethod.itemized;
       }
     }
@@ -198,8 +204,7 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
   Map<String, double> _weights() => {
     for (final id in _people)
       id: switch (_method) {
-        SplitMethod.exact || SplitMethod.adjustment =>
-          (parseMoney(_input(id).text, _currency) ?? 0).toDouble(),
+        SplitMethod.exact || SplitMethod.adjustment => (parseMoney(_input(id).text, _currency) ?? 0).toDouble(),
         SplitMethod.percent || SplitMethod.shares => parseDecimal(_input(id).text) ?? 0,
         _ => 0,
       },
@@ -217,9 +222,7 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
 
   Map<String, int> get _paid {
     if (_payer != null) return {_payer!: _amount};
-    return {
-      for (final id in _people) id: parseMoney(_paidInput(id).text, _currency) ?? 0,
-    };
+    return {for (final id in _people) id: parseMoney(_paidInput(id).text, _currency) ?? 0};
   }
 
   String? get _paidProblem {
@@ -273,7 +276,10 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
   }
 
   Future<void> _pickGroup() async {
-    final groups = [for (final g in ref.read(groupsProvider)) if (!g.archived) g];
+    final groups = [
+      for (final g in ref.read(groupsProvider))
+        if (!g.archived) g,
+    ];
     final picked = await openSheet<Object>(
       context,
       (context) => ListView(
@@ -406,18 +412,11 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
-          onPressed: () => Navigator.pop(context),
-        ),
+        leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
         title: Text(_isEdit ? 'Edit bill' : 'Split a bill'),
         actions: [
           if (_isEdit)
-            IconButton(
-              icon: const Icon(Icons.delete_outline_rounded),
-              tooltip: 'Delete',
-              onPressed: _delete,
-            ),
+            IconButton(icon: const Icon(Icons.delete_outline_rounded), tooltip: 'Delete', onPressed: _delete),
         ],
       ),
       body: SafeArea(
@@ -552,11 +551,7 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
                       _PersonRow(
                         person: people[id],
                         name: _name(id),
-                        trailing: _NumberField(
-                          controller: _paidInput(id),
-                          prefix: c.symbol,
-                          hint: '0',
-                        ),
+                        trailing: _NumberField(controller: _paidInput(id), prefix: c.symbol, hint: '0'),
                       ),
                     if (_paidProblem != null && _amount > 0)
                       Padding(
@@ -586,10 +581,7 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    _method.hint,
-                    style: context.text.bodySmall?.copyWith(color: context.scheme.onSurfaceVariant),
-                  ),
+                  Text(_method.hint, style: context.text.bodySmall?.copyWith(color: context.scheme.onSurfaceVariant)),
                   const SizedBox(height: 8),
                   if (_method == SplitMethod.itemized)
                     _itemsEditor(context, people)
@@ -605,20 +597,10 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
                         trailing: switch (_method) {
                           SplitMethod.equal => Checkbox(
                             value: _included.contains(id),
-                            onChanged: (v) => setState(
-                              () => (v ?? false) ? _included.add(id) : _included.remove(id),
-                            ),
+                            onChanged: (v) => setState(() => (v ?? false) ? _included.add(id) : _included.remove(id)),
                           ),
-                          SplitMethod.exact => _NumberField(
-                            controller: _input(id),
-                            prefix: c.symbol,
-                            hint: '0',
-                          ),
-                          SplitMethod.percent => _NumberField(
-                            controller: _input(id),
-                            suffix: '%',
-                            hint: '0',
-                          ),
+                          SplitMethod.exact => _NumberField(controller: _input(id), prefix: c.symbol, hint: '0'),
+                          SplitMethod.percent => _NumberField(controller: _input(id), suffix: '%', hint: '0'),
                           SplitMethod.shares => _Stepper(
                             value: (parseDecimal(_input(id).text) ?? 0).round(),
                             onChanged: (v) => setState(() => _input(id).text = '$v'),
@@ -669,10 +651,7 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
                     textCapitalization: TextCapitalization.sentences,
                     minLines: 1,
                     maxLines: 3,
-                    decoration: const InputDecoration(
-                      hintText: 'Note',
-                      prefixIcon: Icon(Icons.notes_rounded),
-                    ),
+                    decoration: const InputDecoration(hintText: 'Note', prefixIcon: Icon(Icons.notes_rounded)),
                   ),
                   const SizedBox(height: 12),
                   Wrap(
@@ -818,7 +797,11 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
                           child: Text(item.name, style: context.text.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
                         ),
                       ),
-                      MoneyText(item.amount, _currency, style: context.text.bodyLarge?.copyWith(fontWeight: FontWeight.w700)),
+                      MoneyText(
+                        item.amount,
+                        _currency,
+                        style: context.text.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+                      ),
                       IconButton(
                         icon: const Icon(Icons.close_rounded, size: 18),
                         visualDensity: VisualDensity.compact,
@@ -852,11 +835,7 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
           ),
         Row(
           children: [
-            TextButton.icon(
-              onPressed: _editItem,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add item'),
-            ),
+            TextButton.icon(onPressed: _editItem, icon: const Icon(Icons.add_rounded), label: const Text('Add item')),
             const Spacer(),
             if (_amount > 0 && extra != 0 && _items.isNotEmpty)
               Text(
@@ -940,10 +919,7 @@ class _NumberField extends StatelessWidget {
       controller: controller,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       textAlign: TextAlign.end,
-      style: context.text.bodyLarge?.copyWith(
-        fontWeight: FontWeight.w600,
-        fontFeatures: tabularFigures,
-      ),
+      style: context.text.bodyLarge?.copyWith(fontWeight: FontWeight.w600, fontFeatures: tabularFigures),
       decoration: InputDecoration(
         isDense: true,
         hintText: hint,
@@ -1015,10 +991,7 @@ class _ItemDialogState extends State<_ItemDialog> {
     final amount = parseMoney(_amount.text, widget.currency) ?? 0;
     final name = _name.text.trim();
     if (name.isEmpty || amount <= 0) return;
-    Navigator.pop(
-      context,
-      SplitItem(name: name, amount: amount, personIds: widget.item?.personIds ?? widget.people),
-    );
+    Navigator.pop(context, SplitItem(name: name, amount: amount, personIds: widget.item?.personIds ?? widget.people));
   }
 
   @override
@@ -1037,10 +1010,7 @@ class _ItemDialogState extends State<_ItemDialog> {
         TextField(
           controller: _amount,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            hintText: 'Price',
-            prefixText: '${currencyOf(widget.currency).symbol} ',
-          ),
+          decoration: InputDecoration(hintText: 'Price', prefixText: '${currencyOf(widget.currency).symbol} '),
           onSubmitted: (_) => _submit(),
         ),
       ],

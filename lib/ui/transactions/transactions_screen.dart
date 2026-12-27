@@ -63,8 +63,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   }
 
   Future<void> _deleteSelected(List<Txn> shown) async {
-    final picked = [for (final t in shown) if (_selected.contains(t.id)) t];
-    final own = [for (final t in picked) if (t.sharedExpenseId == null) t];
+    final picked = [
+      for (final t in shown)
+        if (_selected.contains(t.id)) t,
+    ];
+    final own = [
+      for (final t in picked)
+        if (t.sharedExpenseId == null) t,
+    ];
     if (own.isEmpty) {
       toast('Entries from shared bills are removed by deleting the bill.');
       return;
@@ -123,8 +129,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     for (final t in shown) {
       if (!countsInReports(t)) continue;
       final v = fx.txnBase(t, accounts);
-      dayNet.update(dayOf(t.date), (x) => x + (t.type == TxType.income ? v : -v),
-          ifAbsent: () => t.type == TxType.income ? v : -v);
+      dayNet.update(
+        dayOf(t.date),
+        (x) => x + (t.type == TxType.income ? v : -v),
+        ifAbsent: () => t.type == TxType.income ? v : -v,
+      );
     }
 
     final selecting = _selected.isNotEmpty;
@@ -132,10 +141,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
     final appBar = selecting
         ? AppBar(
-            leading: IconButton(
-              icon: const Icon(Icons.close_rounded),
-              onPressed: () => setState(_selected.clear),
-            ),
+            leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(_selected.clear)),
             title: Text('${_selected.length} selected'),
             actions: [
               IconButton(
@@ -246,13 +252,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     icon: _filter.isEmpty ? Icons.receipt_long_rounded : Icons.search_off_rounded,
                     title: _filter.isEmpty ? 'Nothing here yet' : 'No matches',
                     message: _filter.isEmpty
-                        ? 'Transactions for ${_period.label(settings).toLowerCase()} show up here.'
+                        ? 'Transactions in this period show up here.'
                         : 'Try another search or clear the filters.',
                     actionLabel: _filter.isEmpty ? 'Add transaction' : null,
-                    onAction: () => openTxnForm(
-                      context,
-                      accountId: widget.initialFilter?.accountIds.firstOrNull,
-                    ),
+                    onAction: () => openTxnForm(context, accountId: widget.initialFilter?.accountIds.firstOrNull),
                   )
                 : ListView.builder(
                     padding: EdgeInsets.fromLTRB(8, 0, 8, bottomInset(context)),
@@ -265,10 +268,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                           child: Row(
                             children: [
                               Expanded(
-                                child: Text(
-                                  friendlyDay(row),
-                                  style: context.text.labelLarge?.copyWith(color: muted),
-                                ),
+                                child: Text(friendlyDay(row), style: context.text.labelLarge?.copyWith(color: muted)),
                               ),
                               MoneyText(
                                 dayNet[row] ?? 0,
@@ -283,7 +283,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       final t = row as Txn;
                       return TxnTile(
                         t,
-                        selected: _selected.contains(t.id) || (!selecting && t.id == _detailId),
+                        checked: _selected.contains(t.id),
+                        selected: !selecting && t.id == _detailId,
                         onTap: () => _open(t),
                         onLongPress: () => _toggle(t),
                       );

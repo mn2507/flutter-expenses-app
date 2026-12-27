@@ -57,7 +57,12 @@ DateTime? dtOrNull(Json j, String k) {
 
 List<String> strings(Json j, String k) {
   final v = j[k];
-  return v is List ? [for (final e in v) if (e is String) e] : <String>[];
+  return v is List
+      ? [
+          for (final e in v)
+            if (e is String) e,
+        ]
+      : <String>[];
 }
 
 List<T> objects<T>(Json j, String k, T Function(Json) fromJson) {
@@ -78,12 +83,4 @@ T enumByName<T extends Enum>(List<T> values, Object? name, T fallback) {
 
 /// Local wall-clock timestamp without a zone suffix, so "8 pm on Friday"
 /// stays 8 pm on Friday wherever the user travels.
-String iso(DateTime d) => DateTime(
-  d.year,
-  d.month,
-  d.day,
-  d.hour,
-  d.minute,
-  d.second,
-  d.millisecond,
-).toIso8601String();
+String iso(DateTime d) => DateTime(d.year, d.month, d.day, d.hour, d.minute, d.second, d.millisecond).toIso8601String();

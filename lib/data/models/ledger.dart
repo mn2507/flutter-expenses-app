@@ -150,17 +150,16 @@ class Category implements Entity {
   final bool archived;
   final int order;
 
-  Category copyWith({String? name, String? icon, int? color, bool? archived, int? order}) =>
-      Category(
-        id: id,
-        name: name ?? this.name,
-        kind: kind,
-        icon: icon ?? this.icon,
-        color: color ?? this.color,
-        parentId: parentId,
-        archived: archived ?? this.archived,
-        order: order ?? this.order,
-      );
+  Category copyWith({String? name, String? icon, int? color, bool? archived, int? order}) => Category(
+    id: id,
+    name: name ?? this.name,
+    kind: kind,
+    icon: icon ?? this.icon,
+    color: color ?? this.color,
+    parentId: parentId,
+    archived: archived ?? this.archived,
+    order: order ?? this.order,
+  );
 
   factory Category.fromJson(Json j) => Category(
     id: str(j, 'id'),
@@ -208,11 +207,8 @@ class LineItem {
   final int amount;
   final double quantity;
 
-  factory LineItem.fromJson(Json j) => LineItem(
-    name: str(j, 'name'),
-    amount: integer(j, 'amount'),
-    quantity: decimal(j, 'quantity', 1),
-  );
+  factory LineItem.fromJson(Json j) =>
+      LineItem(name: str(j, 'name'), amount: integer(j, 'amount'), quantity: decimal(j, 'quantity', 1));
 
   Json toJson() => {'name': name, 'amount': amount, 'quantity': quantity};
 }
@@ -280,8 +276,7 @@ class Txn implements Entity {
   final DateTime createdAt;
 
   /// The display title: payee, else note, else [fallback].
-  String title(String fallback) =>
-      payee.isNotEmpty ? payee : (note.isNotEmpty ? note : fallback);
+  String title(String fallback) => payee.isNotEmpty ? payee : (note.isNotEmpty ? note : fallback);
 
   Txn copyWith({
     String? id,
@@ -462,8 +457,7 @@ extension FrequencyLabel on Frequency {
     Frequency.yearly => 'year',
   };
 
-  String describe(int interval) =>
-      interval == 1 ? 'Every $noun' : 'Every $interval ${noun}s';
+  String describe(int interval) => interval == 1 ? 'Every $noun' : 'Every $interval ${noun}s';
 }
 
 class Recurring implements Entity {
@@ -554,11 +548,8 @@ class Contribution {
   final int amount;
   final String note;
 
-  factory Contribution.fromJson(Json j) => Contribution(
-    date: dt(j, 'date'),
-    amount: integer(j, 'amount'),
-    note: str(j, 'note'),
-  );
+  factory Contribution.fromJson(Json j) =>
+      Contribution(date: dt(j, 'date'), amount: integer(j, 'amount'), note: str(j, 'note'));
 
   Json toJson() => {'date': iso(date), 'amount': amount, 'note': note};
 }
