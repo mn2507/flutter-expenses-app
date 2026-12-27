@@ -1,17 +1,81 @@
-# expense_tracker
+# Expense Tracker
 
-All-in-one expense tracker and bill splitter
+An all-in-one expense tracker and bill splitter, built with Flutter for Android, iOS and the web from one codebase.
 
-## Getting Started
+Everything is stored on the device. There is no account and nothing is uploaded. Syncing shared bills between
+different people's phones is planned as the next phase.
 
-This project is a starting point for a Flutter application.
+## What it does
 
-A few resources to get you started if this is your first Flutter project:
+**Track money**
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+- Expenses, income and transfers in any currency, with live exchange rates and rates you can set yourself.
+- Accounts for cash, bank, cards, e-wallets, savings, investments and loans, with net worth.
+- Categories and subcategories you can rename, recolor and add to. Tags, payees, notes and receipt photos.
+- Budgets per category or for all spending, with warnings as you get close.
+- Repeating transactions and bills, with reminders.
+- Savings goals.
+- A calendar view, search, filters and multi-select.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+**Add quickly**
+
+- A calculator keypad on the add screen.
+- Receipt scanning: take or choose a photo and the shop, date, total, tax and items are read on the device
+  (Android and iOS). On the web you can attach a photo and paste receipt text instead.
+- Home screen and lock screen widgets and app icon shortcuts for expense, income, scan and split.
+
+**Split bills**
+
+- Friends and groups, with bills split equally, by exact amounts, percentages, shares, adjustments or items.
+- Several payers on one bill, any currency, receipt photos and comments.
+- Who owes whom across everything, simplified debts inside groups, settle up and reminders to share.
+- Your share of every bill also lands in your own spending, so reports stay complete.
+
+**Understand**
+
+- Dashboard, category breakdown, cash flow, spending pace, net worth over time and plain-language insights.
+- Export to CSV, import from CSV, and a full backup file that includes receipt photos.
+
+**Feel**
+
+- Light, dark and true black themes, accent colors, and Material You colors on Android.
+- Layouts for phones, tablets, foldables and desktop browsers: bottom bar or side rail, and list-detail panes.
+- App lock with fingerprint or face.
+
+## Run it
+
+You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.50 or newer).
+
+```sh
+flutter pub get
+flutter run                 # on a connected phone or emulator
+flutter run -d chrome       # in the browser
+flutter test                # unit tests for the money, splitting, planning and receipt logic
+```
+
+Build an installable Android app with `flutter build apk`, and the website with `flutter build web`.
+
+iOS needs a Mac with Xcode. The widgets and receipt scanning need a few manual steps there, listed in
+[docs/ios-setup.md](docs/ios-setup.md).
+
+## Before publishing
+
+- The app name "Expense Tracker" and the ids `com.example.expense_tracker` (Android) and
+  `com.example.expenseTracker` (iOS) are placeholders. Choose your own before releasing to a store.
+- Android release builds are signed with the debug key until you add your own signing config in
+  `android/app/build.gradle.kts`.
+- Exchange rates come from the free [ExchangeRate-API](https://www.exchangerate-api.com) open endpoint, which asks
+  for the attribution shown on the exchange rates screen.
+
+## How the code is laid out
+
+| Folder | What is in it |
+| --- | --- |
+| `lib/core` | Currencies, money maths, dates and the built-in categories |
+| `lib/data` | Models and the on-device database |
+| `lib/logic` | Pure rules: balances, budgets, repeating schedules, bill splitting, receipt reading |
+| `lib/state` | Riverpod providers and the actions screens call |
+| `lib/services` | Exchange rates, backup and CSV, reminders, app lock, widgets and shortcuts |
+| `lib/ui` | Screens and shared widgets |
+| `android/app/src/main` | Android widgets, shortcut icons and permissions |
+| `ios/WidgetSources` | The iOS widget, added to the project by following `docs/ios-setup.md` |

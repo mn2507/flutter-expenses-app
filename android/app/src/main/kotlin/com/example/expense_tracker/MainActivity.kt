@@ -1,5 +1,6 @@
 package com.example.expense_tracker
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// A fragment activity, because the fingerprint and face unlock prompt needs one.
+class MainActivity : FlutterFragmentActivity()

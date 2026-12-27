@@ -73,11 +73,22 @@ abstract final class QuickEntry {
   }
 
   /// Sends the figures the widgets display and redraws them.
-  static Future<void> updateWidgets({required String today, required String month}) async {
+  ///
+  /// [day] and [zero] let a widget show a fresh zero once the day or month has
+  /// rolled over, instead of yesterday's figure, until the app is opened again.
+  static Future<void> updateWidgets({
+    required String today,
+    required String month,
+    required String zero,
+    required DateTime day,
+  }) async {
     if (!supported) return;
+    String two(int n) => n.toString().padLeft(2, '0');
     try {
       await HomeWidget.saveWidgetData<String>('today', today);
       await HomeWidget.saveWidgetData<String>('month', month);
+      await HomeWidget.saveWidgetData<String>('zero', zero);
+      await HomeWidget.saveWidgetData<String>('day', '${day.year}-${two(day.month)}-${two(day.day)}');
       for (final name in _androidWidgets) {
         await HomeWidget.updateWidget(androidName: name, iOSName: _iosWidget);
       }

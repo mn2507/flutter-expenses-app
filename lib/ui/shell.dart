@@ -95,7 +95,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       accounts,
     ).expense;
     String show(int v) => settings.hideAmounts ? hiddenAmount : formatMoney(v, fx.base);
-    QuickEntry.updateWidgets(today: show(day), month: show(month));
+    QuickEntry.updateWidgets(today: show(day), month: show(month), zero: show(0), day: now);
   }
 
   /// Opens what a widget tap or app icon shortcut asked for.
