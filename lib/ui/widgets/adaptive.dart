@@ -172,3 +172,7 @@ Future<T?> openSheet<T>(
     child: builder(context),
   ),
 );
+
+/// Pushes [page] over the whole app, above the navigation bar.
+Future<T?> openPage<T>(BuildContext context, Widget page) =>
+    Navigator.of(context, rootNavigator: true).push<T>(MaterialPageRoute(builder: (_) => page));

@@ -111,9 +111,9 @@ class TxFilter {
   final Set<String> tags;
   final DateRange? range;
 
-  /// Bounds in minor units of the transaction's own currency.
-  final int? minAmount;
-  final int? maxAmount;
+  /// Bounds on the amount as written (12.50), whatever its currency.
+  final double? minAmount;
+  final double? maxAmount;
 
   bool get isEmpty =>
       query.isEmpty &&
@@ -142,8 +142,8 @@ class TxFilter {
     Set<String>? tags,
     DateRange? range,
     bool clearRange = false,
-    int? minAmount,
-    int? maxAmount,
+    double? minAmount,
+    double? maxAmount,
     bool clearAmounts = false,
   }) => TxFilter(
     query: query ?? this.query,
@@ -172,8 +172,11 @@ class TxFilter {
     }
     if (tags.isNotEmpty && !t.tags.any(tags.contains)) return false;
     if (range != null && !range!.contains(t.date)) return false;
-    if (minAmount != null && t.amount < minAmount!) return false;
-    if (maxAmount != null && t.amount > maxAmount!) return false;
+    if (minAmount != null || maxAmount != null) {
+      final written = t.amount / currencyOf(t.currency).scale;
+      if (minAmount != null && written < minAmount!) return false;
+      if (maxAmount != null && written > maxAmount!) return false;
+    }
     if (query.isNotEmpty) {
       final q = query.toLowerCase();
       final haystack = [

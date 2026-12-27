@@ -103,6 +103,10 @@ Future<void> openSettleUp(BuildContext context, WidgetRef ref, {String? friendId
   await openModal<void>(context, _PaymentForm(suggestion: picked), maxWidth: 480);
 }
 
+/// Opens the payment form for one known debt.
+Future<void> openPayment(BuildContext context, Debt debt, {String? groupId}) =>
+    openModal<void>(context, _PaymentForm(suggestion: _Suggestion(debt, groupId)), maxWidth: 480);
+
 class _PaymentForm extends ConsumerStatefulWidget {
   const _PaymentForm({required this.suggestion});
 
