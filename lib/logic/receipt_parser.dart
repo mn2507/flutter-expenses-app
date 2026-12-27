@@ -113,6 +113,7 @@ const _notItem = [
   'invoice', 'receipt', 'tel', 'phone', 'fax', 'www', 'http', '@', 'thank', 'table',
   'guest', 'server', 'cashier', 'order', 'terminal', 'trans', 'member', 'points',
   'date', 'time', 'no.', 'pax', 'covers', 'qty', 'price', 'amount', 'description',
+  'items',
 ];
 
 const _notMerchant = [
@@ -249,7 +250,7 @@ ParsedReceipt parseReceipt(
     if (line.substring(match.end).trim().length > 3) continue;
     var name = line.substring(0, match.start).trim();
     if (!RegExp(r'[a-zA-Z\u00C0-\uFFFF]{2,}').hasMatch(name)) continue;
-    if (_notItem.any((w) => _hasWord(l, w))) continue;
+    if (l.contains('total') || _notItem.any((w) => _hasWord(l, w))) continue;
     if (has(i, _taxWords) || has(i, _tipWords) || has(i, _discountWords)) continue;
     if (_findDate(line, monthFirst, now) != null) continue;
     final value = parseDecimal(match.group(0)!);
