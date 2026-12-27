@@ -28,6 +28,7 @@ Future<void> openTxnForm(
   TxType type = TxType.expense,
   Txn? template,
   String? accountId,
+  DateTime? date,
   Uint8List? receiptImage,
 }) => openModal<void>(
   context,
@@ -36,6 +37,7 @@ Future<void> openTxnForm(
     type: type,
     template: template,
     accountId: accountId,
+    date: date,
     receiptImage: receiptImage,
   ),
 );
@@ -47,7 +49,9 @@ class TxnForm extends ConsumerStatefulWidget {
     this.type = TxType.expense,
     this.template,
     this.accountId,
+    this.date,
     this.receiptImage,
+    this.onSubmit,
   });
 
   /// The transaction being edited, or null for a new one.
@@ -58,8 +62,15 @@ class TxnForm extends ConsumerStatefulWidget {
   final Txn? template;
   final String? accountId;
 
+  /// The day a new transaction starts on. Defaults to now.
+  final DateTime? date;
+
   /// A receipt photo to attach when the transaction is saved.
   final Uint8List? receiptImage;
+
+  /// When set, the finished transaction is handed here instead of being
+  /// saved. Used to edit what a repeating transaction records.
+  final ValueChanged<Txn>? onSubmit;
 
   @override
   ConsumerState<TxnForm> createState() => _TxnFormState();
@@ -112,7 +123,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     _currency = src?.currency ?? _account?.currency ?? settings.baseCurrency;
     _currencyChosen = src != null;
     _category = ref.read(categoryMapProvider)[src?.categoryId];
-    _date = src?.date ?? DateTime.now();
+    _date = src?.date ?? widget.date ?? DateTime.now();
     _payee.text = src?.payee ?? '';
     _note.text = src?.note ?? '';
     _tags = [...?src?.tags];
@@ -303,6 +314,11 @@ class _TxnFormState extends ConsumerState<TxnForm> {
       return;
     }
     if (_saving) return;
+    if (widget.onSubmit != null) {
+      widget.onSubmit!(_build(attachments: const []));
+      Navigator.pop(context);
+      return;
+    }
     setState(() => _saving = true);
     final actions = ref.read(actionsProvider);
     final attachments = [..._attachments];
@@ -402,9 +418,15 @@ class _TxnFormState extends ConsumerState<TxnForm> {
           tooltip: 'Close',
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text(_isEdit ? 'Edit transaction' : 'New transaction'),
+        title: Text(
+          widget.onSubmit != null
+              ? 'Repeating transaction'
+              : _isEdit
+              ? 'Edit transaction'
+              : 'New transaction',
+        ),
         actions: [
-          if (!_isEdit)
+          if (!_isEdit && widget.onSubmit == null)
             IconButton(
               icon: const Icon(Icons.document_scanner_rounded),
               tooltip: 'Scan a receipt',
@@ -853,7 +875,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
               ),
             ),
         ],
-        if (!_isEdit) ...[
+        if (!_isEdit && widget.onSubmit == null) ...[
           const SizedBox(height: 14),
           Text('Repeat', style: context.text.titleSmall),
           const SizedBox(height: 6),
