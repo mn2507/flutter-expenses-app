@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 Future<ProviderContainer> openAddScreen(
   WidgetTester tester, {
   bool quickSave = true,
+  String? amount,
   Size size = const Size(412, 915),
 }) async {
   tester.view.physicalSize = size;
@@ -51,7 +52,10 @@ Future<ProviderContainer> openAddScreen(
         theme: buildTheme(const Color(0xFFFFC533), Brightness.light),
         home: Scaffold(
           body: Builder(
-            builder: (context) => TextButton(onPressed: () => openTxnForm(context), child: const Text('Add')),
+            builder: (context) => TextButton(
+              onPressed: () => openTxnForm(context, amount: amount),
+              child: const Text('Add'),
+            ),
           ),
         ),
       ),
@@ -71,6 +75,15 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('an amount typed on a widget is already there, and a category still saves it', (tester) async {
+    final app = await openAddScreen(tester, amount: '12.5');
+
+    await tester.tap(find.text('Groceries'));
+    await settle(tester);
+
+    expect(app.read(transactionsProvider).single.amount, 1250);
+  });
+
   testWidgets('a new expense is saved by typing the amount and tapping a category', (tester) async {
     final app = await openAddScreen(tester);
 

@@ -36,6 +36,7 @@ Future<String?> openTxnForm(
   Uint8List? receiptImage,
   Sharing sharing = justMe,
   bool split = false,
+  String? amount,
 }) => openModal<String>(
   context,
   TxnForm(
@@ -47,6 +48,7 @@ Future<String?> openTxnForm(
     receiptImage: receiptImage,
     sharing: sharing,
     split: split,
+    amount: amount,
   ),
 );
 
@@ -61,6 +63,7 @@ class TxnForm extends ConsumerStatefulWidget {
     this.receiptImage,
     this.sharing = justMe,
     this.split = false,
+    this.amount,
     this.onSubmit,
   });
 
@@ -83,6 +86,9 @@ class TxnForm extends ConsumerStatefulWidget {
 
   /// Start by asking who shares the expense.
   final bool split;
+
+  /// The amount a new entry starts with, as it was typed on a widget.
+  final String? amount;
 
   /// When set, the finished transaction is handed here instead of being
   /// saved. Used to edit what a repeating transaction records.
@@ -162,7 +168,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     }
     _calc = CalcController(
       decimals: currencyOf(_currency).decimals,
-      initial: src == null || src.amount == 0 ? '' : plainAmount(src.amount, _currency),
+      initial: src == null || src.amount == 0 ? widget.amount ?? '' : plainAmount(src.amount, _currency),
     )..addListener(_onAmount);
     if (_sharing.groupId != null) _useGroupCurrency();
     if (widget.split) WidgetsBinding.instance.addPostFrameCallback((_) => _pickSharing());

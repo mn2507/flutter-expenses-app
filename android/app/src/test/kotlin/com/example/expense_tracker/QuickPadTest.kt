@@ -1,0 +1,208 @@
+package com.example.expense_tracker
+
+import android.app.KeyguardManager
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import es.antonborri.home_widget.HomeWidgetPlugin
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = android.app.Application::class)
+class QuickPadTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+    private val pad get() = QuickPad(context, "test")
+    private val inbox get() = QuickInbox.waiting(context)
+
+    private fun press(vararg keys: String) = keys.forEach { pad.press(it) }
+
+    /** What the app would have sent (AppActions.quickPad). */
+    private fun setUpPad(currency: String = "USD", decimals: Int = 2, day: String = today(), monthEnd: String = "9999-01-01") {
+        val category = { id: String, name: String -> """{"id":"$id","name":"$name","icon":57946,"color":-65536}""" }
+        val money = """{"decimals":$decimals,"prefix":"$","suffix":""}"""
+        val json = """{"currency":"$currency","accountId":"acc","money":$money,"base":$money,"toBase":2.0,
+            "hide":false,"day":"$day","today":1000,"month":5000,"monthEnd":"$monthEnd","moreIcon":57946,
+            "expense":[${category("food", "Food")},${category("bus", "Bus")}],"income":[${category("pay", "Salary")}],
+            "repeats":[{"source":"t1","name":"Coffee","show":"$4.50","amount":450,"currency":"USD","accountId":"acc",
+              "accountAmount":450,"categoryId":"food","payee":"Coffee","tags":["work"],"base":450}]}"""
+        HomeWidgetPlugin.getData(context).edit().putString("pad", json).commit()
+    }
+
+    private fun today() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    @Before
+    fun prepare() = setUpPad()
+
+    @Test
+    fun `typing an amount and tapping a category saves it`() {
+        press("1", "2", ".", "5", "cat:bus")
+
+        val entry = inbox.single()
+        assertEquals(1250, entry.getInt("amount"))
+        assertEquals("bus", entry.getString("categoryId"))
+        assertEquals("expense", entry.getString("type"))
+        assertEquals("acc", entry.getString("accountId"))
+        assertEquals(2500, entry.getInt("base"))
+        assertEquals("", pad.typed)
+        assertEquals("$12.50", pad.saved!!.getString("amount"))
+    }
+
+    @Test
+    fun `income goes on an income category, and the pad is back on expenses after`() {
+        press("type", "9", "cat:food")
+        assertTrue(inbox.isEmpty())
+
+        press("cat:pay")
+        assertEquals("income", inbox.single().getString("type"))
+        assertFalse(pad.income)
+    }
+
+    @Test
+    fun `nothing is saved without an amount`() {
+        press("cat:food", "0", "cat:food", ".", "cat:food")
+        assertTrue(inbox.isEmpty())
+    }
+
+    @Test
+    fun `only amounts that make sense can be typed`() {
+        press("0", "0", "7", ".", ".", "1", "2", "3")
+        assertEquals("7.12", pad.typed)
+        press("back", "back", "back", "back", "back")
+        assertEquals("", pad.typed)
+        press("1", "2", "3", "4", "5", "6", "7", "8", "9", "1", "2")
+        assertEquals("123456789", pad.typed)
+    }
+
+    @Test
+    fun `a currency without cents has no decimal point`() {
+        setUpPad(currency = "JPY", decimals = 0)
+        press("5", ".", "0", "0", "cat:food")
+        assertEquals(500, inbox.single().getInt("amount"))
+    }
+
+    @Test
+    fun `undo takes back the last entry, also once the app has it`() {
+        press("5", "cat:food", "undo")
+        assertTrue(inbox.isEmpty())
+
+        press("6", "cat:food")
+        QuickInbox.clear(context, QuickInbox.read(context).length())
+        press("undo")
+        assertEquals("undo", QuickInbox.read(context).getJSONObject(0).getString("op"))
+    }
+
+    @Test
+    fun `a double tap on a usual purchase adds it once`() {
+        press("repeat:t1", "repeat:t1")
+
+        val entry = inbox.single()
+        assertEquals(450, entry.getInt("amount"))
+        assertEquals("Coffee", entry.getString("payee"))
+        assertEquals("work", entry.getJSONArray("tags").getString(0))
+    }
+
+    @Test
+    fun `entries added while the app takes over the earlier ones are kept`() {
+        press("1", "cat:food", "2", "cat:food")
+        val taken = QuickInbox.read(context).length()
+        press("3", "cat:food")
+        QuickInbox.clear(context, taken)
+
+        assertEquals(300, inbox.single().getInt("amount"))
+    }
+
+    @Test
+    fun `totals include what the app has not seen yet and start over with the day and month`() {
+        press("1", "cat:food")
+        assertEquals("$12.00" to "$52.00", pad.totals())
+
+        setUpPad(day = "2020-01-31", monthEnd = "2020-02-01")
+        assertEquals("$2.00" to "$2.00", pad.totals())
+    }
+
+    private fun show(discreet: Boolean = false): View =
+        pad.views(click = { null }, open = { null }, discreet = discreet).apply(context, FrameLayout(context))
+
+    private fun View.texts(): List<String> = when {
+        visibility != View.VISIBLE -> emptyList()
+        this is ViewGroup -> (0 until childCount).flatMap { getChildAt(it).texts() }
+        this is TextView -> listOf(text.toString())
+        else -> emptyList()
+    }
+
+    @Test
+    fun `a locked phone shows no totals and no past purchases`() {
+        assertTrue(show().texts().any { it.contains("$10.00") })
+        assertTrue("Coffee" in show().texts())
+
+        val locked = show(discreet = true).texts()
+        assertFalse(locked.any { it.contains("$10.00") || it == "Coffee" })
+    }
+
+    @Test
+    fun `a key on the widget is answered without opening the app`() {
+        val manager = AppWidgetManager.getInstance(context)
+        val id = shadowOf(manager).createWidget(QuickAddWidgetProvider::class.java, R.layout.quick_pad)
+        val key = QuickPadReceiver.tap(context, id, "7")
+        val category = QuickPadReceiver.tap(context, id, "cat:food")
+        key.send()
+        category.send()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(700, inbox.single().getInt("amount"))
+        assertTrue(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity == null)
+    }
+
+    @Test
+    fun `the panel saves over a locked screen and closes by itself`() {
+        shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+        val controller = Robolectric.buildActivity(QuickPadActivity::class.java, QuickPadActivity.intent(context)).setup()
+        val panel = controller.get()
+        panel.findViewById<View>(R.id.pad_key_4).performClick()
+        panel.findViewById<ViewGroup>(R.id.pad_row_0).getChildAt(1).performClick()
+
+        assertEquals("bus", inbox.single().getString("categoryId"))
+        assertFalse(panel.isFinishing)
+        shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+        assertTrue(panel.isFinishing)
+    }
+
+    @Test
+    fun `more opens the app with the amount already typed`() {
+        val panel = Robolectric.buildActivity(QuickPadActivity::class.java, QuickPadActivity.intent(context)).setup().get()
+        panel.findViewById<View>(R.id.pad_key_4).performClick()
+        panel.findViewById<ViewGroup>(R.id.pad_row_1).getChildAt(4).performClick()
+
+        val started: Intent = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertEquals("expensetracker://add?type=expense&amount=4", started.dataString)
+        assertTrue(panel.isFinishing)
+    }
+
+    @Test
+    fun `before the app was ever opened the pad says so and saves nothing`() {
+        HomeWidgetPlugin.getData(context).edit().clear().commit()
+        press("1", "cat:food")
+
+        assertTrue(QuickInbox.read(context).length() == 0)
+        assertTrue(context.getString(R.string.pad_setup) in show().texts())
+    }
+}

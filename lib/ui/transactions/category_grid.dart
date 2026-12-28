@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/catalog.dart';
 import '../../data/models.dart';
+import '../../logic/quick.dart';
 import '../../state/providers.dart';
 import '../theme.dart';
 
@@ -38,22 +39,11 @@ class CategoryGrid extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final categories = [
-      for (final c in ref.watch(categoriesProvider))
-        if (c.kind == kind && !c.archived) c,
-    ];
-    final usage = <String, int>{};
-    for (final t in ref.watch(sortedTxnsProvider).take(300)) {
-      final id = t.categoryId;
-      if (id != null) usage.update(id, (v) => v + 1, ifAbsent: () => 1);
-    }
-    // Most used first; unused top-level categories fill the rest.
-    categories.sort((a, b) {
-      final c = (usage[b.id] ?? 0).compareTo(usage[a.id] ?? 0);
-      if (c != 0) return c;
-      if ((a.parentId == null) != (b.parentId == null)) return a.parentId == null ? -1 : 1;
-      return a.order.compareTo(b.order);
-    });
+    final categories = categoriesByUse(
+      ref.watch(categoriesProvider),
+      kind,
+      ref.watch(sortedTxnsProvider).take(recentForCategories),
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {

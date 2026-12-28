@@ -115,6 +115,7 @@ void main() {
       expect(parse('expensetracker://add')?.kind, QuickKind.expense);
       expect(parse('expensetracker://add?type=income&homeWidget')?.kind, QuickKind.income);
       expect(parse('expensetracker://add?type=transfer')?.kind, QuickKind.transfer);
+      expect(parse('expensetracker://add?type=income&amount=12.5')?.amount, '12.5');
       expect(parse('expensetracker://scan?homeWidget')?.kind, QuickKind.scan);
       expect(parse('expensetracker://split')?.kind, QuickKind.split);
       expect(parse('expensetracker://repeat?id=abc')?.kind, QuickKind.repeat);

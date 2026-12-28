@@ -13,9 +13,6 @@ import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 // Opens the app on one of its quick entry screens. The app reads the link in
 // lib/services/quick_entry.dart.
@@ -23,9 +20,10 @@ private fun link(context: Context, uri: String): PendingIntent =
     HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, Uri.parse(uri))
 
 /**
- * Today's and this month's spending, buttons for the four quick entries and,
- * when the widget is tall enough, the purchases made most often: one tap
- * records one again.
+ * Adds an expense or income right on the home screen. Tall enough, it is a
+ * number pad (see QuickPad.kt). Shorter, it shows today's and this month's
+ * spending, buttons for the four quick entries and, if they fit, the purchases
+ * made most often: one tap records one again.
  */
 class QuickAddWidgetProvider : HomeWidgetProvider() {
     override fun onUpdate(
@@ -35,17 +33,33 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
         widgetData: SharedPreferences,
     ) {
         for (id in appWidgetIds) {
-            val compact = views(context, widgetData, repeats = false)
-            val full = views(context, widgetData, repeats = true)
+            val pad = QuickPad(context, "$id")
+            val compact = views(context, widgetData, pad, id, repeats = false)
+            val full = views(context, widgetData, pad, id, repeats = true)
+            val keys = pad.views(click = { QuickPadReceiver.tap(context, id, it) }, open = { link(context, "expensetracker://$it") })
             val views = if (Build.VERSION.SDK_INT >= 31) {
                 // Android picks the largest layout that fits the widget's current size.
-                RemoteViews(mapOf(SizeF(180f, 100f) to compact, SizeF(180f, REPEATS_MIN_HEIGHT) to full))
+                RemoteViews(
+                    mapOf(
+                        SizeF(180f, 100f) to compact,
+                        SizeF(180f, REPEATS_MIN_HEIGHT) to full,
+                        SizeF(220f, PAD_MIN_HEIGHT) to keys,
+                    ),
+                )
             } else {
                 val height = appWidgetManager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-                if (height == 0 || height >= REPEATS_MIN_HEIGHT) full else compact
+                when {
+                    height == 0 || height >= PAD_MIN_HEIGHT -> keys
+                    height >= REPEATS_MIN_HEIGHT -> full
+                    else -> compact
+                }
             }
             appWidgetManager.updateAppWidget(id, views)
         }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        for (id in appWidgetIds) QuickPad(context, "$id").forget()
     }
 
     // Before Android 12 the layout is chosen here, so choose again after a resize.
@@ -60,20 +74,27 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
         }
     }
 
-    private fun views(context: Context, widgetData: SharedPreferences, repeats: Boolean): RemoteViews {
-        // The app saves the figures together with the day they were worked out
-        // for. Once that day or month is over they are shown as zero.
-        val zero = widgetData.getString("zero", null) ?: context.getString(R.string.widget_placeholder)
-        val savedDay = widgetData.getString("day", null) ?: ""
-        val now = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val today = if (savedDay == now) widgetData.getString("today", null) else null
-        val month = if (savedDay.take(7) == now.take(7)) widgetData.getString("month", null) else null
+    private fun views(context: Context, widgetData: SharedPreferences, pad: QuickPad, id: Int, repeats: Boolean): RemoteViews {
+        val (today, month) = pad.totals()
+        val saved = pad.saved
         return RemoteViews(context.packageName, R.layout.widget_quick_add).apply {
-            setTextViewText(R.id.widget_today_value, today ?: zero)
-            setTextViewText(R.id.widget_month_value, month ?: zero)
-            setOnClickPendingIntent(R.id.widget_stats, link(context, "expensetracker://add?type=expense"))
-            setOnClickPendingIntent(R.id.widget_expense, link(context, "expensetracker://add?type=expense"))
-            setOnClickPendingIntent(R.id.widget_income, link(context, "expensetracker://add?type=income"))
+            if (saved == null) {
+                setTextViewText(R.id.widget_today_label, context.getString(R.string.widget_today))
+                setTextViewText(R.id.widget_today_value, today)
+                setTextViewText(R.id.widget_month_label, context.getString(R.string.widget_month))
+                setTextViewText(R.id.widget_month_value, month)
+                setOnClickPendingIntent(R.id.widget_month_box, QuickPadActivity.pending(context))
+            } else {
+                // A repeat was just added: say so in place of the totals, with a way back.
+                setTextViewText(R.id.widget_today_label, context.getString(R.string.pad_added))
+                setTextViewText(R.id.widget_today_value, "✓ ${saved.getString("name")}")
+                setTextViewText(R.id.widget_month_label, saved.getString("amount"))
+                setTextViewText(R.id.widget_month_value, context.getString(R.string.pad_undo))
+                setOnClickPendingIntent(R.id.widget_month_box, QuickPadReceiver.tap(context, id, "undo"))
+            }
+            setOnClickPendingIntent(R.id.widget_stats, QuickPadActivity.pending(context))
+            setOnClickPendingIntent(R.id.widget_expense, QuickPadActivity.pending(context))
+            setOnClickPendingIntent(R.id.widget_income, QuickPadActivity.pending(context, income = true))
             setOnClickPendingIntent(R.id.widget_scan, link(context, "expensetracker://scan"))
             setOnClickPendingIntent(R.id.widget_split, link(context, "expensetracker://split"))
 
@@ -89,7 +110,7 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
                 setViewVisibility(chip.root, View.VISIBLE)
                 setTextViewText(chip.name, name)
                 setTextViewText(chip.amount, widgetData.getString("repeat${i}_amount", null) ?: "")
-                setOnClickPendingIntent(chip.root, link(context, "expensetracker://repeat?id=${Uri.encode(txn)}"))
+                setOnClickPendingIntent(chip.root, QuickPadReceiver.tap(context, id, "repeat:$txn"))
             }
             setViewVisibility(R.id.widget_repeats, if (shown > 0) View.VISIBLE else View.GONE)
             setViewVisibility(R.id.widget_repeats_hint, if (repeats && shown == 0) View.VISIBLE else View.GONE)
@@ -102,6 +123,9 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
         /** The widget height, in dp, from which the repeats row fits. */
         const val REPEATS_MIN_HEIGHT = 170f
 
+        /** And from which the number pad fits. */
+        const val PAD_MIN_HEIGHT = 320f
+
         val REPEAT_CHIPS = listOf(
             Chip(R.id.widget_repeat_0, R.id.widget_repeat_0_name, R.id.widget_repeat_0_amount),
             Chip(R.id.widget_repeat_1, R.id.widget_repeat_1_name, R.id.widget_repeat_1_amount),
@@ -110,7 +134,7 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
     }
 }
 
-/** A single button that opens a new expense. */
+/** A single button that opens the number pad over the home screen. */
 class AddButtonWidgetProvider : HomeWidgetProvider() {
     override fun onUpdate(
         context: Context,
@@ -120,7 +144,7 @@ class AddButtonWidgetProvider : HomeWidgetProvider() {
     ) {
         for (id in appWidgetIds) {
             val views = RemoteViews(context.packageName, R.layout.widget_add_button).apply {
-                setOnClickPendingIntent(android.R.id.background, link(context, "expensetracker://add?type=expense"))
+                setOnClickPendingIntent(android.R.id.background, QuickPadActivity.pending(context))
             }
             appWidgetManager.updateAppWidget(id, views)
         }

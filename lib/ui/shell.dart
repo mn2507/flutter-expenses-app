@@ -64,9 +64,13 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     if (state == AppLifecycleState.resumed) _refresh();
   }
 
-  /// Work that keeps the app current: record repeating transactions that
-  /// fell due, refresh exchange rates and reschedule reminders.
+  /// Work that keeps the app current: bring in what was added on a widget,
+  /// record repeating transactions that fell due, refresh exchange rates and
+  /// reschedule reminders.
   Future<void> _refresh() async {
+    await QuickEntry.takeEntries(ref.read(actionsProvider).importWidgetEntries);
+    if (!mounted) return;
+    _updateWidgets();
     final created = await ref.read(actionsProvider).processRecurring();
     if (created > 0) {
       toast(created == 1 ? 'Recorded 1 repeating transaction' : 'Recorded $created repeating transactions');
@@ -84,12 +88,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     final txns = ref.read(transactionsProvider);
     final now = DateTime.now();
     final day = totalsFor(txns, rangeFor(Period.day, now), fx, accounts).expense;
-    final month = totalsFor(
-      txns,
-      rangeFor(Period.month, now, monthStartDay: settings.monthStartDay),
-      fx,
-      accounts,
-    ).expense;
+    final thisMonth = rangeFor(Period.month, now, monthStartDay: settings.monthStartDay);
+    final month = totalsFor(txns, thisMonth, fx, accounts).expense;
     String show(int v) => settings.hideAmounts ? hiddenAmount : formatMoney(v, fx.base);
     final categories = ref.read(categoryMapProvider);
     QuickEntry.updateWidgets(
@@ -97,6 +97,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       month: show(month),
       zero: show(0),
       day: now,
+      pad: ref.read(actionsProvider).quickPad(now: now, today: day, month: month, monthEnd: thisMonth.end),
       repeats: [
         for (final t in ref.read(repeatSuggestionsProvider).take(QuickEntry.widgetRepeats))
           (
@@ -126,9 +127,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   Future<void> _open(QuickLink link) async {
     switch (link.kind) {
       case QuickKind.expense:
-        _addThenLeave(TxType.expense);
+        _addThenLeave(TxType.expense, amount: link.amount);
       case QuickKind.income:
-        _addThenLeave(TxType.income);
+        _addThenLeave(TxType.income, amount: link.amount);
       case QuickKind.transfer:
         _addThenLeave(TxType.transfer);
       case QuickKind.scan:
@@ -162,8 +163,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   /// Opens the add screen for a quick entry. Once the entry is saved the app
   /// steps aside, where the device allows it, so the user is back where they
   /// came from.
-  Future<void> _addThenLeave(TxType type, {bool split = false}) async {
-    final saved = await openTxnForm(context, type: type, split: split);
+  Future<void> _addThenLeave(TxType type, {bool split = false, String? amount}) async {
+    final saved = await openTxnForm(context, type: type, split: split, amount: amount);
     if (saved != null) await QuickEntry.leave(saved);
   }
 
@@ -178,7 +179,12 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     final tab = ref.watch(tabProvider);
     _visited.add(tab);
     ref.listen(transactionsProvider, (_, _) => _updateWidgets());
-    ref.listen(settingsProvider.select((s) => s.hideAmounts), (_, _) => _updateWidgets());
+    ref.listen(categoriesProvider, (_, _) => _updateWidgets());
+    ref.listen(accountsProvider, (_, _) => _updateWidgets());
+    ref.listen(
+      settingsProvider.select((s) => (s.hideAmounts, s.defaultAccountId, s.baseCurrency, s.monthStartDay)),
+      (_, _) => _updateWidgets(),
+    );
 
     void select(int i) {
       tapFeedback(ref);

@@ -37,6 +37,21 @@
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
 
+        <!-- The number pad over the home screen. It may also show over the lock
+             screen: it only adds entries and shows none. -->
+        <activity
+            android:name=".QuickPadActivity"
+            android:exported="false"
+            android:label="@string/tile_add_expense"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/QuickPadTheme"/>
+        <receiver
+            android:name=".QuickPadReceiver"
+            android:exported="false"/>
+
         <receiver
             android:name=".QuickAddWidgetProvider"
             android:exported="true"

@@ -33,6 +33,9 @@ android {
         multiDexEnabled = true
     }
 
+    // The tests of the widgets inflate their real layouts.
+    testOptions.unitTests.isIncludeAndroidResources = true
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
@@ -55,4 +58,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18")
 }

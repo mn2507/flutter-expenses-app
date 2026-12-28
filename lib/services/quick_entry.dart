@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:quick_actions/quick_actions.dart';
+
+import '../core/dates.dart';
 
 /// What a quick entry point can ask for.
 enum QuickKind { expense, income, transfer, scan, split, repeat }
@@ -11,12 +14,15 @@ enum QuickKind { expense, income, transfer, scan, split, repeat }
 /// What a tap on a home screen widget, lock screen widget, quick settings
 /// tile or app icon shortcut asks the app to do.
 class QuickLink {
-  const QuickLink(this.kind, {this.id});
+  const QuickLink(this.kind, {this.id, this.amount});
 
   final QuickKind kind;
 
   /// For [QuickKind.repeat]: the transaction to record again.
   final String? id;
+
+  /// What was already typed on a widget before the app was asked for, if anything.
+  final String? amount;
 }
 
 /// One purchase a widget offers to record again with a single tap.
@@ -52,21 +58,22 @@ abstract final class QuickEntry {
   /// starting or locked is not lost.
   static final pending = ValueNotifier<QuickLink?>(null);
 
-  /// Reads a widget or tile link such as `expensetracker://add?type=income`,
+  /// Reads a widget or tile link such as `expensetracker://add?type=income&amount=12.5`,
   /// `expensetracker://scan` or `expensetracker://repeat?id=...`.
   static QuickLink? parse(Uri? uri) {
     if (uri == null) return null;
-    return _link(uri.host == 'add' ? (uri.queryParameters['type'] ?? 'expense') : uri.host, uri.queryParameters['id']);
+    final query = uri.queryParameters;
+    return _link(uri.host == 'add' ? (query['type'] ?? 'expense') : uri.host, query['id'], amount: query['amount']);
   }
 
   /// Reads `?quick=expense` from the address the web app was opened with.
   static QuickLink? fromWebAddress(Uri address) =>
       _link(address.queryParameters['quick'], address.queryParameters['id']);
 
-  static QuickLink? _link(String? name, String? id) {
+  static QuickLink? _link(String? name, String? id, {String? amount}) {
     final kind = QuickKind.values.where((k) => k.name == name).firstOrNull;
     if (kind == null) return null;
-    if (kind != QuickKind.repeat) return QuickLink(kind);
+    if (kind != QuickKind.repeat) return QuickLink(kind, amount: amount);
     return id == null || id.isEmpty ? null : QuickLink(kind, id: id);
   }
 
@@ -107,20 +114,22 @@ abstract final class QuickEntry {
   ///
   /// [day] and [zero] let a widget show a fresh zero once the day or month has
   /// rolled over, instead of yesterday's figure, until the app is opened again.
+  /// [pad] is what the number pad works with (AppActions.quickPad).
   static Future<void> updateWidgets({
     required String today,
     required String month,
     required String zero,
     required DateTime day,
+    required Map<String, Object?> pad,
     List<WidgetRepeat> repeats = const [],
   }) async {
     if (!supported) return;
-    String two(int n) => n.toString().padLeft(2, '0');
     try {
       await HomeWidget.saveWidgetData<String>('today', today);
       await HomeWidget.saveWidgetData<String>('month', month);
       await HomeWidget.saveWidgetData<String>('zero', zero);
-      await HomeWidget.saveWidgetData<String>('day', '${day.year}-${two(day.month)}-${two(day.day)}');
+      await HomeWidget.saveWidgetData<String>('day', dayKey(day));
+      await HomeWidget.saveWidgetData<String>('pad', jsonEncode(pad));
       for (var i = 0; i < widgetRepeats; i++) {
         final repeat = i < repeats.length ? repeats[i] : null;
         await HomeWidget.saveWidgetData<String>('repeat${i}_id', repeat?.id);
@@ -132,6 +141,28 @@ abstract final class QuickEntry {
       }
     } catch (e) {
       debugPrint('Could not update widgets: $e');
+    }
+  }
+
+  static Future<void>? _taking;
+
+  /// Hands the entries made on a widget while the app was closed to [record],
+  /// and takes them off the widget's list once that is done.
+  static Future<void> takeEntries(Future<void> Function(List<Map<String, Object?>>) record) {
+    // One at a time, or an entry added in between could be dropped unread.
+    return _taking ??= _takeEntries(record).whenComplete(() => _taking = null);
+  }
+
+  static Future<void> _takeEntries(Future<void> Function(List<Map<String, Object?>>) record) async {
+    if (!_android) return;
+    try {
+      final entries = (jsonDecode(await _channel.invokeMethod<String>('inbox') ?? '[]') as List)
+          .cast<Map<String, Object?>>();
+      if (entries.isEmpty) return;
+      await record(entries);
+      await _channel.invokeMethod<void>('clearInbox', {'count': entries.length});
+    } catch (e) {
+      debugPrint('Could not take over the entries made on widgets: $e');
     }
   }
 

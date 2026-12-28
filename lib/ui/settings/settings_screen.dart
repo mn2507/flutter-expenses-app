@@ -307,7 +307,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ListTile(
               leading: const Icon(Icons.widgets_rounded),
               title: const Text('Add the quick-add widget'),
-              subtitle: const Text('Add, scan and split buttons on your home screen, plus your usual purchases.'),
+              subtitle: const Text('A number pad on your home screen: type the amount, tap what it was for, done.'),
               onTap: () async {
                 if (await HomeWidget.isRequestPinWidgetSupported() ?? false) {
                   await HomeWidget.requestPinWidget(
@@ -322,7 +322,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ListTile(
               leading: const Icon(Icons.swipe_down_rounded),
               title: const Text('Add the quick settings button'),
-              subtitle: const Text('Swipe down from the top of any screen and tap Add expense.'),
+              subtitle: const Text('Swipe down from any screen, even the lock screen, and tap Add expense.'),
               onTap: () async {
                 if (!await QuickEntry.requestTile()) {
                   toast('Swipe down twice from the top, tap the pencil and drag Add expense into place.');
@@ -333,8 +333,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: Text(
               defaultTargetPlatform == TargetPlatform.android
-                  ? 'For the lock screen, add the widget from your phone\'s lock screen settings where the '
-                        'phone supports it. You can also long-press the app icon for shortcuts.'
+                  ? 'The same widget works on the lock screen of phones that have lock screen widgets, such as Pixels '
+                        'with Android 16: look for them in the phone\'s lock screen settings. You can also '
+                        'long-press the app icon for shortcuts.'
                   : 'Long-press your Home Screen or Lock Screen, tap Edit, and add Expense Tracker. '
                         'You can also long-press the app icon for shortcuts.',
               style: context.text.bodySmall?.copyWith(color: muted),

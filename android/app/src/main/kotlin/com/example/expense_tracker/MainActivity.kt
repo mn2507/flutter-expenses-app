@@ -21,6 +21,12 @@ class MainActivity : FlutterFragmentActivity() {
                     Toast.makeText(applicationContext, call.argument<String>("message"), Toast.LENGTH_SHORT).show()
                     result.success(moveTaskToBack(true))
                 }
+                // Entries made on a widget or the panel, for the app to take over.
+                "inbox" -> result.success(QuickInbox.read(this).toString())
+                "clearInbox" -> {
+                    QuickInbox.clear(this, call.argument<Int>("count") ?: 0)
+                    result.success(null)
+                }
                 // Offers to put the "Add expense" tile in the quick settings panel.
                 "addTile" -> {
                     if (Build.VERSION.SDK_INT >= 33) {

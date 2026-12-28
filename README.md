@@ -28,8 +28,10 @@ different people's phones is planned as the next phase.
   (Android and iOS). On the web you can attach a photo and paste receipt text instead.
 - Home screen and lock screen widgets and app icon shortcuts for expense, income, scan and split. The larger
   widget also lists your usual purchases, each added again with one tap.
-- On Android, an "Add expense" button for the quick settings panel, and after a quick entry is saved the app
-  steps aside so you are back where you were.
+- On Android the widget is a number pad: type the amount, tap a category, and it is saved without opening the
+  app, with Undo. Made shorter, it shows totals, buttons and usual purchases instead.
+- On Android, an "Add expense" button for the quick settings panel opens the same number pad over any screen,
+  the lock screen included. There it only adds: totals and past purchases stay hidden while the phone is locked.
 - On the web, the installed app's shortcuts open straight on a new entry (`?quick=expense`, `income`, `scan`
   or `split`).
 
