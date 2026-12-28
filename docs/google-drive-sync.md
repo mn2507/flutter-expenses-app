@@ -1,0 +1,58 @@
+# The web app and Google Drive sync
+
+## How it works
+
+- Every device keeps its own full copy and works without a connection.
+- Once signed in, each device writes one file to the app's hidden folder in the user's own Google Drive, and reads the
+  files of the other devices. The app cannot see anything else in the Drive. Receipt photos are separate files.
+- Entries added on two devices are all kept. When the same entry was changed on both, the later change wins.
+- Changes go up after 2 seconds. Other devices look for them when opened and every minute while in view.
+- The lock, light or dark look, reminders and hidden amounts stay with each device. Other settings follow the user.
+- Bills are not shared with friends yet: this links one person's own devices.
+
+In a browser, Google gives a page access for one hour at a time. `server/` hosts the web app on Cloudflare Workers and
+renews that access. It has no database: the permission is in an encrypted cookie in the user's browser, and entries go
+straight between the browser and Google Drive.
+
+If a user removes the app's access or its hidden data in their Google Drive settings, the copy in Drive is gone. The
+copies on their devices stay.
+
+## Setting it up, once
+
+First choose the final web address and Android application id, and make a permanent Android signing key. Google ties
+sign-in to all three.
+
+1. **Google Cloud project.** Create one at [console.cloud.google.com](https://console.cloud.google.com), with no billing
+   account, and enable the **Google Drive API**.
+2. **Consent screen.** Under Google Auth Platform, choose **External** and add the scope
+   `https://www.googleapis.com/auth/drive.appdata`. Then **publish** the app: while it is in testing, Google ends every
+   sign-in after 7 days.
+3. **Web client.** Create an OAuth client of type *Web application* with the redirect address
+   `https://<web address>/auth/callback` (and `http://localhost:8787/auth/callback` to try it locally).
+4. **Android client.** Create an OAuth client of type *Android* with the application id and the SHA-1 of the signing key.
+   Nothing from it goes into the app.
+5. **iPhone client.** Create one of type *iOS* and follow the
+   [google_sign_in_ios setup](https://pub.dev/packages/google_sign_in_ios) for `Info.plist`.
+
+All clients must be in the same Google Cloud project, or phone and web get separate hidden folders.
+
+## Putting the web app online
+
+Needs Node.js 22.19 or newer, Flutter and a free Cloudflare account.
+
+```sh
+cd server
+npm install
+npx cf auth login
+npm run deploy    # builds the web app and puts it online
+```
+
+The Worker needs three secrets: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from the web client, and
+`COOKIE_SECRET`, any long random text. Give them on the first deploy with `npx cf deploy --secrets-file <file>`.
+
+To try it locally, copy `.env.example` to `.env.local`, fill it in, then run `npm run web` and `npm run dev`.
+
+## Building the phone apps with sync
+
+Add `--dart-define=GOOGLE_SYNC=true` to `flutter build apk` or `flutter build ios`. Without it the app has no sign-in and
+everything stays on the device.

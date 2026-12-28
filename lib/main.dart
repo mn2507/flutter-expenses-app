@@ -7,7 +7,9 @@ import 'app.dart';
 import 'data/boot.dart';
 import 'data/db.dart';
 import 'services/quick_entry.dart';
+import 'services/sync/sync.dart';
 import 'state/providers.dart';
+import 'ui/sync_tile.dart';
 
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
@@ -23,10 +25,7 @@ Future<void> main() async {
   // later still opens, because the home screen listens for it.
   QuickEntry.init();
 
-  runApp(
-    ProviderScope(
-      overrides: [dbProvider.overrideWithValue(db), bootProvider.overrideWithValue(boot)],
-      child: const ExpenseApp(),
-    ),
-  );
+  final app = ProviderContainer(overrides: [dbProvider.overrideWithValue(db), bootProvider.overrideWithValue(boot)]);
+  runApp(UncontrolledProviderScope(container: app, child: const ExpenseApp()));
+  if (Sync.available) resumeSync(app);
 }

@@ -1,4 +1,5 @@
 import 'package:animations/animations.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +10,7 @@ import '../logic/ledger.dart';
 import '../logic/quick.dart';
 import '../services/reminders.dart';
 import '../services/quick_entry.dart';
+import '../services/sync/sync.dart';
 import '../state/actions.dart';
 import '../state/providers.dart';
 import 'app_keys.dart';
@@ -17,6 +19,7 @@ import 'nav.dart';
 import 'scan/scan_receipt.dart';
 import 'split/split_screen.dart';
 import 'theme.dart';
+import 'transactions/transactions_screen.dart';
 import 'transactions/txn_form.dart';
 import 'wallet/wallet_screen.dart';
 import 'widgets/adaptive.dart';
@@ -46,6 +49,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     QuickEntry.pending.addListener(_openPendingLink);
+    HardwareKeyboard.instance.addHandler(_onKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refresh();
       _openPendingLink();
@@ -56,12 +60,35 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     QuickEntry.pending.removeListener(_openPendingLink);
+    HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
+  }
+
+  /// With a keyboard, N adds and / searches, when no page or text field is open.
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent || !(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    if (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null) {
+      return false;
+    }
+    final keys = HardwareKeyboard.instance;
+    if (keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed) return false;
+    switch (event.character) {
+      case 'n' || 'N':
+        openTxnForm(context, split: ref.read(tabProvider) == AppTab.friends);
+      case '/':
+        openPage<void>(context, const TransactionsScreen(search: true));
+      default:
+        return false;
+    }
+    return true;
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _refresh();
+    if (state == AppLifecycleState.resumed || state == AppLifecycleState.hidden) {
+      ref.read(syncProvider.notifier).setActive(state == AppLifecycleState.resumed);
+    }
   }
 
   /// Work that keeps the app current: bring in what was added on a widget,
@@ -71,6 +98,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     await QuickEntry.takeEntries(ref.read(actionsProvider).importWidgetEntries);
     if (!mounted) return;
     _updateWidgets();
+    // Another device may already have recorded what fell due.
+    await ref.read(syncProvider.notifier).sync().timeout(const Duration(seconds: 10), onTimeout: () {});
+    if (!mounted) return;
     final created = await ref.read(actionsProvider).processRecurring();
     if (created > 0) {
       toast(created == 1 ? 'Recorded 1 repeating transaction' : 'Recorded $created repeating transactions');
@@ -225,6 +255,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                       ? FloatingActionButton.extended(
                           heroTag: 'rail-add',
                           onPressed: add,
+                          tooltip: 'Add (N)',
                           icon: const Icon(Icons.add_rounded),
                           label: const Text('Add'),
                         )

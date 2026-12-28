@@ -15,10 +15,12 @@ import '../../services/backup.dart';
 import '../../services/demo_data.dart';
 import '../../services/reminders.dart';
 import '../../services/quick_entry.dart';
+import '../../services/sync/sync.dart';
 import '../../state/providers.dart';
 import '../app_keys.dart';
 import '../more/categories.dart';
 import '../split/person_form.dart';
+import '../sync_tile.dart';
 import '../theme.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
@@ -127,7 +129,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context,
       title: 'Erase everything?',
       message:
-          'All accounts, transactions, budgets, friends and bills are deleted from this device. '
+          'All accounts, transactions, budgets, friends and bills are deleted from '
+          '${ref.read(syncProvider).isOn ? 'this device, your other synced devices and your Google Drive' : 'this device'}. '
           'This cannot be undone. Save a backup first if you might want them back.',
       confirmLabel: 'Erase everything',
     );
@@ -343,6 +346,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ]),
       ...group('Keep it safe', [
+        if (Sync.available) const SyncTile(),
         ListTile(
           leading: const Icon(Icons.cloud_download_rounded),
           title: const Text('Save a backup'),
@@ -485,7 +489,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ListTile(
           leading: const Icon(Icons.info_outline_rounded),
           title: const Text('Expense Tracker'),
-          subtitle: const Text('Version $appVersion. Your data stays on this device.'),
+          subtitle: Text(
+            'Version $appVersion. Your data stays on this device'
+            '${ref.watch(syncProvider).isOn ? ' and in your own Google Drive' : ''}.',
+          ),
           onTap: () => showLicensePage(
             context: context,
             applicationName: 'Expense Tracker',

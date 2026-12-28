@@ -8,7 +8,9 @@ import '../theme.dart';
 import 'adaptive.dart';
 
 /// Loads the bytes of a stored receipt photo.
-final attachmentProvider = FutureProvider.family<Uint8List?, String>((ref, id) => ref.watch(dbProvider).readFile(id));
+final attachmentProvider = FutureProvider.autoDispose.family<Uint8List?, String>(
+  (ref, id) => ref.watch(dbProvider).readFile(id),
+);
 
 /// Whether this device can take a photo from inside the app.
 bool get hasCamera =>

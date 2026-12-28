@@ -7,6 +7,7 @@ import '../core/catalog.dart';
 import '../core/currencies.dart';
 import '../core/dates.dart';
 import '../core/money.dart';
+import '../data/db.dart';
 import '../data/models.dart';
 import '../logic/planning.dart';
 import '../logic/quick.dart';
@@ -69,6 +70,23 @@ class AppActions {
     for (final id in files) {
       await ref.read(dbProvider).deleteFile(id);
     }
+  }
+
+  /// Creates the account a new user starts with. Its id depends only on the
+  /// currency, so starting on two devices still gives one account.
+  Future<void> createFirstAccount() async {
+    final settings = ref.read(settingsProvider);
+    final account = Account(
+      id: 'main_${settings.baseCurrency}',
+      name: 'My money',
+      type: AccountType.wallet,
+      currency: settings.baseCurrency,
+      openingBalance: 0,
+      color: appPalette[10].toARGB32(),
+      icon: AccountType.wallet.icon,
+    );
+    await ref.read(accountsProvider.notifier).upsert(account);
+    await ref.read(settingsProvider.notifier).change((s) => s.copyWith(defaultAccountId: account.id));
   }
 
   /// Deletes an account together with its transactions.
@@ -203,9 +221,16 @@ class AppActions {
   // Recurring
   // -------------------------------------------------------------------------
 
+  /// The id says which occurrence it is, so two devices that both record it
+  /// end up with one transaction.
+  String _occurrenceId(Recurring r, DateTime date) => '${r.id}@${dayKey(date)}';
+
+  bool _isRecorded(Recurring r, DateTime date) =>
+      ref.read(dbProvider).wasStored(Stores.transactions, _occurrenceId(r, date));
+
   Txn _instantiate(Recurring r, DateTime date) => Txn.fromJson({
     ...r.template.toJson(),
-    'id': newId(),
+    'id': _occurrenceId(r, date),
     'date': iso(date),
     'recurringId': r.id,
     'createdAt': iso(DateTime.now()),
@@ -220,7 +245,7 @@ class AppActions {
 
   /// Records the next occurrence of [r] now.
   Future<void> postOccurrence(Recurring r) async {
-    await saveTxn(_instantiate(r, r.nextDate));
+    if (!_isRecorded(r, r.nextDate)) await saveTxn(_instantiate(r, r.nextDate));
     await _moveOn(r, r.nextDate);
   }
 
@@ -236,8 +261,12 @@ class AppActions {
       if (!r.active || !r.autoPost) continue;
       final due = dueDates(r, at);
       if (due.isEmpty) continue;
-      await _txns.upsertAll([for (final d in due) _instantiate(r, d)]);
-      created += due.length;
+      final missing = [
+        for (final d in due)
+          if (!_isRecorded(r, d)) _instantiate(r, d),
+      ];
+      await _txns.upsertAll(missing);
+      created += missing.length;
       await _moveOn(r, due.last);
     }
     return created;

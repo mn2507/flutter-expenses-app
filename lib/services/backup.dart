@@ -11,6 +11,7 @@ import '../data/boot.dart';
 import '../data/db.dart';
 import '../data/models.dart';
 import '../state/providers.dart';
+import 'demo_data.dart';
 
 const _appId = 'expense_tracker';
 const _backupVersion = 1;
@@ -91,16 +92,21 @@ class Backup {
       throw const FormatException('This backup was made by a newer version of the app.');
     }
     final stores = decoded['stores'] as Map;
-    List<Json> rows(String store) => [
-      for (final r in (stores[store] as List? ?? const []))
-        if (r is Map) r.cast<String, Object?>(),
-    ];
+    final records = withFixedOwner({
+      for (final store in Stores.collections)
+        store: [
+          for (final r in (stores[store] as List? ?? const []))
+            if (r is Map) r.cast<String, Object?>(),
+        ],
+    });
+    List<Json> rows(String store) => records[store]!;
 
     final people = [for (final j in rows(Stores.people)) Person.fromJson(j)];
     if (!people.any((p) => p.isMe)) {
       throw const FormatException('This backup is missing its owner profile.');
     }
 
+    await _db.removeDocument(DemoData.marker);
     final files = decoded['files'];
     if (files is Map) {
       for (final e in files.entries) {
@@ -172,6 +178,7 @@ class Backup {
     for (final id in files) {
       await _db.deleteFile(id);
     }
+    await _db.removeDocument(DemoData.marker);
     final me = ref.read(meProvider);
     await ref.read(accountsProvider.notifier).replaceAll(const []);
     await ref.read(categoriesProvider.notifier).replaceAll(defaultCategories());

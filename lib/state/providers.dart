@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/boot.dart';
@@ -83,9 +84,27 @@ class Collection<T extends Entity> extends Notifier<List<T>> {
 
   /// Replaces everything, used when restoring a backup.
   Future<void> replaceAll(List<T> items) async {
+    final old = [for (final e in state) e.id];
     state = items;
-    await _db.replace(store, {for (final i in items) i.id: i.toJson()});
+    await _db.replace(store, {for (final i in items) i.id: i.toJson()}, old: old);
   }
+
+  /// Shows [records] that are being stored by the sync, not by this list.
+  void showSynced(Map<String, Json?> records) {
+    final incoming = {
+      for (final e in records.entries)
+        if (e.value != null) e.key: fromJson(e.value!),
+    };
+    state = [
+      for (final e in state)
+        if (!records.containsKey(e.id)) e else ?incoming.remove(e.id),
+      ...incoming.values,
+    ];
+  }
+
+  List<Json> get stored => [for (final e in state) e.toJson()];
+
+  void showStored(List<Json> records) => state = [for (final j in records) fromJson(j)];
 }
 
 typedef CollectionProvider<T extends Entity> = NotifierProvider<Collection<T>, List<T>>;
@@ -113,6 +132,22 @@ final CollectionProvider<Activity> activityProvider = NotifierProvider(
   () => Collection(Stores.activity, Activity.fromJson),
 );
 
+/// Every list of records, by the name of its store.
+final collectionsProvider = Provider<Map<String, Collection>>(
+  (ref) => {
+    Stores.accounts: ref.read(accountsProvider.notifier),
+    Stores.categories: ref.read(categoriesProvider.notifier),
+    Stores.transactions: ref.read(transactionsProvider.notifier),
+    Stores.budgets: ref.read(budgetsProvider.notifier),
+    Stores.recurring: ref.read(recurringProvider.notifier),
+    Stores.goals: ref.read(goalsProvider.notifier),
+    Stores.people: ref.read(peopleProvider.notifier),
+    Stores.groups: ref.read(groupsProvider.notifier),
+    Stores.sharedExpenses: ref.read(sharedExpensesProvider.notifier),
+    Stores.activity: ref.read(activityProvider.notifier),
+  },
+);
+
 // ---------------------------------------------------------------------------
 // Settings and exchange rates
 // ---------------------------------------------------------------------------
@@ -122,9 +157,17 @@ class SettingsNotifier extends Notifier<AppSettings> {
   AppSettings build() => ref.watch(bootProvider).settings;
 
   Future<void> change(AppSettings Function(AppSettings) edit) async {
+    final before = state.toJson();
     state = edit(state);
-    await ref.read(dbProvider).put(Stores.kv, 'settings', state.toJson());
+    final after = state.toJson();
+    const same = DeepCollectionEquality();
+    await ref
+        .read(dbProvider)
+        .putDocument('settings', after, changed: AppSettings.shared.where((k) => !same.equals(before[k], after[k])));
   }
+
+  /// Shows settings that are being stored by the sync, not by this notifier.
+  void show(AppSettings settings) => state = settings;
 
   /// Remembers [code] at the front of the recently used currencies.
   Future<void> touchCurrency(String code) => change(
@@ -141,7 +184,14 @@ class RatesNotifier extends Notifier<Rates> {
   @override
   Rates build() => ref.watch(bootProvider).rates;
 
-  Future<void> _save() => ref.read(dbProvider).put(Stores.kv, 'rates', state.toJson());
+  Future<void> _save({bool manualChanged = false}) =>
+      ref.read(dbProvider).putDocument('rates', state.toJson(), changed: [if (manualChanged) manualRates]);
+
+  /// The name the user's own rates sync under, next to the shared settings.
+  static const manualRates = 'manualRates';
+
+  /// Shows rates that are being stored by the sync, not by this notifier.
+  void show(Rates rates) => state = rates;
 
   /// Downloads fresh rates. Returns false when offline or the service fails;
   /// the rates already stored keep working.
@@ -173,12 +223,12 @@ class RatesNotifier extends Notifier<Rates> {
       manual[code] = rate;
     }
     state = state.copyWith(manual: manual);
-    await _save();
+    await _save(manualChanged: true);
   }
 
   Future<void> replace(Rates rates) async {
     state = rates;
-    await _save();
+    await _save(manualChanged: true);
   }
 }
 

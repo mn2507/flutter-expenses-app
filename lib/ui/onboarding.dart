@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import '../core/catalog.dart';
 import '../core/currencies.dart';
 import '../data/boot.dart';
-import '../data/models.dart';
 import '../services/demo_data.dart';
+import '../services/sync/sync.dart';
+import '../state/actions.dart';
 import '../state/providers.dart';
+import 'sync_tile.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
 import 'widgets/pickers.dart';
@@ -33,23 +35,20 @@ class _OnboardingState extends ConsumerState<Onboarding> {
     if (sample) {
       await ref.read(demoDataProvider).load();
     } else {
-      final account = Account(
-        id: newId(),
-        name: 'My money',
-        type: AccountType.wallet,
-        currency: _currency,
-        openingBalance: 0,
-        color: argb(appPalette[10]),
-        icon: AccountType.wallet.icon,
-      );
-      await ref.read(accountsProvider.notifier).upsert(account);
-      await settings.change((s) => s.copyWith(defaultAccountId: account.id));
+      await ref.read(actionsProvider).createFirstAccount();
     }
     await settings.change((s) => s.copyWith(onboarded: true));
   }
 
+  Future<void> _signIn() async {
+    await ref.read(settingsProvider.notifier).change((s) => s.copyWith(baseCurrency: _currency));
+    await signInWithGoogle(ref);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final fetching = ref.watch(syncProvider).status == SyncStatus.working;
+    final busy = _working || fetching;
     final currency = currencyOf(_currency);
     final muted = context.scheme.onSurfaceVariant;
 
@@ -89,11 +88,28 @@ class _OnboardingState extends ConsumerState<Onboarding> {
                   const SizedBox(height: 12),
                   SizedBox(
                     height: 58,
-                    child: FilledButton(onPressed: _working ? null : _start, child: const Text('Start')),
+                    child: FilledButton(onPressed: busy ? null : _start, child: const Text('Start')),
                   ),
                   const SizedBox(height: 8),
+                  if (Sync.available) ...[
+                    SizedBox(
+                      height: 58,
+                      child: OutlinedButton(
+                        onPressed: busy ? null : _signIn,
+                        child: Text(fetching ? 'Getting your data…' : 'Sign in with Google'),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                      child: Text(
+                        'Keeps your phone and the web the same, through your own Google Drive.',
+                        style: context.text.bodySmall?.copyWith(color: muted),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
                   TextButton(
-                    onPressed: _working ? null : () => _start(sample: true),
+                    onPressed: busy ? null : () => _start(sample: true),
                     child: const Text('Look around with sample data'),
                   ),
                 ],

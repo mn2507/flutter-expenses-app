@@ -1,5 +1,6 @@
 import 'dart:ui' show DisplayFeatureState, DisplayFeatureType;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Material window size classes.
@@ -154,7 +155,10 @@ Future<T?> openModal<T>(BuildContext context, Widget page, {double maxWidth = 56
       insetPadding: const EdgeInsets.all(24),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: 820),
-        child: page,
+        child: CallbackShortcuts(
+          bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.maybePop(context)},
+          child: page,
+        ),
       ),
     ),
   );

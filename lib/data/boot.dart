@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:collection/collection.dart';
 import 'package:intl/intl.dart';
 
 import '../core/currencies.dart';
@@ -79,10 +82,42 @@ String localeCurrency() {
   return 'USD';
 }
 
+/// The id of the app's owner in shared bills. It is the same on every device,
+/// so the owner stays one person when devices sync.
+const ownerId = 'me';
+
+/// Gives the owner in [records] the fixed [ownerId], also on every bill and
+/// group. Earlier versions made up an id on each device.
+Map<String, List<Json>> withFixedOwner(Map<String, List<Json>> records) {
+  final old = records[Stores.people]?.where((p) => p['isMe'] == true).firstOrNull?['id'];
+  if (old is! String || old == ownerId) return records;
+  return {
+    for (final e in records.entries)
+      e.key: [
+        for (final r in e.value) jsonDecode(jsonEncode(r).replaceAll(jsonEncode(old), jsonEncode(ownerId))) as Json,
+      ],
+  };
+}
+
 /// Reads all stored data and, on first launch, creates the starting
 /// categories and the owner's own entry for shared bills.
 Future<BootData> loadBoot(AppDb db) async {
-  final records = <String, List<Json>>{for (final s in Stores.collections) s: await db.all(s)};
+  final stored = <String, List<Json>>{for (final s in Stores.collections) s: await db.all(s)};
+  final records = withFixedOwner(stored);
+  if (!identical(records, stored)) {
+    for (final s in [Stores.people, Stores.groups, Stores.sharedExpenses, Stores.activity]) {
+      await db.replace(s, {for (final r in records[s]!) str(r, 'id'): r}, old: stored[s]!.map((r) => str(r, 'id')));
+    }
+  }
+
+  final defaults = {for (final c in defaultCategories()) c.id: c.toJson()};
+  await db.stampOldRecords({
+    for (final e in records.entries)
+      e.key: [
+        for (final r in e.value)
+          if (!const DeepCollectionEquality().equals(r, defaults[r['id']])) str(r, 'id'),
+      ],
+  });
 
   final settingsJson = await db.get(Stores.kv, 'settings');
   final settings = settingsJson == null
@@ -92,13 +127,12 @@ Future<BootData> loadBoot(AppDb db) async {
   final rates = ratesJson == null ? const Rates() : Rates.fromJson(ratesJson);
 
   if (records[Stores.categories]!.isEmpty) {
-    final cats = defaultCategories();
-    await db.putAll(Stores.categories, {for (final c in cats) c.id: c.toJson()});
-    records[Stores.categories] = [for (final c in cats) c.toJson()];
+    await db.putDefaults(Stores.categories, defaults);
+    records[Stores.categories] = [...defaults.values];
   }
   if (!records[Stores.people]!.any((p) => p['isMe'] == true)) {
-    final me = Person(id: newId(), name: 'You', color: 0xFF5B5BD6, isMe: true);
-    await db.put(Stores.people, me.id, me.toJson());
+    const me = Person(id: ownerId, name: 'You', color: 0xFF5B5BD6, isMe: true);
+    await db.putDefaults(Stores.people, {me.id: me.toJson()});
     records[Stores.people] = [...records[Stores.people]!, me.toJson()];
   }
   return BootData(records: records, settings: settings, rates: rates);
