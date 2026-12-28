@@ -1,4 +1,4 @@
-# Expense Tracker
+# Whalespend
 
 An all-in-one expense tracker and bill splitter, built with Flutter for Android, iOS and the web from one codebase.
 
@@ -74,10 +74,9 @@ iOS needs a Mac with Xcode. The widgets and receipt scanning need a few manual s
 
 ## Before publishing
 
-- The app name "Expense Tracker" and the ids `com.example.expense_tracker` (Android) and
-  `com.example.expenseTracker` (iOS) are placeholders. Choose your own before releasing to a store.
-- Android release builds are signed with the debug key until you add your own signing config in
-  `android/app/build.gradle.kts`.
+- The app id is `dev.mutwo.whalespend` on Android and iOS. It can't change once the app is in a store.
+- Android release builds use the permanent signing key when `android/key.properties` points to it, and the debug key
+  otherwise. See [docs/google-drive-sync.md](docs/google-drive-sync.md).
 - Exchange rates come from the free [ExchangeRate-API](https://www.exchangerate-api.com) open endpoint, which asks
   for the attribution shown on the exchange rates screen.
 

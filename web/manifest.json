@@ -1,6 +1,6 @@
 {
-    "name": "Expense Tracker",
-    "short_name": "Expenses",
+    "name": "Whalespend",
+    "short_name": "Whalespend",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F6F7F9",

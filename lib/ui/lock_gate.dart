@@ -73,7 +73,7 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
                 children: [
                   Icon(Icons.lock_rounded, size: 56, color: context.scheme.primary),
                   const SizedBox(height: 16),
-                  Text('Expense Tracker is locked', style: context.text.titleLarge),
+                  Text('Whalespend is locked', style: context.text.titleLarge),
                   const SizedBox(height: 24),
                   FilledButton.icon(
                     onPressed: _unlock,

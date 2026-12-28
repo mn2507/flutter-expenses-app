@@ -3,7 +3,8 @@
 
 const CACHE = 'app';
 
-const isAppFile = (url) => url.origin === location.origin && !url.pathname.startsWith('/auth/');
+const isAppFile = (url) =>
+  url.origin === location.origin && !url.pathname.startsWith('/auth/') && !url.pathname.startsWith('/privacy');
 
 addEventListener('install', () => skipWaiting());
 addEventListener('activate', (event) => event.waitUntil(clients.claim()));

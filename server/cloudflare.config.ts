@@ -3,9 +3,10 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 export default defineConfig({
 	worker: {
-		name: "expense-tracker",
+		name: "whalespend",
 		compatibilityDate: "2026-12-17",
 		entrypoint,
+		domains: ["whalespend.mutwo.dev"],
 		// Everything else is a file of the web app, served without running code.
 		assets: { runWorkerFirst: ["/auth/*"] },
 		observability: {

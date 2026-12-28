@@ -19,17 +19,24 @@ copies on their devices stay.
 
 ## Setting it up, once
 
-First choose the final web address and Android application id, and make a permanent Android signing key. Google ties
-sign-in to all three.
+Google ties sign-in to three things, so they should not change:
+
+- the web address, `whalespend.mutwo.dev`, set in `server/cloudflare.config.ts`
+- the app id, `dev.mutwo.whalespend`
+- the permanent Android signing key. It is not in git. Put `whalespend.jks` and `key.properties` in `android/` before
+  building. SHA-1: `37:FB:61:A2:A9:2F:63:EA:46:33:00:59:2D:90:0C:B9:07:60:EF:80`. If Google Play signs the app, add an
+  Android client for the SHA-1 it shows as well.
 
 1. **Google Cloud project.** Create one at [console.cloud.google.com](https://console.cloud.google.com), with no billing
    account, and enable the **Google Drive API**.
-2. **Consent screen.** Under Google Auth Platform, choose **External** and add the scope
+2. **Consent screen.** Under Google Auth Platform, choose **External**. Under Branding, give the home page
+   `https://whalespend.mutwo.dev`, the privacy policy `https://whalespend.mutwo.dev/privacy` and the authorized domain
+   `mutwo.dev`. Under Data access, add the scope
    `https://www.googleapis.com/auth/drive.appdata`. Then **publish** the app: while it is in testing, Google ends every
    sign-in after 7 days.
 3. **Web client.** Create an OAuth client of type *Web application* with the redirect address
-   `https://<web address>/auth/callback` (and `http://localhost:8787/auth/callback` to try it locally).
-4. **Android client.** Create an OAuth client of type *Android* with the application id and the SHA-1 of the signing key.
+   `https://whalespend.mutwo.dev/auth/callback` (and `http://localhost:8787/auth/callback` to try it locally).
+4. **Android client.** Create an OAuth client of type *Android* with the app id and SHA-1 above.
    Nothing from it goes into the app.
 5. **iPhone client.** Create one of type *iOS* and follow the
    [google_sign_in_ios setup](https://pub.dev/packages/google_sign_in_ios) for `Info.plist`.
@@ -38,7 +45,10 @@ All clients must be in the same Google Cloud project, or phone and web get separ
 
 ## Putting the web app online
 
-Needs Node.js 22.19 or newer, Flutter and a free Cloudflare account.
+Needs Node.js 22.19 or newer, Flutter and the Cloudflare account that has `mutwo.dev`.
+
+Every address under `mutwo.dev` asks for a Cloudflare Access login. Before other people can use the app, add an Access
+application for `whalespend.mutwo.dev` with a **Bypass** policy for **Everyone**.
 
 ```sh
 cd server

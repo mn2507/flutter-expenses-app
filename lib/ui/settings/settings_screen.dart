@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/catalog.dart';
 import '../../core/currencies.dart';
@@ -76,7 +77,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _backup() => _run(() async {
     final bytes = await ref.read(backupProvider).exportJson();
-    final saved = await saveBytes('expense-backup-$_stamp.json', 'application/json', bytes);
+    final saved = await saveBytes('whalespend-backup-$_stamp.json', 'application/json', bytes);
     if (saved) toast('Backup saved');
   });
 
@@ -317,7 +318,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     qualifiedAndroidName: QuickEntry.androidClass('QuickAddWidgetProvider'),
                   );
                 } else {
-                  toast('Long-press your home screen, choose Widgets and find Expense Tracker.');
+                  toast('Long-press your home screen, choose Widgets and find Whalespend.');
                 }
               },
             ),
@@ -339,7 +340,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ? 'The same widget works on the lock screen of phones that have lock screen widgets, such as Pixels '
                         'with Android 16: look for them in the phone\'s lock screen settings. You can also '
                         'long-press the app icon for shortcuts.'
-                  : 'Long-press your Home Screen or Lock Screen, tap Edit, and add Expense Tracker. '
+                  : 'Long-press your Home Screen or Lock Screen, tap Edit, and add Whalespend. '
                         'You can also long-press the app icon for shortcuts.',
               style: context.text.bodySmall?.copyWith(color: muted),
             ),
@@ -488,18 +489,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ...group('About', [
         ListTile(
           leading: const Icon(Icons.info_outline_rounded),
-          title: const Text('Expense Tracker'),
+          title: const Text('Whalespend'),
           subtitle: Text(
             'Version $appVersion. Your data stays on this device'
             '${ref.watch(syncProvider).isOn ? ' and in your own Google Drive' : ''}.',
           ),
           onTap: () => showLicensePage(
             context: context,
-            applicationName: 'Expense Tracker',
+            applicationName: 'Whalespend',
             applicationVersion: appVersion,
             useRootNavigator: true,
           ),
         ),
+        if (Sync.available)
+          ListTile(
+            leading: const Icon(Icons.policy_outlined),
+            title: const Text('Privacy policy'),
+            onTap: () => launchUrl(Uri.parse('https://whalespend.mutwo.dev/privacy')),
+          ),
       ]),
     ];
 

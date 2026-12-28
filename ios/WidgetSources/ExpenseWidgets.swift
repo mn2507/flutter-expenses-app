@@ -8,7 +8,7 @@ import WidgetKit
 
 // Must match the App Group on both targets and `iosAppGroup` in
 // lib/services/quick_entry.dart.
-private let appGroup = "group.com.example.expenseTracker"
+private let appGroup = "group.dev.mutwo.whalespend"
 
 /// A link the app opens on one of its quick entry screens. The "homeWidget"
 /// marker is how the app recognises a link that comes from a widget.

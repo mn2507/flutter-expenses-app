@@ -1,5 +1,5 @@
 {
-	"name": "expense-tracker-web",
+	"name": "whalespend-web",
 	"private": true,
 	"type": "module",
 	"scripts": {
