@@ -44,8 +44,9 @@ Group so the app can hand it today's figures.
 5. If you use a different group id, change it in both places it is written:
    `appGroup` in `ios/WidgetSources/ExpenseWidgets.swift` and `iosAppGroup` in `lib/services/quick_entry.dart`.
 
-After that the widget gallery offers "Quick add" in small and medium Home Screen sizes and in the circular,
-rectangular and inline Lock Screen sizes.
+After that the widget gallery offers "Quick add" in small, medium and large Home Screen sizes and in the circular,
+rectangular and inline Lock Screen sizes. The large size also lists the purchases you make most often; one tap
+opens the app and records one again.
 
 ## 4. Optional: icons for app icon shortcuts
 

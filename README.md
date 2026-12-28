@@ -19,10 +19,17 @@ different people's phones is planned as the next phase.
 
 **Add quickly**
 
-- A calculator keypad on the add screen.
+- A calculator keypad on the add screen. Type the amount and tap a category: the expense is saved, with no
+  Save button to press (this can be turned off in Settings).
+- "Again" chips for the things you buy often: one tap records one again, with Undo.
 - Receipt scanning: take or choose a photo and the shop, date, total, tax and items are read on the device
   (Android and iOS). On the web you can attach a photo and paste receipt text instead.
-- Home screen and lock screen widgets and app icon shortcuts for expense, income, scan and split.
+- Home screen and lock screen widgets and app icon shortcuts for expense, income, scan and split. The larger
+  widget also lists your usual purchases, each added again with one tap.
+- On Android, an "Add expense" button for the quick settings panel, and after a quick entry is saved the app
+  steps aside so you are back where you were.
+- On the web, the installed app's shortcuts open straight on a new entry (`?quick=expense`, `income`, `scan`
+  or `split`).
 
 **Split bills**
 

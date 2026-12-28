@@ -1,52 +1,78 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:quick_actions/quick_actions.dart';
 
-/// What a tap on a home screen widget, lock screen widget or app icon
-/// shortcut asks the app to open.
-enum QuickLink { expense, income, transfer, scan, split }
+/// What a quick entry point can ask for.
+enum QuickKind { expense, income, transfer, scan, split, repeat }
 
-/// Home and lock screen widgets and the long-press shortcuts on the app
-/// icon. Both exist on Android and iOS only.
+/// What a tap on a home screen widget, lock screen widget, quick settings
+/// tile or app icon shortcut asks the app to do.
+class QuickLink {
+  const QuickLink(this.kind, {this.id});
+
+  final QuickKind kind;
+
+  /// For [QuickKind.repeat]: the transaction to record again.
+  final String? id;
+}
+
+/// One purchase a widget offers to record again with a single tap.
+typedef WidgetRepeat = ({String id, String name, String amount});
+
+/// Home and lock screen widgets, the quick settings tile and the long-press
+/// shortcuts on the app icon. On the web, the installed app's shortcuts.
 abstract final class QuickEntry {
   static const _androidWidgets = ['QuickAddWidgetProvider', 'AddButtonWidgetProvider'];
   static const _iosWidget = 'ExpenseWidgets';
+
+  /// How many one-tap repeats a widget has room for.
+  static const widgetRepeats = 3;
 
   /// Shared container the iOS widget extension reads from. It must match
   /// the App Group added in Xcode (see docs/ios-setup.md).
   static const iosAppGroup = 'group.com.example.expenseTracker';
 
-  static bool get supported =>
-      !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+  /// Talks to MainActivity on Android.
+  static const _channel = MethodChannel('expense_tracker/quick');
+
+  static bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Whether this device has widgets and app icon shortcuts.
+  static bool get supported => _android || (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);
 
   /// The link waiting to be opened. The navigation shell listens to this and
   /// clears it once handled, so a tap that arrives while the app is still
   /// starting or locked is not lost.
   static final pending = ValueNotifier<QuickLink?>(null);
 
+  /// Reads a widget or tile link such as `expensetracker://add?type=income`,
+  /// `expensetracker://scan` or `expensetracker://repeat?id=...`.
   static QuickLink? parse(Uri? uri) {
     if (uri == null) return null;
-    // expensetracker://add?type=income, expensetracker://scan, ...
-    switch (uri.host) {
-      case 'scan':
-        return QuickLink.scan;
-      case 'split':
-        return QuickLink.split;
-      case 'add':
-        return switch (uri.queryParameters['type']) {
-          'income' => QuickLink.income,
-          'transfer' => QuickLink.transfer,
-          _ => QuickLink.expense,
-        };
-    }
-    return null;
+    return _link(uri.host == 'add' ? (uri.queryParameters['type'] ?? 'expense') : uri.host, uri.queryParameters['id']);
+  }
+
+  /// Reads `?quick=expense` from the address the web app was opened with.
+  static QuickLink? fromWebAddress(Uri address) =>
+      _link(address.queryParameters['quick'], address.queryParameters['id']);
+
+  static QuickLink? _link(String? name, String? id) {
+    final kind = QuickKind.values.where((k) => k.name == name).firstOrNull;
+    if (kind == null) return null;
+    if (kind != QuickKind.repeat) return QuickLink(kind);
+    return id == null || id.isEmpty ? null : QuickLink(kind, id: id);
   }
 
   static StreamSubscription<Uri?>? _clicks;
 
   static Future<void> init() async {
+    if (kIsWeb) {
+      pending.value = fromWebAddress(Uri.base);
+      return;
+    }
     if (!supported) return;
     try {
       await HomeWidget.setAppGroupId(iosAppGroup);
@@ -58,7 +84,7 @@ abstract final class QuickEntry {
 
       const actions = QuickActions();
       await actions.initialize((type) {
-        final link = QuickLink.values.where((l) => l.name == type).firstOrNull;
+        final link = _link(type, null);
         if (link != null) pending.value = link;
       });
       await actions.setShortcutItems(const [
@@ -72,7 +98,8 @@ abstract final class QuickEntry {
     }
   }
 
-  /// Sends the figures the widgets display and redraws them.
+  /// Sends the figures and one-tap repeats the widgets display and redraws
+  /// them.
   ///
   /// [day] and [zero] let a widget show a fresh zero once the day or month has
   /// rolled over, instead of yesterday's figure, until the app is opened again.
@@ -81,6 +108,7 @@ abstract final class QuickEntry {
     required String month,
     required String zero,
     required DateTime day,
+    List<WidgetRepeat> repeats = const [],
   }) async {
     if (!supported) return;
     String two(int n) => n.toString().padLeft(2, '0');
@@ -89,11 +117,48 @@ abstract final class QuickEntry {
       await HomeWidget.saveWidgetData<String>('month', month);
       await HomeWidget.saveWidgetData<String>('zero', zero);
       await HomeWidget.saveWidgetData<String>('day', '${day.year}-${two(day.month)}-${two(day.day)}');
+      for (var i = 0; i < widgetRepeats; i++) {
+        final repeat = i < repeats.length ? repeats[i] : null;
+        await HomeWidget.saveWidgetData<String>('repeat${i}_id', repeat?.id);
+        await HomeWidget.saveWidgetData<String>('repeat${i}_name', repeat?.name);
+        await HomeWidget.saveWidgetData<String>('repeat${i}_amount', repeat?.amount);
+      }
       for (final name in _androidWidgets) {
         await HomeWidget.updateWidget(androidName: name, iOSName: _iosWidget);
       }
     } catch (e) {
       debugPrint('Could not update widgets: $e');
+    }
+  }
+
+  /// After a quick entry is saved: shows [message] as a system message and
+  /// puts the app away, so the user is straight back where they were.
+  ///
+  /// Only Android lets an app do this. Elsewhere this returns false and the
+  /// app stays open.
+  static Future<bool> leave(String message) async {
+    if (!_android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('leave', {'message': message}) ?? false;
+    } catch (e) {
+      debugPrint('Could not leave the app: $e');
+      return false;
+    }
+  }
+
+  /// Whether the quick settings panel can hold an "Add expense" tile.
+  static bool get hasTile => _android;
+
+  /// Asks Android to add the "Add expense" tile to the quick settings panel.
+  /// Returns false when the phone cannot ask (before Android 13), in which
+  /// case the user adds it by editing the panel.
+  static Future<bool> requestTile() async {
+    if (!_android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('addTile') ?? false;
+    } catch (e) {
+      debugPrint('Could not offer the quick settings tile: $e');
+      return false;
     }
   }
 }

@@ -108,11 +108,12 @@ class DemoData {
     }
 
     const daily = [
-      ('cat_food_coffee', 'Corner Cafe', 3.5, 6.5),
+      // The same price every time, so the add screen has purchases to offer again.
+      ('cat_food_coffee', 'Corner Cafe', 4.5, 4.5),
       ('cat_food_restaurants', 'Noodle House', 9.0, 24.0),
       ('cat_groceries', 'Fresh Market', 18.0, 65.0),
       ('cat_transport_taxi', 'Ride share', 5.0, 16.0),
-      ('cat_transport_public', 'Metro card', 2.0, 4.0),
+      ('cat_transport_public', 'Metro card', 2.75, 2.75),
       ('cat_food_delivery', 'Food delivery', 11.0, 26.0),
       ('cat_shopping_clothes', 'Urban Outfit', 25.0, 90.0),
       ('cat_entertainment', 'Cinema', 9.0, 22.0),

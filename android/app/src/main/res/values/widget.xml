@@ -4,6 +4,7 @@
     <color name="widget_text">#FF1B1B21</color>
     <color name="widget_text_muted">#FF5F5E6B</color>
     <color name="widget_accent">#FF5B5BD6</color>
+    <color name="widget_chip">#FFECEAFB</color>
     <color name="widget_on_accent">#FFFFFFFF</color>
     <dimen name="widget_radius">24dp</dimen>
 
@@ -18,4 +19,6 @@
     <string name="widget_income">Income</string>
     <string name="widget_scan">Scan</string>
     <string name="widget_split">Split</string>
+    <string name="widget_repeats_hint">Things you buy often show up here. One tap adds one again.</string>
+    <string name="tile_add_expense">Add expense</string>
 </resources>

@@ -20,6 +20,7 @@ class AppSettings {
     this.reminderMinute = 0,
     this.recentCurrencies = const [],
     this.haptics = true,
+    this.quickSave = true,
     this.lastBackupAt,
   });
 
@@ -48,6 +49,9 @@ class AppSettings {
   final int reminderMinute;
   final List<String> recentCurrencies;
   final bool haptics;
+
+  /// A new expense or income saves as soon as a category is tapped.
+  final bool quickSave;
   final DateTime? lastBackupAt;
 
   AppSettings copyWith({
@@ -67,6 +71,7 @@ class AppSettings {
     int? reminderMinute,
     List<String>? recentCurrencies,
     bool? haptics,
+    bool? quickSave,
     DateTime? lastBackupAt,
   }) => AppSettings(
     baseCurrency: baseCurrency ?? this.baseCurrency,
@@ -85,6 +90,7 @@ class AppSettings {
     reminderMinute: reminderMinute ?? this.reminderMinute,
     recentCurrencies: recentCurrencies ?? this.recentCurrencies,
     haptics: haptics ?? this.haptics,
+    quickSave: quickSave ?? this.quickSave,
     lastBackupAt: lastBackupAt ?? this.lastBackupAt,
   );
 
@@ -105,6 +111,7 @@ class AppSettings {
     reminderMinute: integer(j, 'reminderMinute').clamp(0, 59),
     recentCurrencies: strings(j, 'recentCurrencies'),
     haptics: boolean(j, 'haptics', true),
+    quickSave: boolean(j, 'quickSave', true),
     lastBackupAt: dtOrNull(j, 'lastBackupAt'),
   );
 
@@ -125,6 +132,7 @@ class AppSettings {
     'reminderMinute': reminderMinute,
     'recentCurrencies': recentCurrencies,
     'haptics': haptics,
+    'quickSave': quickSave,
     'lastBackupAt': lastBackupAt == null ? null : iso(lastBackupAt!),
   };
 }

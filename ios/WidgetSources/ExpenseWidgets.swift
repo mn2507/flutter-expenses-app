@@ -18,10 +18,18 @@ private func link(_ target: String) -> URL {
 
 private let addExpense = link("add?type=expense")
 
+/// A purchase made often. One tap on it records it again.
+struct Repeat: Identifiable {
+  let id: String
+  let name: String
+  let amount: String
+}
+
 struct SpendEntry: TimelineEntry {
   let date: Date
   let today: String
   let month: String
+  var repeats: [Repeat] = []
 }
 
 struct SpendProvider: TimelineProvider {
@@ -40,7 +48,14 @@ struct SpendProvider: TimelineProvider {
 
     let today = savedDay == day ? store?.string(forKey: "today") : nil
     let month = savedDay.prefix(7) == day.prefix(7) ? store?.string(forKey: "month") : nil
-    return SpendEntry(date: date, today: today ?? zero, month: month ?? zero)
+    // The app saves up to three, as repeat0_id, repeat0_name, repeat0_amount and so on.
+    var repeats: [Repeat] = []
+    for i in 0..<3 {
+      if let id = store?.string(forKey: "repeat\(i)_id"), let name = store?.string(forKey: "repeat\(i)_name") {
+        repeats.append(Repeat(id: id, name: name, amount: store?.string(forKey: "repeat\(i)_amount") ?? ""))
+      }
+    }
+    return SpendEntry(date: date, today: today ?? zero, month: month ?? zero, repeats: repeats)
   }
 
   func placeholder(in context: Context) -> SpendEntry {
@@ -92,6 +107,25 @@ private struct ActionButton: View {
   }
 }
 
+private struct RepeatRow: View {
+  let item: Repeat
+
+  var body: some View {
+    let id = item.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? item.id
+    Link(destination: link("repeat?id=\(id)")) {
+      HStack {
+        Image(systemName: "arrow.clockwise.circle.fill").foregroundStyle(.indigo)
+        Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+        Spacer(minLength: 4)
+        Text(item.amount).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+      }
+      .padding(.horizontal, 12)
+      .padding(.vertical, 9)
+      .background(.fill.secondary, in: RoundedRectangle(cornerRadius: 12))
+    }
+  }
+}
+
 struct ExpenseWidgetsView: View {
   @Environment(\.widgetFamily) private var family
   let entry: SpendEntry
@@ -137,6 +171,29 @@ struct ExpenseWidgetsView: View {
         }
         .frame(maxWidth: .infinity)
       }
+    // The tall widget adds the purchases made most often.
+    case .systemLarge:
+      VStack(alignment: .leading, spacing: 12) {
+        HStack {
+          Stat(label: "Spent today", value: entry.today).frame(maxWidth: .infinity, alignment: .leading)
+          Stat(label: "This month", value: entry.month).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        HStack(spacing: 4) {
+          ActionButton(title: "Expense", symbol: "minus", tint: .red, target: addExpense)
+          ActionButton(title: "Income", symbol: "plus", tint: .green, target: link("add?type=income"))
+          ActionButton(title: "Scan", symbol: "doc.text.viewfinder", tint: .indigo, target: link("scan"))
+          ActionButton(title: "Split", symbol: "arrow.triangle.branch", tint: .teal, target: link("split"))
+        }
+        Text("Add again").font(.caption).foregroundStyle(.secondary)
+        if entry.repeats.isEmpty {
+          Text("Things you buy often show up here. One tap adds one again.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        } else {
+          ForEach(entry.repeats) { item in RepeatRow(item: item) }
+        }
+        Spacer(minLength: 0)
+      }
     default:
       VStack(alignment: .leading, spacing: 8) {
         Stat(label: "Spent today", value: entry.today)
@@ -162,7 +219,7 @@ struct ExpenseWidgets: Widget {
     .configurationDisplayName("Quick add")
     .description("See today's spending and add an expense, income, receipt or shared bill in one tap.")
     .supportedFamilies([
-      .systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline,
+      .systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline,
     ])
   }
 }

@@ -9,6 +9,7 @@ import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../logic/planning.dart';
+import '../../logic/quick.dart';
 import '../../state/actions.dart';
 import '../../state/providers.dart';
 import '../app_keys.dart';
@@ -21,8 +22,9 @@ import '../widgets/common.dart';
 import '../widgets/keypad.dart';
 import '../widgets/pickers.dart';
 
-/// Opens the form to add a transaction.
-Future<void> openTxnForm(
+/// Opens the form to add or edit a transaction. Completes with what was
+/// saved, or null when the form was closed without saving.
+Future<Txn?> openTxnForm(
   BuildContext context, {
   Txn? existing,
   TxType type = TxType.expense,
@@ -30,7 +32,7 @@ Future<void> openTxnForm(
   String? accountId,
   DateTime? date,
   Uint8List? receiptImage,
-}) => openModal<void>(
+}) => openModal<Txn>(
   context,
   TxnForm(
     existing: existing,
@@ -204,9 +206,38 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     });
   }
 
+  /// A blank new expense or income is saved as soon as a category is tapped,
+  /// once an amount is in. Edits, duplicates and scanned receipts wait for
+  /// the Save button, because their details are still being reviewed.
+  bool get _quickSave =>
+      !_isEdit &&
+      widget.onSubmit == null &&
+      widget.template == null &&
+      _pendingPhoto == null &&
+      _type != TxType.transfer &&
+      ref.read(settingsProvider).quickSave;
+
+  void _chooseCategory(Category c) {
+    setState(() => _category = c);
+    if (_quickSave && _amount > 0) _save();
+  }
+
   Future<void> _pickCategory() async {
     final c = await pickCategory(context, ref, _kind, selected: _category?.id);
-    if (c != null) setState(() => _category = c);
+    if (c != null && mounted) _chooseCategory(c);
+  }
+
+  /// Records a frequent purchase again without typing anything.
+  Future<void> _addAgain(Txn source) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final actions = ref.read(actionsProvider);
+    final txn = await actions.repeatTxn(source);
+    tapFeedback(ref);
+    if (!mounted) return;
+    final message = savedMessage(ref, txn);
+    Navigator.pop(context, txn);
+    toast(message, actionLabel: 'Undo', onAction: () => actions.deleteTxn(txn));
   }
 
   Future<void> _pickDate() async {
@@ -339,42 +370,21 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     }
     tapFeedback(ref);
     if (!mounted) return;
-    Navigator.pop(context);
-    _announce(txn);
-  }
-
-  /// Confirms the save and warns when it pushed a budget near its limit.
-  void _announce(Txn txn) {
-    if (txn.type == TxType.expense && !txn.excludeFromReports) {
-      final settings = ref.read(settingsProvider);
-      for (final b in ref.read(budgetsProvider)) {
-        if (b.archived) continue;
-        final s = budgetStatus(
-          b,
-          ref.read(transactionsProvider),
-          ref.read(categoryMapProvider),
-          ref.read(accountMapProvider),
-          ref.read(fxProvider),
-          firstDayOfWeek: settings.firstDayOfWeek,
-          monthStartDay: settings.monthStartDay,
-        );
-        final counted =
-            s.range.contains(txn.date) &&
-            (b.categoryIds.isEmpty ||
-                b.categoryIds.contains(txn.categoryId) ||
-                b.categoryIds.contains(ref.read(categoryMapProvider)[txn.categoryId]?.parentId));
-        if (!counted) continue;
-        if (s.isOver) {
-          toast('${b.name} budget is over by ${formatMoney(-s.remaining, b.currency)}.');
-          return;
-        }
-        if (s.isNearLimit) {
-          toast('${b.name} budget is ${(s.ratio * 100).round()}% used.');
-          return;
-        }
-      }
+    final message = _isEdit ? 'Changes saved' : savedMessage(ref, txn);
+    Navigator.pop(context, txn);
+    if (_isEdit) {
+      toast(message);
+    } else {
+      // A quick save closes the form at once, so the way back in is right here.
+      toast(
+        message,
+        actionLabel: 'Edit',
+        onAction: () {
+          final context = rootNavigatorKey.currentContext;
+          if (context != null) openTxnForm(context, existing: txn);
+        },
+      );
     }
-    toast(_isEdit ? 'Changes saved' : '${txn.type.label} saved');
   }
 
   Future<void> _delete() async {
@@ -458,22 +468,18 @@ class _TxnFormState extends ConsumerState<TxnForm> {
                       ),
                     ),
                   SegmentedButton<TxType>(
-                    segments: const [
-                      ButtonSegment(
-                        value: TxType.expense,
-                        label: Text('Expense'),
-                        icon: Icon(Icons.arrow_upward_rounded),
-                      ),
-                      ButtonSegment(
-                        value: TxType.income,
-                        label: Text('Income'),
-                        icon: Icon(Icons.arrow_downward_rounded),
-                      ),
-                      ButtonSegment(
-                        value: TxType.transfer,
-                        label: Text('Transfer'),
-                        icon: Icon(Icons.swap_horiz_rounded),
-                      ),
+                    segments: [
+                      // The icons go on a narrow phone, where the labels would wrap.
+                      for (final (type, icon) in const [
+                        (TxType.expense, Icons.arrow_upward_rounded),
+                        (TxType.income, Icons.arrow_downward_rounded),
+                        (TxType.transfer, Icons.swap_horiz_rounded),
+                      ])
+                        ButtonSegment(
+                          value: type,
+                          label: Text(type.label, maxLines: 1, softWrap: false),
+                          icon: MediaQuery.sizeOf(context).width < 400 ? null : Icon(icon),
+                        ),
                     ],
                     selected: {_type},
                     showSelectedIcon: false,
@@ -481,6 +487,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
                   ),
                   const SizedBox(height: 8),
                   _amountDisplay(context),
+                  _addAgainRow(),
                   const SizedBox(height: 8),
                   if (_type == TxType.transfer) ..._transferFields(context) else ..._categoryFields(context),
                   const SizedBox(height: 10),
@@ -558,6 +565,37 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     );
   }
 
+  /// Frequent purchases as chips: one tap records one again.
+  Widget _addAgainRow() {
+    final blank = !_isEdit && widget.onSubmit == null && widget.template == null && _type == TxType.expense;
+    final repeats = blank ? ref.watch(repeatSuggestionsProvider) : const <Txn>[];
+    if (repeats.isEmpty) return const SizedBox.shrink();
+    final categories = ref.watch(categoryMapProvider);
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: repeats.length + 1,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, i) {
+          if (i == 0) {
+            return Center(
+              child: Text('Again', style: context.text.labelMedium?.copyWith(color: context.scheme.onSurfaceVariant)),
+            );
+          }
+          final t = repeats[i - 1];
+          final category = categories[t.categoryId];
+          return ActionChip(
+            avatar: category == null ? null : Icon(iconFor(category.icon), size: 18, color: Color(category.color)),
+            label: Text('${repeatName(t, categories)} · ${formatMoney(t.amount, t.currency)}'),
+            tooltip: 'Add this again',
+            onPressed: () => _addAgain(t),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _amountDisplay(BuildContext context) {
     final color = switch (_type) {
       TxType.expense => context.colors.expense,
@@ -615,12 +653,16 @@ class _TxnFormState extends ConsumerState<TxnForm> {
   List<Widget> _categoryFields(BuildContext context) {
     final account = _account;
     return [
-      _CategoryStrip(
-        kind: _kind,
-        selected: _category,
-        onSelected: (c) => setState(() => _category = c),
-        onMore: _pickCategory,
-      ),
+      _CategoryStrip(kind: _kind, selected: _category, onSelected: _chooseCategory, onMore: _pickCategory),
+      if (_quickSave)
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          child: Text(
+            _amount > 0 ? 'Tap a category to save' : '',
+            key: ValueKey(_amount > 0),
+            style: context.text.labelSmall?.copyWith(color: context.scheme.primary),
+          ),
+        ),
       const SizedBox(height: 10),
       Row(
         children: [
@@ -897,6 +939,43 @@ class _TxnFormState extends ConsumerState<TxnForm> {
 
 String _qty(double q) => q == q.roundToDouble() ? q.toInt().toString() : q.toString();
 
+/// What to tell the user after a new [txn] is saved: what was recorded and,
+/// when the expense pushed a budget near or over its limit, a warning.
+String savedMessage(WidgetRef ref, Txn txn) {
+  final categories = ref.read(categoryMapProvider);
+  final amount = formatMoney(txn.amount, txn.currency);
+  final category = categories[txn.categoryId]?.name;
+  final saved = txn.type == TxType.transfer
+      ? 'Transfer of $amount saved'
+      : category != null
+      ? '$amount added to $category'
+      : '${txn.type.label} of $amount saved';
+  if (txn.type != TxType.expense || txn.excludeFromReports) return saved;
+
+  final settings = ref.read(settingsProvider);
+  for (final b in ref.read(budgetsProvider)) {
+    if (b.archived) continue;
+    final s = budgetStatus(
+      b,
+      ref.read(transactionsProvider),
+      categories,
+      ref.read(accountMapProvider),
+      ref.read(fxProvider),
+      firstDayOfWeek: settings.firstDayOfWeek,
+      monthStartDay: settings.monthStartDay,
+    );
+    final counted =
+        s.range.contains(txn.date) &&
+        (b.categoryIds.isEmpty ||
+            b.categoryIds.contains(txn.categoryId) ||
+            b.categoryIds.contains(categories[txn.categoryId]?.parentId));
+    if (!counted) continue;
+    if (s.isOver) return '$saved. ${b.name} budget is over by ${formatMoney(-s.remaining, b.currency)}.';
+    if (s.isNearLimit) return '$saved. ${b.name} budget is ${(s.ratio * 100).round()}% used.';
+  }
+  return saved;
+}
+
 /// Finds a category by the name a receipt suggests.
 Category? matchCategory(List<Category> categories, String? hint) {
   if (hint == null) return null;
@@ -938,41 +1017,68 @@ class _CategoryStrip extends ConsumerWidget {
       if ((a.parentId == null) != (b.parentId == null)) return a.parentId == null ? -1 : 1;
       return a.order.compareTo(b.order);
     });
-    final shown = categories.take(10).toList();
-    if (selected != null && !shown.any((c) => c.id == selected!.id)) {
-      shown.insert(0, selected!);
+    Widget item(Category c) => _StripItem(
+      label: c.name,
+      selected: c.id == selected?.id,
+      onTap: () => onSelected(c),
+      child: CategoryBadge(c, size: 46),
+    );
+    final all = _StripItem(
+      label: 'All',
+      selected: false,
+      onTap: onMore,
+      child: IconBadge(icon: Icons.apps_rounded, color: context.scheme.outline, size: 46),
+    );
+    List<Category> top(int count) {
+      final shown = categories.take(count).toList();
+      if (selected != null && !shown.any((c) => c.id == selected!.id)) {
+        if (shown.length == count) shown.removeLast();
+        shown.insert(0, selected!);
+      }
+      return shown;
     }
 
-    return SizedBox(
-      height: 96,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: shown.length + 1,
-        separatorBuilder: (_, _) => const SizedBox(width: 4),
-        itemBuilder: (context, i) {
-          if (i == shown.length) {
-            return _StripItem(
-              label: 'All',
-              selected: false,
-              onTap: onMore,
-              child: IconBadge(icon: Icons.apps_rounded, color: context.scheme.outline, size: 46),
-            );
-          }
-          final c = shown[i];
-          return _StripItem(
-            label: c.name,
-            selected: c.id == selected?.id,
-            onTap: () => onSelected(c),
-            child: CategoryBadge(c, size: 46),
-          );
-        },
-      ),
+    // A tall screen has room for two rows, so more categories are one tap
+    // away without scrolling.
+    final twoRows = MediaQuery.sizeOf(context).height >= 760;
+    if (!twoRows) {
+      final shown = top(10);
+      return SizedBox(
+        height: _StripItem.height,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: shown.length + 1,
+          separatorBuilder: (_, _) => const SizedBox(width: 4),
+          itemBuilder: (context, i) => i == shown.length ? all : item(shown[i]),
+        ),
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = (constraints.maxWidth / _StripItem.width).floor().clamp(3, 8);
+        final cells = [for (final c in top(columns * 2 - 1)) item(c), all];
+        return Column(
+          children: [
+            for (var row = 0; row * columns < cells.length; row++)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (var i = row * columns; i < (row + 1) * columns; i++)
+                    i < cells.length ? cells[i] : const SizedBox(width: _StripItem.width),
+                ],
+              ),
+          ],
+        );
+      },
     );
   }
 }
 
 class _StripItem extends StatelessWidget {
   const _StripItem({required this.label, required this.selected, required this.onTap, required this.child});
+
+  static const width = 74.0;
+  static const height = 96.0;
 
   final String label;
   final bool selected;
@@ -985,7 +1091,8 @@ class _StripItem extends StatelessWidget {
     onTap: onTap,
     child: AnimatedContainer(
       duration: const Duration(milliseconds: 180),
-      width: 74,
+      width: width,
+      height: height,
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
@@ -995,13 +1102,22 @@ class _StripItem extends StatelessWidget {
         children: [
           child,
           const SizedBox(height: 5),
-          Text(
-            label,
-            maxLines: 2,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-            style: context.text.labelSmall?.copyWith(
-              color: selected ? context.scheme.onSecondaryContainer : context.scheme.onSurfaceVariant,
+          // A long word gets room to stay whole, then the label shrinks to fit.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: label.split(RegExp('[ -]')).any((word) => word.length > 11) ? width * 1.3 : width - 8,
+              ),
+              child: Text(
+                label,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: context.text.labelSmall?.copyWith(
+                  color: selected ? context.scheme.onSecondaryContainer : context.scheme.onSurfaceVariant,
+                ),
+              ),
             ),
           ),
         ],

@@ -30,6 +30,27 @@ class AppActions {
     }
   }
 
+  /// Records [source] again as of now: same amount, account, category, payee
+  /// and tags, without its note, photos or line items.
+  Future<Txn> repeatTxn(Txn source) async {
+    final now = DateTime.now();
+    final again = Txn(
+      id: newId(),
+      type: source.type,
+      amount: source.amount,
+      currency: source.currency,
+      accountId: source.accountId,
+      accountAmount: source.accountAmount,
+      categoryId: source.categoryId,
+      date: now,
+      payee: source.payee,
+      tags: source.tags,
+      createdAt: now,
+    );
+    await saveTxn(again);
+    return again;
+  }
+
   Future<void> deleteTxn(Txn t) async {
     await _txns.remove(t.id);
     for (final id in t.attachmentIds) {

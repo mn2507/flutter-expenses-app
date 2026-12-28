@@ -4,6 +4,7 @@ import '../data/boot.dart';
 import '../data/db.dart';
 import '../data/models.dart';
 import '../logic/ledger.dart';
+import '../logic/quick.dart';
 import '../logic/split.dart';
 import '../services/rates_service.dart';
 
@@ -235,6 +236,15 @@ final sortedTxnsProvider = Provider<List<Txn>>((ref) {
 });
 
 /// Every tag in use, most used first.
+/// Purchases the add screen and the widgets offer to record again in one tap.
+final repeatSuggestionsProvider = Provider<List<Txn>>((ref) {
+  final accounts = ref.watch(accountMapProvider);
+  return repeatSuggestions(
+    ref.watch(transactionsProvider).where((t) => accounts[t.accountId]?.archived == false),
+    DateTime.now(),
+  );
+});
+
 final tagsProvider = Provider<List<String>>((ref) {
   final counts = <String, int>{};
   for (final t in ref.watch(transactionsProvider)) {

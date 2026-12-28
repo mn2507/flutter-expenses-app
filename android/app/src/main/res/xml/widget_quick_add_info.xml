@@ -1,17 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- "keyguard" lets the widget be placed on the lock screen where Android offers that.
-     The hourly refresh is what resets "Spent today" after midnight. -->
+     The hourly refresh is what resets "Spent today" after midnight.
+     Three rows tall by default so the one-tap repeats show; it can be shrunk to two. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_quick_add_description"
     android:initialKeyguardLayout="@layout/widget_quick_add"
     android:initialLayout="@layout/widget_quick_add"
-    android:minHeight="110dp"
+    android:minHeight="180dp"
     android:minResizeHeight="110dp"
     android:minResizeWidth="220dp"
     android:minWidth="250dp"
     android:previewLayout="@layout/widget_quick_add"
     android:resizeMode="horizontal|vertical"
-    android:targetCellHeight="2"
+    android:targetCellHeight="3"
     android:targetCellWidth="4"
     android:updatePeriodMillis="3600000"
     android:widgetCategory="home_screen|keyguard" />

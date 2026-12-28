@@ -6,6 +6,7 @@ import '../core/dates.dart';
 import '../core/money.dart';
 import '../data/models.dart';
 import '../logic/ledger.dart';
+import '../logic/quick.dart';
 import '../services/reminders.dart';
 import '../services/quick_entry.dart';
 import '../state/actions.dart';
@@ -95,29 +96,80 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       accounts,
     ).expense;
     String show(int v) => settings.hideAmounts ? hiddenAmount : formatMoney(v, fx.base);
-    QuickEntry.updateWidgets(today: show(day), month: show(month), zero: show(0), day: now);
+    final categories = ref.read(categoryMapProvider);
+    QuickEntry.updateWidgets(
+      today: show(day),
+      month: show(month),
+      zero: show(0),
+      day: now,
+      repeats: [
+        for (final t in ref.read(repeatSuggestionsProvider).take(QuickEntry.widgetRepeats))
+          (
+            id: t.id,
+            name: repeatName(t, categories),
+            amount: settings.hideAmounts ? hiddenAmount : formatMoney(t.amount, t.currency),
+          ),
+      ],
+    );
   }
 
-  /// Opens what a widget tap or app icon shortcut asked for.
+  /// Opens what a widget, quick settings tile or app icon shortcut asked for.
   void _openPendingLink() {
     final link = QuickEntry.pending.value;
     if (link == null || !mounted) return;
     QuickEntry.pending.value = null;
+    // The navigator is not ready while this screen is still being built.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      switch (link) {
-        case QuickLink.expense:
-          openTxnForm(context);
-        case QuickLink.income:
-          openTxnForm(context, type: TxType.income);
-        case QuickLink.transfer:
-          openTxnForm(context, type: TxType.transfer);
-        case QuickLink.scan:
-          startScanFlow(context, ref);
-        case QuickLink.split:
-          openSharedExpenseForm(context);
-      }
+      if (mounted) _open(link);
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// The purchase last recorded again from a widget, and when.
+  (String, DateTime)? _lastRepeat;
+
+  Future<void> _open(QuickLink link) async {
+    switch (link.kind) {
+      case QuickKind.expense:
+        _addThenLeave(TxType.expense);
+      case QuickKind.income:
+        _addThenLeave(TxType.income);
+      case QuickKind.transfer:
+        _addThenLeave(TxType.transfer);
+      case QuickKind.scan:
+        startScanFlow(context, ref);
+      case QuickKind.split:
+        openSharedExpenseForm(context);
+      case QuickKind.repeat:
+        final source = ref.read(transactionsProvider).where((t) => t.id == link.id).firstOrNull;
+        if (source == null) {
+          // The purchase was deleted after the widget last refreshed.
+          _addThenLeave(TxType.expense);
+          return;
+        }
+        // A second tap while the app was still opening must not add it twice.
+        final now = DateTime.now();
+        final last = _lastRepeat;
+        final what = '${source.categoryId}|${source.amount}|${source.payee}';
+        if (last != null && last.$1 == what && now.difference(last.$2) < const Duration(seconds: 3)) return;
+        _lastRepeat = (what, now);
+
+        final actions = ref.read(actionsProvider);
+        final txn = await actions.repeatTxn(source);
+        if (!mounted) return;
+        final message = savedMessage(ref, txn);
+        if (!await QuickEntry.leave(message)) {
+          toast(message, actionLabel: 'Undo', onAction: () => actions.deleteTxn(txn));
+        }
+    }
+  }
+
+  /// Opens the add screen for a quick entry. Once the entry is saved the app
+  /// steps aside, where the device allows it, so the user is back where they
+  /// came from.
+  Future<void> _addThenLeave(TxType type) async {
+    final txn = await openTxnForm(context, type: type);
+    if (txn != null && mounted) await QuickEntry.leave(savedMessage(ref, txn));
   }
 
   Widget _screen(AppTab tab) => switch (tab) {

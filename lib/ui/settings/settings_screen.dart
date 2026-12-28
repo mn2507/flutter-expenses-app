@@ -366,18 +366,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
             ],
 
+            header('Quick add'),
+            SwitchListTile(
+              secondary: const Icon(Icons.bolt_rounded),
+              title: const Text('Save when I pick a category'),
+              subtitle: const Text('Type the amount, tap a category, done. Turn off to always press Save.'),
+              value: s.quickSave,
+              onChanged: (v) => _change((x) => x.copyWith(quickSave: v)),
+            ),
             if (QuickEntry.supported) ...[
-              header('Widgets'),
               if (defaultTargetPlatform == TargetPlatform.android)
                 ListTile(
                   leading: const Icon(Icons.widgets_rounded),
                   title: const Text('Add the quick-add widget'),
-                  subtitle: const Text('Puts add, scan and split buttons on your home screen.'),
+                  subtitle: const Text('Add, scan and split buttons on your home screen, plus your usual purchases.'),
                   onTap: () async {
                     if (await HomeWidget.isRequestPinWidgetSupported() ?? false) {
                       await HomeWidget.requestPinWidget(androidName: 'QuickAddWidgetProvider');
                     } else {
                       toast('Long-press your home screen, choose Widgets and find Expense Tracker.');
+                    }
+                  },
+                ),
+              if (QuickEntry.hasTile)
+                ListTile(
+                  leading: const Icon(Icons.swipe_down_rounded),
+                  title: const Text('Add the quick settings button'),
+                  subtitle: const Text('Swipe down from the top of any screen and tap Add expense.'),
+                  onTap: () async {
+                    if (!await QuickEntry.requestTile()) {
+                      toast('Swipe down twice from the top, tap the pencil and drag Add expense into place.');
                     }
                   },
                 ),

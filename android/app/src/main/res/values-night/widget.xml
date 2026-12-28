@@ -4,5 +4,6 @@
     <color name="widget_text">#FFE5E1EC</color>
     <color name="widget_text_muted">#FFA9A7B8</color>
     <color name="widget_accent">#FFBFC0FF</color>
+    <color name="widget_chip">#FF2D2C3A</color>
     <color name="widget_on_accent">#FF24247A</color>
 </resources>

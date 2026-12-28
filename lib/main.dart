@@ -19,7 +19,9 @@ Future<void> main() async {
 
   final db = await AppDb.open();
   final boot = await loadBoot(db);
-  await QuickEntry.init();
+  // Not awaited, so the first screen is not held up. A link that arrives
+  // later still opens, because the home screen listens for it.
+  QuickEntry.init();
 
   runApp(
     ProviderScope(
