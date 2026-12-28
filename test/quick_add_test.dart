@@ -10,8 +10,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The add screen on a phone, over an empty in-memory database with one account.
-Future<ProviderContainer> openAddScreen(WidgetTester tester, {bool quickSave = true}) async {
-  tester.view.physicalSize = const Size(412, 915);
+Future<ProviderContainer> openAddScreen(
+  WidgetTester tester, {
+  bool quickSave = true,
+  Size size = const Size(412, 915),
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
@@ -44,7 +48,7 @@ Future<ProviderContainer> openAddScreen(WidgetTester tester, {bool quickSave = t
       child: MaterialApp(
         navigatorKey: rootNavigatorKey,
         scaffoldMessengerKey: messengerKey,
-        theme: buildTheme(buildScheme(const Color(0xFF5B5BD6), Brightness.light)),
+        theme: buildTheme(const Color(0xFFFFC533), Brightness.light),
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(onPressed: () => openTxnForm(context), child: const Text('Add')),
@@ -58,9 +62,11 @@ Future<ProviderContainer> openAddScreen(WidgetTester tester, {bool quickSave = t
   return container;
 }
 
-/// Lets the database write finish, then the screen catch up.
+/// Lets the database writes finish, then the closing animation.
 Future<void> settle(WidgetTester tester) async {
-  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
   await tester.pumpAndSettle();
 }
 
@@ -71,7 +77,7 @@ void main() {
     await tester.tap(find.text('1'));
     await tester.tap(find.text('2'));
     await tester.pump();
-    expect(find.text('Now tap a category to save'), findsOneWidget);
+    expect(find.text('What was it for? Tap to save'), findsOneWidget);
 
     await tester.tap(find.text('Groceries'));
     await settle(tester);
@@ -94,26 +100,52 @@ void main() {
     expect(find.byType(TxnForm), findsOneWidget);
   });
 
-  testWidgets('the number pad is plain until calculator keys are asked for', (tester) async {
+  testWidgets('an expense shared with a friend is split equally right from the add screen', (tester) async {
+    final app = await openAddScreen(tester);
+    await tester.runAsync(
+      () => app.read(peopleProvider.notifier).upsert(const Person(id: 'maya', name: 'Maya', color: 0xFF000000)),
+    );
+
+    await tester.tap(find.text('9'));
+    await tester.tap(find.text('Just me'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Maya'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Split with Maya'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('\$4.50 each'), findsOneWidget);
+
+    await tester.tap(find.text('Groceries'));
+    await settle(tester);
+
+    final bill = app.read(sharedExpensesProvider).single;
+    expect(bill.amount, 900);
+    expect(
+      {for (final s in bill.shares) s.personId: (s.paid, s.owed)},
+      {app.read(meProvider).id: (900, 450), 'maya': (0, 450)},
+    );
+    final spending = app.read(transactionsProvider).where((t) => !t.excludeFromReports);
+    expect(spending.single.amount, 450, reason: 'only my share is my spending');
+    expect(find.byType(TxnForm), findsNothing);
+  });
+
+  testWidgets('the number pad is plain unless calculator keys are turned on', (tester) async {
     final app = await openAddScreen(tester);
     expect(find.text('÷'), findsNothing);
 
-    await tester.tap(find.byTooltip('Show calculator keys'));
-    await settle(tester);
-
+    await tester.runAsync(() => app.read(settingsProvider.notifier).change((s) => s.copyWith(calculatorKeys: true)));
+    await tester.pumpAndSettle();
     expect(find.text('÷'), findsOneWidget);
-    expect(app.read(settingsProvider).calculatorKeys, isTrue, reason: 'the choice is remembered');
   });
 
   testWidgets('the note, tags and other details stay out of the way until opened', (tester) async {
     await openAddScreen(tester);
     expect(find.text('Note'), findsNothing);
 
-    await tester.tap(find.text('Details'));
+    await tester.tap(find.byTooltip('Note, photo, repeat and more'));
     await tester.pumpAndSettle();
 
     expect(find.text('Note'), findsOneWidget);
-    expect(find.text('Paid to'), findsOneWidget);
   });
 
   testWidgets('with quick save turned off, a category tap waits for the Save button', (tester) async {
@@ -123,10 +155,25 @@ void main() {
     await tester.tap(find.text('Groceries'));
     await settle(tester);
     expect(app.read(transactionsProvider), isEmpty);
-    expect(find.text('Now tap a category to save'), findsNothing);
+    expect(find.text('What was it for? Tap to save'), findsNothing);
 
     await tester.tap(find.text('Save'));
     await settle(tester);
     expect(app.read(transactionsProvider).single.amount, 700);
   });
+
+  for (final size in const [Size(344, 640), Size(844, 390), Size(673, 841)]) {
+    testWidgets('large text fits a ${size.width.round()} by ${size.height.round()} screen', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final app = await openAddScreen(tester, size: size);
+
+      // Any overflow fails the test. The way to finish is in sight.
+      await tester.tap(find.text('5'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Groceries').hitTestable());
+      await settle(tester);
+      expect(app.read(transactionsProvider).single.amount, 500);
+    });
+  }
 }

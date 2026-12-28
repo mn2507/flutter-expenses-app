@@ -12,6 +12,9 @@ WindowSize windowSizeOf(BuildContext context) {
   return WindowSize.expanded;
 }
 
+/// A phone held sideways.
+bool isShort(BuildContext context) => MediaQuery.sizeOf(context).height < 480 && !isCompact(context);
+
 bool isCompact(BuildContext context) => windowSizeOf(context) == WindowSize.compact;
 
 /// The vertical hinge or fold of an open foldable, if the screen has one.
@@ -136,7 +139,8 @@ class ColumnsLayout extends StatelessWidget {
 /// Opens [page] as a full-screen page on phones and as a dialog on tablets,
 /// unfolded foldables and desktops.
 Future<T?> openModal<T>(BuildContext context, Widget page, {double maxWidth = 560}) {
-  if (isCompact(context)) {
+  // A phone on its side is wide, but far too short for a dialog.
+  if (isCompact(context) || isShort(context)) {
     return Navigator.of(
       context,
       rootNavigator: true,

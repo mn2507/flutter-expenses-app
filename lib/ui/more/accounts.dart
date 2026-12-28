@@ -23,6 +23,7 @@ Future<void> openAccount(BuildContext context, Account a) => openPage<void>(
   context,
   TransactionsScreen(
     title: a.name,
+    account: a,
     initialFilter: TxFilter(accountIds: {a.id}),
     initialPeriod: PeriodSelection(Period.all, DateTime.now()),
   ),
@@ -134,7 +135,7 @@ class AccountsScreen extends ConsumerWidget {
                           [
                             a.type.label,
                             if (a.archived) 'archived',
-                            if (!a.includeInTotal) 'not in net worth',
+                            if (!a.includeInTotal) 'not in the total',
                           ].join(' · '),
                         ),
                         trailing: Row(
@@ -297,7 +298,11 @@ class _AccountFormState extends ConsumerState<AccountForm> {
     final currency = currencyOf(_currency);
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          tooltip: 'Close',
+          onPressed: () => Navigator.pop(context),
+        ),
         title: Text(old == null ? 'New account' : 'Edit account'),
         actions: [
           if (old != null)
@@ -341,7 +346,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
               children: [
                 for (final t in AccountType.values)
                   ChoiceChip(
-                    avatar: Icon(iconFor(t.icon), size: 18),
+                    avatar: Icon(iconFor(t.icon), size: 18, color: _type == t ? context.scheme.onPrimary : null),
                     label: Text(t.label),
                     selected: _type == t,
                     showCheckmark: false,
@@ -391,7 +396,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
             const SizedBox(height: 12),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Count in net worth'),
+              title: const Text('Count in my total'),
               value: _include,
               onChanged: (v) => setState(() => _include = v),
             ),

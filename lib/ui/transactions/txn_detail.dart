@@ -99,7 +99,7 @@ class TxnDetail extends ConsumerWidget {
           const SizedBox(height: 4),
           Center(
             child: MoneyText(
-              look.signedAmount,
+              txn.amount,
               txn.currency,
               sign: txn.type == TxType.income,
               color: look.amountColor(context),

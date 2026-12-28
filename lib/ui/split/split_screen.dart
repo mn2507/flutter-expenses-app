@@ -16,7 +16,7 @@ import 'group_form.dart';
 import 'person_form.dart';
 import 'split_widgets.dart';
 
-/// The Split tab: friends, groups and recent activity.
+/// The Friends tab: who owes whom, as one list of groups and people.
 class SplitScreen extends ConsumerStatefulWidget {
   const SplitScreen({super.key});
 
@@ -96,217 +96,199 @@ class _SplitLists extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final balances = ref.watch(friendBalancesProvider);
-    final overall = overallBalance(balances);
+    final people = ref.watch(personMapProvider);
+    final me = ref.watch(meProvider).id;
     final muted = context.scheme.onSurfaceVariant;
-
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Split'),
-          actions: [
-            IconButton(
-              tooltip: 'Search bills',
-              icon: const Icon(Icons.search_rounded),
-              onPressed: () => openPage<void>(context, const _BillSearchPage()),
-            ),
-            IconButton(
-              tooltip: 'Add friend',
-              icon: const Icon(Icons.person_add_alt_1_rounded),
-              onPressed: () => openPersonForm(context),
-            ),
-            IconButton(
-              tooltip: 'New group',
-              icon: const Icon(Icons.group_add_rounded),
-              onPressed: () async {
-                final g = await openGroupForm(context);
-                if (g != null) onGroup(g.id);
-              },
-            ),
-          ],
-        ),
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Panel(
-                child: Row(
-                  children: [
-                    IconBadge(icon: Icons.balance_rounded, color: context.scheme.primary, size: 48),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: overall.isEmpty
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('All settled up', style: context.text.titleMedium),
-                                Text(
-                                  'Nobody owes anything right now.',
-                                  style: context.text.bodySmall?.copyWith(color: muted),
-                                ),
-                              ],
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Overall', style: context.text.labelMedium?.copyWith(color: muted)),
-                                for (final e in overall.entries)
-                                  Row(
-                                    children: [
-                                      Text(e.value > 0 ? 'you are owed ' : 'you owe ', style: context.text.bodyMedium),
-                                      Flexible(
-                                        child: MoneyText(
-                                          e.value.abs(),
-                                          e.key,
-                                          style: context.text.titleMedium,
-                                          color: e.value > 0 ? context.colors.income : context.colors.expense,
-                                          animate: true,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                              ],
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const TabBar(
-              tabs: [
-                Tab(text: 'Friends'),
-                Tab(text: 'Groups'),
-                Tab(text: 'Activity'),
-              ],
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  _FriendsTab(onOpen: onFriend, selected: selectedFriend),
-                  _GroupsTab(onOpen: onGroup, selected: selectedGroup),
-                  const _ActivityTab(),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FriendsTab extends ConsumerWidget {
-  const _FriendsTab({required this.onOpen, this.selected});
-
-  final ValueChanged<String> onOpen;
-  final String? selected;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final balances = ref.watch(friendBalancesProvider);
-    final friends = [...ref.watch(friendsProvider)];
-    if (friends.isEmpty) {
-      return EmptyState(
-        icon: Icons.people_alt_rounded,
-        title: 'Add your friends',
-        message: 'Add the people you share costs with, then split any bill in a few taps.',
-        actionLabel: 'Add friend',
-        onAction: () => openPersonForm(context),
-      );
-    }
-    // People with open balances first.
+    // Open balances first, then by name; groups that are over go last.
     int rank(Person p) => (balances[p.id]?.isNotEmpty ?? false) ? 0 : 1;
-    friends.sort((a, b) {
-      final r = rank(a) - rank(b);
-      return r != 0 ? r : a.name.toLowerCase().compareTo(b.name.toLowerCase());
-    });
-    return ListView.builder(
-      padding: EdgeInsets.fromLTRB(8, 8, 8, bottomInset(context)),
-      itemCount: friends.length,
-      itemBuilder: (context, i) {
-        final p = friends[i];
-        return ListTile(
-          selected: p.id == selected,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          selectedTileColor: context.scheme.secondaryContainer.withValues(alpha: 0.5),
-          leading: PersonAvatar(p, size: 44),
-          title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-          trailing: BalanceLines(sumByCurrency(balances[p.id] ?? const [])),
-          onTap: () => onOpen(p.id),
-        ).entrance(i);
-      },
-    );
-  }
-}
-
-class _GroupsTab extends ConsumerWidget {
-  const _GroupsTab({required this.onOpen, this.selected});
-
-  final ValueChanged<String> onOpen;
-  final String? selected;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
+    final friends = [...ref.watch(friendsProvider)]..sort((a, b) => rank(a) - rank(b));
     final groups = [...ref.watch(groupsProvider)]
       ..sort((a, b) {
         if (a.archived != b.archived) return a.archived ? 1 : -1;
         return b.createdAt.compareTo(a.createdAt);
       });
-    final people = ref.watch(personMapProvider);
-    final me = ref.watch(meProvider).id;
-    final muted = context.scheme.onSurfaceVariant;
-    if (groups.isEmpty) {
-      return EmptyState(
-        icon: Icons.groups_rounded,
-        title: 'Create a group',
-        message: 'Groups keep the bills of a trip, a home or an event together and work out who owes whom.',
-        actionLabel: 'New group',
-        onAction: () async {
-          final g = await openGroupForm(context);
-          if (g != null) onOpen(g.id);
-        },
-      );
+
+    Future<void> addGroup() async {
+      final g = await openGroupForm(context);
+      if (g != null) onGroup(g.id);
     }
-    return ListView.builder(
-      padding: EdgeInsets.fromLTRB(8, 8, 8, bottomInset(context)),
-      itemCount: groups.length,
-      itemBuilder: (context, i) {
-        final g = groups[i];
-        final bills = ref.watch(groupExpensesProvider(g.id));
-        final members = [for (final id in g.memberIds) ?people[id]];
-        return Opacity(
-          opacity: g.archived ? 0.55 : 1,
-          child: ListTile(
-            selected: g.id == selected,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            selectedTileColor: context.scheme.secondaryContainer.withValues(alpha: 0.5),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            leading: IconBadge(icon: iconFor(g.type.icon), color: Color(g.color), size: 48),
-            title: Text(g.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Row(
-              children: [
-                AvatarStack(members, size: 22),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    g.archived ? 'Archived' : '${bills.length} ${bills.length == 1 ? 'entry' : 'entries'}',
-                    style: context.text.bodySmall?.copyWith(color: muted),
-                    overflow: TextOverflow.ellipsis,
-                  ),
+
+    Widget row({
+      required Widget leading,
+      required String title,
+      Widget? subtitle,
+      required Map<String, int> balance,
+      required bool selected,
+      required VoidCallback onTap,
+    }) => ListTile(
+      selected: selected,
+      selectedColor: context.scheme.onPrimaryContainer,
+      selectedTileColor: context.scheme.primaryContainer,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      leading: leading,
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: subtitle,
+      trailing: BalanceLines(balance),
+      onTap: onTap,
+    );
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Friends'),
+        titleSpacing: 24,
+        actions: [
+          IconButton(
+            tooltip: 'History',
+            icon: const Icon(Icons.history_rounded),
+            onPressed: () => openPage<void>(context, const _HistoryPage()),
+          ),
+          PopupMenuButton<VoidCallback>(
+            tooltip: 'Add a friend or group',
+            icon: const Icon(Icons.person_add_alt_1_rounded),
+            onSelected: (run) => run(),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: () => openPersonForm(context), child: const Text('Add a friend')),
+              PopupMenuItem(value: addGroup, child: const Text('Start a group')),
+            ],
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: friends.isEmpty && groups.isEmpty
+          ? Center(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    EmptyState(
+                      icon: Icons.people_rounded,
+                      title: 'Share costs with friends',
+                      message: 'Add who you share with. The app keeps count of who owes whom.',
+                      actionLabel: 'Add a friend',
+                      onAction: () => openPersonForm(context),
+                    ),
+                    TextButton(onPressed: addGroup, child: const Text('Start a group for a trip or home')),
+                  ],
                 ),
+              ),
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+              children: [
+                _Overall(overallBalance(balances)),
+                if (groups.isNotEmpty) ...[
+                  const SectionTitle('Groups', padding: EdgeInsets.fromLTRB(8, 0, 8, 8)),
+                  Panel(
+                    padding: const EdgeInsets.all(6),
+                    child: Column(
+                      children: [
+                        for (final g in groups)
+                          Opacity(
+                            opacity: g.archived ? 0.55 : 1,
+                            child: row(
+                              leading: IconBadge(icon: iconFor(g.type.icon), color: Color(g.color), size: 46),
+                              title: g.name,
+                              subtitle: Align(
+                                alignment: Alignment.centerLeft,
+                                child: g.archived
+                                    ? Text('Archived', style: TextStyle(color: muted))
+                                    : AvatarStack([for (final id in g.memberIds) ?people[id]], size: 22),
+                              ),
+                              balance: netFor(me, ref.watch(groupExpensesProvider(g.id))),
+                              selected: g.id == selectedGroup,
+                              onTap: () => onGroup(g.id),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+                if (friends.isNotEmpty) ...[
+                  const SectionTitle('People', padding: EdgeInsets.fromLTRB(8, 0, 8, 8)),
+                  Panel(
+                    padding: const EdgeInsets.all(6),
+                    child: Column(
+                      children: [
+                        for (final p in friends)
+                          row(
+                            leading: PersonAvatar(p, size: 46),
+                            title: p.name,
+                            balance: sumByCurrency(balances[p.id] ?? const []),
+                            selected: p.id == selectedFriend,
+                            onTap: () => onFriend(p.id),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
-            trailing: BalanceLines(netFor(me, bills)),
-            onTap: () => onOpen(g.id),
-          ),
-        ).entrance(i);
-      },
     );
   }
 }
 
-class _ActivityTab extends ConsumerWidget {
-  const _ActivityTab();
+/// Everything I am owed or owe, one big line for each currency.
+class _Overall extends StatelessWidget {
+  const _Overall(this.overall);
+
+  final Map<String, int> overall;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = context.scheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (overall.isEmpty)
+            Row(
+              children: [
+                Icon(Icons.check_circle_rounded, color: context.colors.income, size: 30),
+                const SizedBox(width: 10),
+                Text('All settled up', style: context.text.headlineSmall),
+              ],
+            ),
+          for (final e in overall.entries) ...[
+            Text(e.value > 0 ? 'You get back' : 'You owe', style: context.text.titleSmall?.copyWith(color: muted)),
+            const SizedBox(height: 4),
+            BigMoney(
+              e.value.abs(),
+              e.key,
+              size: overall.length > 1 ? 34 : 48,
+              color: e.value > 0 ? context.colors.income : context.colors.expense,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Every bill, payment and comment in the order it happened.
+class _HistoryPage extends StatelessWidget {
+  const _HistoryPage();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('History'),
+      actions: [
+        IconButton(
+          tooltip: 'Search bills',
+          icon: const Icon(Icons.search_rounded),
+          onPressed: () => openPage<void>(context, const _BillSearchPage()),
+        ),
+        const SizedBox(width: 8),
+      ],
+    ),
+    body: const ContentWidth(child: _Activity()),
+  );
+}
+
+class _Activity extends ConsumerWidget {
+  const _Activity();
 
   static IconData _icon(ActivityKind k) => switch (k) {
     ActivityKind.expenseAdded => Icons.receipt_long_rounded,

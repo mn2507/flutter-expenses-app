@@ -9,6 +9,7 @@ import '../../services/backup.dart';
 import '../../state/actions.dart';
 import '../../state/providers.dart';
 import '../app_keys.dart';
+import '../more/accounts.dart';
 import '../theme.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
@@ -19,25 +20,40 @@ import 'txn_detail.dart';
 import 'txn_form.dart';
 import 'txn_tile.dart';
 
-/// The Transactions tab: everything recorded, by day, with search and
-/// filters. On wide screens the chosen transaction opens beside the list.
+/// Everything recorded, by day, with search and filters. Opened to search, or
+/// for one account, category or budget. On wide screens the chosen entry of a
+/// search opens beside the list.
 class TransactionsScreen extends ConsumerStatefulWidget {
-  const TransactionsScreen({super.key, this.initialFilter, this.initialPeriod, this.title});
+  const TransactionsScreen({
+    super.key,
+    this.initialFilter,
+    this.initialPeriod,
+    this.title,
+    this.account,
+    this.search = false,
+  });
 
   /// Used when this screen is opened as a page for one account or category.
   final TxFilter? initialFilter;
   final PeriodSelection? initialPeriod;
   final String? title;
 
+  /// The account this list is about, which can then be edited from here.
+  final Account? account;
+
+  /// Look through all dates, ready to type.
+  final bool search;
+
   @override
   ConsumerState<TransactionsScreen> createState() => _TransactionsScreenState();
 }
 
 class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
-  late PeriodSelection _period = widget.initialPeriod ?? PeriodSelection.thisMonth();
+  late PeriodSelection _period =
+      widget.initialPeriod ?? PeriodSelection(widget.search ? Period.all : Period.month, DateTime.now());
   late TxFilter _filter = widget.initialFilter ?? const TxFilter();
   final _search = TextEditingController();
-  bool _searching = false;
+  late bool _searching = widget.search;
   final Set<String> _selected = {};
   String? _detailId;
 
@@ -84,6 +100,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     await ref.read(actionsProvider).deleteTxns(own);
     setState(_selected.clear);
     toast('Deleted ${own.length}');
+  }
+
+  Future<void> _editAccount() async {
+    final id = widget.account!.id;
+    await openAccountForm(context, existing: ref.read(accountMapProvider)[id]);
+    // Nothing is left to show once the account is deleted.
+    if (mounted && !ref.read(accountMapProvider).containsKey(id)) Navigator.pop(context);
   }
 
   @override
@@ -141,7 +164,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
     final appBar = selecting
         ? AppBar(
-            leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(_selected.clear)),
+            leading: IconButton(
+              icon: const Icon(Icons.close_rounded),
+              tooltip: 'Close',
+              onPressed: () => setState(_selected.clear),
+            ),
             title: Text('${_selected.length} selected'),
             actions: [
               IconButton(
@@ -162,7 +189,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     controller: _search,
                     autofocus: true,
                     decoration: const InputDecoration(
-                      hintText: 'Search payee, note, tag, amount',
+                      hintText: 'Search everything',
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
@@ -170,7 +197,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     ),
                     onChanged: (v) => setState(() => _filter = _filter.copyWith(query: v.trim())),
                   )
-                : Text(widget.title ?? 'Transactions'),
+                : Text(ref.watch(accountMapProvider)[widget.account?.id]?.name ?? widget.title ?? 'Everything'),
             actions: [
               IconButton(
                 tooltip: _searching ? 'Close search' : 'Search',
@@ -195,6 +222,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   if (f != null) setState(() => _filter = f);
                 },
               ),
+              if (widget.account != null)
+                IconButton(
+                  tooltip: 'Edit account or correct its balance',
+                  icon: const Icon(Icons.edit_rounded),
+                  onPressed: _editAccount,
+                ),
               PopupMenuButton<String>(
                 onSelected: (v) async {
                   if (shown.isEmpty) {
@@ -252,13 +285,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     icon: _filter.isEmpty ? Icons.receipt_long_rounded : Icons.search_off_rounded,
                     title: _filter.isEmpty ? 'Nothing here yet' : 'No matches',
                     message: _filter.isEmpty
-                        ? 'Transactions in this period show up here.'
+                        ? 'What you add in this period shows up here.'
                         : 'Try another search or clear the filters.',
-                    actionLabel: _filter.isEmpty ? 'Add transaction' : null,
+                    actionLabel: _filter.isEmpty ? 'Add' : null,
                     onAction: () => openTxnForm(context, accountId: widget.initialFilter?.accountIds.firstOrNull),
                   )
                 : ListView.builder(
-                    padding: EdgeInsets.fromLTRB(8, 0, 8, bottomInset(context)),
+                    padding: EdgeInsets.fromLTRB(8, 0, 8, MediaQuery.paddingOf(context).bottom + 24),
                     itemCount: rows.length,
                     itemBuilder: (context, i) {
                       final row = rows[i];
@@ -306,7 +339,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             : const Scaffold(
                 body: EmptyState(
                   icon: Icons.touch_app_rounded,
-                  title: 'Choose a transaction',
+                  title: 'Choose an entry',
                   message: 'Its details show here.',
                 ),
               ),

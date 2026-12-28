@@ -20,9 +20,9 @@ different people's phones is planned as the next phase.
 **Add quickly**
 
 - The add screen is an amount, a grid of categories and a number pad. Type the amount and tap a category: the
-  expense is saved, with no Save button to press (this can be turned off in Settings). The account, the date
-  and everything else (note, payee, tags, photo, repeat) sit behind three small buttons, and calculator keys
-  are one tap away.
+  expense is saved, with no Save button to press (this can be turned off in Settings). The account, the date,
+  who shares it and everything else (note, payee, tags, photo, repeat) sit behind small buttons. Calculator
+  keys can be turned on in Settings.
 - "Again" chips for the things you buy often: one tap records one again, with Undo.
 - Receipt scanning: take or choose a photo and the shop, date, total, tax and items are read on the device
   (Android and iOS). On the web you can attach a photo and paste receipt text instead.
@@ -35,6 +35,7 @@ different people's phones is planned as the next phase.
 
 **Split bills**
 
+- Shared equally right on the add screen: tap "Just me", pick friends or a group, then tap the category.
 - Friends and groups, with bills split equally, by exact amounts, percentages, shares, adjustments or items.
 - Several payers on one bill, any currency, receipt photos and comments.
 - Who owes whom across everything, simplified debts inside groups, settle up and reminders to share.
@@ -42,7 +43,7 @@ different people's phones is planned as the next phase.
 
 **Understand**
 
-- Dashboard, category breakdown, cash flow, spending pace, net worth over time and plain-language insights.
+- Home shows the month so far and every day in it. Insights has the category breakdown, cash flow, spending pace, net worth over time and plain-language insights.
 - Export to CSV, import from CSV, and a full backup file that includes receipt photos.
 
 **Feel**

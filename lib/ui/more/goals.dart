@@ -309,7 +309,11 @@ class _GoalFormState extends ConsumerState<GoalForm> {
     final old = widget.existing;
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          tooltip: 'Close',
+          onPressed: () => Navigator.pop(context),
+        ),
         title: Text(old == null ? 'New goal' : 'Edit goal'),
         actions: [
           if (old != null)

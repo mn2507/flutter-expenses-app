@@ -42,12 +42,21 @@ final budgetStatusesProvider = Provider<List<BudgetStatus>>((ref) {
 Future<void> openBudgetForm(BuildContext context, {Budget? existing}) =>
     openModal<void>(context, BudgetForm(existing: existing), maxWidth: 520);
 
+/// Opens the spending that counts towards a budget.
+Future<void> openBudget(BuildContext context, BudgetStatus status) => openPage<void>(
+  context,
+  TransactionsScreen(
+    title: status.budget.name,
+    initialFilter: TxFilter(types: const {TxType.expense}, categoryIds: status.budget.categoryIds.toSet()),
+    initialPeriod: PeriodSelection(Period.month, status.range.start, status.range),
+  ),
+);
+
 /// A budget's progress: spent, limit, what is left and a daily allowance.
 class BudgetCard extends ConsumerWidget {
-  const BudgetCard(this.status, {super.key, this.dense = false});
+  const BudgetCard(this.status, {super.key});
 
   final BudgetStatus status;
-  final bool dense;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -55,28 +64,17 @@ class BudgetCard extends ConsumerWidget {
     final categories = ref.watch(categoryMapProvider);
     final first = categories[b.categoryIds.firstOrNull];
     final muted = context.scheme.onSurfaceVariant;
-    final color = first == null ? context.scheme.primary : Color(first.color);
+    final color = first == null ? context.colors.accent : Color(first.color);
 
     return Panel(
-      padding: EdgeInsets.all(dense ? 14 : 18),
-      onTap: () => openPage<void>(
-        context,
-        TransactionsScreen(
-          title: b.name,
-          initialFilter: TxFilter(types: const {TxType.expense}, categoryIds: b.categoryIds.toSet()),
-          initialPeriod: PeriodSelection(Period.month, status.range.start, status.range),
-        ),
-      ),
+      padding: const EdgeInsets.all(18),
+      onTap: () => openBudget(context, status),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              IconBadge(
-                icon: first == null ? Icons.pie_chart_rounded : iconFor(first.icon),
-                color: color,
-                size: dense ? 36 : 42,
-              ),
+              IconBadge(icon: first == null ? Icons.pie_chart_rounded : iconFor(first.icon), color: color, size: 42),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -92,12 +90,11 @@ class BudgetCard extends ConsumerWidget {
                   ],
                 ),
               ),
-              if (!dense)
-                IconButton(
-                  tooltip: 'Edit budget',
-                  icon: Icon(Icons.edit_rounded, size: 20, color: muted),
-                  onPressed: () => openBudgetForm(context, existing: b),
-                ),
+              IconButton(
+                tooltip: 'Edit budget',
+                icon: Icon(Icons.edit_rounded, size: 20, color: muted),
+                onPressed: () => openBudgetForm(context, existing: b),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -119,7 +116,7 @@ class BudgetCard extends ConsumerWidget {
               ),
             ],
           ),
-          if (!dense && !status.isOver && status.dailyAllowance > 0) ...[
+          if (!status.isOver && status.dailyAllowance > 0) ...[
             const SizedBox(height: 4),
             Text(
               'About ${formatMoney(status.dailyAllowance, b.currency)} a day keeps you on track.'
@@ -128,6 +125,60 @@ class BudgetCard extends ConsumerWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// A budget as one row of a list: its name, what is left, and a thin meter.
+class BudgetRow extends ConsumerWidget {
+  const BudgetRow(this.status, {super.key});
+
+  final BudgetStatus status;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final b = status.budget;
+    final first = ref.watch(categoryMapProvider)[b.categoryIds.firstOrNull];
+    final color = first == null ? context.colors.accent : Color(first.color);
+    final hidden = ref.watch(settingsProvider.select((s) => s.hideAmounts));
+    final left = hidden ? hiddenAmount : formatMoney(status.remaining.abs(), b.currency);
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () => openBudget(context, status),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            IconBadge(icon: first == null ? Icons.pie_chart_rounded : iconFor(first.icon), color: color),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          b.name,
+                          style: context.text.titleSmall,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '$left ${status.isOver ? 'over' : 'left'}',
+                        style: context.text.labelLarge?.copyWith(color: status.isOver ? context.colors.expense : null),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  MeterBar(value: status.ratio, color: color, warnAt: b.alertPercent / 100, height: 8),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -270,7 +321,11 @@ class _BudgetFormState extends ConsumerState<BudgetForm> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          tooltip: 'Close',
+          onPressed: () => Navigator.pop(context),
+        ),
         title: Text(old == null ? 'New budget' : 'Edit budget'),
         actions: [
           if (old != null)

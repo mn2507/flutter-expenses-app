@@ -49,13 +49,6 @@ class TxnLook {
     return CategoryBadge(category, size: size);
   }
 
-  /// The amount with its sign as it affected the account.
-  int get signedAmount => switch (txn.type) {
-    TxType.income => txn.amount,
-    TxType.expense => -txn.amount,
-    TxType.transfer => txn.amount,
-  };
-
   Color? amountColor(BuildContext context) => switch (txn.type) {
     TxType.income => context.colors.income,
     TxType.expense => null,
@@ -164,7 +157,7 @@ class TxnTile extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   MoneyText(
-                    look.signedAmount,
+                    txn.amount,
                     txn.currency,
                     sign: txn.type == TxType.income,
                     color: look.amountColor(context),

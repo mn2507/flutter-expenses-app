@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_background">#FFFBF9FF</color>
-    <color name="widget_text">#FF1B1B21</color>
-    <color name="widget_text_muted">#FF5F5E6B</color>
-    <color name="widget_accent">#FF5B5BD6</color>
-    <color name="widget_chip">#FFECEAFB</color>
-    <color name="widget_on_accent">#FFFFFFFF</color>
+    <color name="widget_background">#FFFFFFFF</color>
+    <color name="widget_text">#FF15171C</color>
+    <color name="widget_text_muted">#FF646872</color>
+    <color name="widget_accent">#FFFFC533</color>
+    <color name="widget_chip">#FFF1F2F5</color>
+    <color name="widget_on_accent">#FF15171C</color>
     <dimen name="widget_radius">24dp</dimen>
 
     <string name="widget_quick_add_name">Quick add</string>

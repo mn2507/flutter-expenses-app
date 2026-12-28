@@ -137,8 +137,9 @@ const List<Color> appPalette = [
   Color(0xFF0F766E),
 ];
 
-/// Seed colors offered for the app theme.
+/// Accent colors offered for the app.
 const Map<String, Color> themeSeeds = {
+  'Marigold': Color(0xFFFFC533),
   'Iris': Color(0xFF5B5BD6),
   'Emerald': Color(0xFF0E9F6E),
   'Ocean': Color(0xFF0B74DE),
@@ -146,7 +147,6 @@ const Map<String, Color> themeSeeds = {
   'Rose': Color(0xFFD6336C),
   'Grape': Color(0xFF8E44CE),
   'Teal': Color(0xFF0C8599),
-  'Graphite': Color(0xFF495057),
 };
 
 /// A stable color for a name, used for friend avatars.

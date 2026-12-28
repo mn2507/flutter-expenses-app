@@ -97,7 +97,7 @@ Future<BootData> loadBoot(AppDb db) async {
     records[Stores.categories] = [for (final c in cats) c.toJson()];
   }
   if (!records[Stores.people]!.any((p) => p['isMe'] == true)) {
-    final me = Person(id: newId(), name: 'You', color: settings.seedColor, isMe: true);
+    final me = Person(id: newId(), name: 'You', color: 0xFF5B5BD6, isMe: true);
     await db.put(Stores.people, me.id, me.toJson());
     records[Stores.people] = [...records[Stores.people]!, me.toJson()];
   }

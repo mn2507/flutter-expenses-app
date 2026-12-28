@@ -16,22 +16,18 @@ class ExpenseApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
-    final seed = Color(s.seedColor);
     return DynamicColorBuilder(
       builder: (lightDynamic, darkDynamic) {
-        final light = s.useDynamicColor && lightDynamic != null
-            ? lightDynamic.harmonized()
-            : buildScheme(seed, Brightness.light);
-        final dark = s.useDynamicColor && darkDynamic != null
-            ? blackenIfNeeded(darkDynamic.harmonized(), s.amoled)
-            : buildScheme(seed, Brightness.dark, amoled: s.amoled);
+        final chosen = Color(s.seedColor);
+        final lightAccent = s.useDynamicColor ? lightDynamic?.primary ?? chosen : chosen;
+        final darkAccent = s.useDynamicColor ? darkDynamic?.primary ?? chosen : chosen;
         return MaterialApp(
           title: 'Expense Tracker',
           debugShowCheckedModeBanner: false,
           navigatorKey: rootNavigatorKey,
           scaffoldMessengerKey: messengerKey,
-          theme: buildTheme(light),
-          darkTheme: buildTheme(dark),
+          theme: buildTheme(lightAccent, Brightness.light),
+          darkTheme: buildTheme(darkAccent, Brightness.dark, amoled: s.amoled),
           themeMode: switch (s.themeMode) {
             AppThemeMode.system => ThemeMode.system,
             AppThemeMode.light => ThemeMode.light,

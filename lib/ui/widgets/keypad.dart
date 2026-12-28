@@ -168,7 +168,7 @@ class AmountKeypad extends StatelessWidget {
         children: [
           for (final row in _keys)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
+              padding: const EdgeInsets.symmetric(vertical: 1),
               child: Row(
                 children: [
                   for (final key in operators ? row : row.take(3))
@@ -178,13 +178,9 @@ class AmountKeypad extends StatelessWidget {
                         child: _Key(
                           label: key,
                           background: CalcController.operators.contains(key)
-                              ? scheme.secondaryContainer
-                              : key == 'back'
-                              ? scheme.surfaceContainerHighest
-                              : scheme.surfaceContainerHigh,
-                          foreground: CalcController.operators.contains(key)
-                              ? scheme.onSecondaryContainer
-                              : scheme.onSurface,
+                              ? scheme.surfaceContainerHigh
+                              : Colors.transparent,
+                          foreground: scheme.onSurface,
                           onTap: () => _press(key),
                           onLongPress: key == 'back' ? controller.clear : null,
                         ),
@@ -223,13 +219,14 @@ class _Key extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       child: SizedBox(
-        height: 52,
+        // On a short phone the keys give up some height for the categories.
+        height: MediaQuery.sizeOf(context).height < 700 ? 46 : 54,
         child: Center(
           child: label == 'back'
               ? Icon(Icons.backspace_outlined, color: foreground, size: 22)
               : Text(
                   label == '-' ? '−' : label,
-                  style: context.text.titleLarge?.copyWith(color: foreground, fontWeight: FontWeight.w600),
+                  style: context.text.headlineMedium?.copyWith(color: foreground, fontWeight: FontWeight.w500),
                 ),
         ),
       ),

@@ -200,7 +200,12 @@ class AppActions {
     if (e.isPayment) {
       final payer = e.shares.where((s) => s.paid > 0).map((s) => _name(s.personId)).join(', ');
       final payee = e.shares.where((s) => s.owed > 0).map((s) => _name(s.personId)).join(', ');
-      await _log(ActivityKind.payment, '$payer paid $payee $amount$where', expenseId: e.id, groupId: e.groupId);
+      await _log(
+        ActivityKind.payment,
+        '$payer paid ${payee == 'You' ? 'you' : payee} $amount$where',
+        expenseId: e.id,
+        groupId: e.groupId,
+      );
     } else {
       await _log(
         isNew ? ActivityKind.expenseAdded : ActivityKind.expenseEdited,
@@ -210,6 +215,40 @@ class AppActions {
         groupId: e.groupId,
       );
     }
+  }
+
+  /// Records a cost I paid for that I share equally with [friendIds].
+  Future<SharedExpense> splitEqually({
+    required String description,
+    required int amount,
+    required String currency,
+    required DateTime date,
+    required Set<String> friendIds,
+    String? groupId,
+    String? categoryId,
+    String? accountId,
+    String note = '',
+    List<String> attachmentIds = const [],
+  }) async {
+    final me = ref.read(meProvider).id;
+    final people = [me, ...friendIds];
+    final parts = splitEvenly(amount, people.length);
+    final bill = SharedExpense(
+      id: newId(),
+      groupId: groupId,
+      description: description,
+      amount: amount,
+      currency: currency,
+      date: date,
+      categoryId: categoryId,
+      shares: [for (final (i, id) in people.indexed) Share(personId: id, paid: id == me ? amount : 0, owed: parts[i])],
+      note: note,
+      attachmentIds: attachmentIds,
+      myAccountId: accountId,
+      createdAt: DateTime.now(),
+    );
+    await saveSharedExpense(bill, isNew: true);
+    return bill;
   }
 
   Future<void> deleteSharedExpense(SharedExpense e) async {

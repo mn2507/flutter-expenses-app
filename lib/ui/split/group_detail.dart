@@ -8,13 +8,13 @@ import '../../services/backup.dart';
 import '../../state/actions.dart';
 import '../../state/providers.dart';
 import '../theme.dart';
+import '../transactions/txn_form.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/files.dart';
 import 'expense_detail.dart';
 import 'group_form.dart';
 import 'settle_up.dart';
-import 'shared_expense_form.dart';
 import 'split_widgets.dart';
 
 /// Opens [GroupDetail] as a page.
@@ -81,9 +81,18 @@ class GroupDetail extends ConsumerWidget {
         ),
         floatingActionButton: FloatingActionButton.extended(
           heroTag: 'group-add-$groupId',
-          onPressed: () => openSharedExpenseForm(context, groupId: groupId),
+          onPressed: () => openTxnForm(
+            context,
+            sharing: (
+              groupId: groupId,
+              friendIds: {
+                for (final id in group.memberIds)
+                  if (id != me) id,
+              },
+            ),
+          ),
           icon: const Icon(Icons.add_rounded),
-          label: const Text('Add bill'),
+          label: const Text('Add expense'),
         ),
         body: NestedScrollView(
           headerSliverBuilder: (context, _) => [

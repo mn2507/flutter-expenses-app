@@ -6,6 +6,7 @@ import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../logic/ledger.dart';
 import '../../state/providers.dart';
+import '../more/calendar.dart';
 import '../theme.dart';
 import '../transactions/transactions_screen.dart';
 import '../widgets/adaptive.dart';
@@ -13,18 +14,23 @@ import '../widgets/common.dart';
 import '../widgets/period_bar.dart';
 import 'charts.dart';
 
-/// The Reports tab: where the money went, how it flowed and where it is
-/// heading.
+/// Insights: where the money went and how it flowed. The first cards answer
+/// what most people ask; the rest open on request.
 class ReportsScreen extends ConsumerStatefulWidget {
-  const ReportsScreen({super.key});
+  const ReportsScreen({super.key, required this.anchor});
+
+  /// A day in the month to start with.
+  final DateTime anchor;
 
   @override
   ConsumerState<ReportsScreen> createState() => _ReportsScreenState();
 }
 
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
-  PeriodSelection _period = PeriodSelection.thisMonth();
+  late PeriodSelection _period = PeriodSelection(Period.month, widget.anchor);
   TxType _kind = TxType.expense;
+  bool _allCategories = false;
+  bool _more = false;
 
   @override
   Widget build(BuildContext context) {
@@ -151,44 +157,14 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
     final cards = <Widget>[
       card(
-        'Overview',
-        Column(
-          children: [
-            Row(
-              children: [
-                stat('Income', totals.income, color: context.colors.income, before: previous?.income),
-                stat('Spent', totals.expense, color: context.colors.expense, before: previous?.expense),
-                stat('Net', totals.net, sign: true),
-              ],
-            ),
-            if (totals.income > 0) ...[
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Text('Kept', style: context.text.labelMedium?.copyWith(color: muted)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: MeterBar(value: totals.savingsRate.clamp(0, 1).toDouble(), color: context.colors.income),
-                  ),
-                  const SizedBox(width: 10),
-                  Text('${(totals.savingsRate * 100).round()}%', style: context.text.labelLarge),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-      card(
         'By category',
-        trailing: SegmentedButton<TxType>(
-          showSelectedIcon: false,
-          style: const ButtonStyle(visualDensity: VisualDensity.compact),
-          segments: const [
-            ButtonSegment(value: TxType.expense, label: Text('Spent')),
-            ButtonSegment(value: TxType.income, label: Text('Income')),
-          ],
-          selected: {_kind},
-          onSelectionChanged: (s) => setState(() => _kind = s.first),
+        trailing: SizedBox(
+          width: 180,
+          child: SlideTabs<TxType>(
+            values: const {TxType.expense: 'Spent', TxType.income: 'Income'},
+            selected: _kind,
+            onChanged: (v) => setState(() => _kind = v),
+          ),
         ),
         byCategory.isEmpty
             ? Padding(
@@ -213,7 +189,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  for (final e in byCategory)
+                  for (final e in _allCategories ? byCategory : byCategory.take(6))
                     InkWell(
                       borderRadius: BorderRadius.circular(14),
                       onTap: e.key == null
@@ -249,17 +225,52 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         ),
                       ),
                     ),
+                  if (byCategory.length > 6)
+                    TextButton(
+                      onPressed: () => setState(() => _allCategories = !_allCategories),
+                      child: Text(_allCategories ? 'Show fewer' : 'Show all ${byCategory.length}'),
+                    ),
                 ],
               ),
       ),
+      card(
+        'In and out',
+        Column(
+          children: [
+            Row(
+              children: [
+                stat('Income', totals.income, color: context.colors.income, before: previous?.income),
+                stat('Spent', totals.expense, color: context.colors.expense, before: previous?.expense),
+                stat('Net', totals.net, sign: true),
+              ],
+            ),
+            if (totals.income > 0) ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Text('Kept', style: context.text.labelMedium?.copyWith(color: muted)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: MeterBar(value: totals.savingsRate.clamp(0, 1).toDouble(), color: context.colors.income),
+                  ),
+                  const SizedBox(width: 10),
+                  Text('${(totals.savingsRate * 100).round()}%', style: context.text.labelLarge),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
       if (hasActivity)
         card(
-          'Money in and out',
+          'Day by day',
           SizedBox(
             height: 220,
             child: CashFlowBars(buckets: buckets, grain: grain, currency: fx.base),
           ),
         ),
+    ];
+    final more = <Widget>[
       if (hasActivity)
         card(
           'Spending pace',
@@ -322,7 +333,17 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     ];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Reports')),
+      appBar: AppBar(
+        title: const Text('Insights'),
+        actions: [
+          IconButton(
+            tooltip: 'Calendar',
+            icon: const Icon(Icons.calendar_month_rounded),
+            onPressed: () => openPage<void>(context, const CalendarScreen()),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
       body: Column(
         children: [
           Padding(
@@ -331,8 +352,26 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
           Expanded(
             child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset(context)),
-              child: ColumnsLayout(minColumnWidth: 380, children: [for (final (i, c) in cards.indexed) c.entrance(i)]),
+              padding: EdgeInsets.fromLTRB(16, 4, 16, MediaQuery.paddingOf(context).bottom + 32),
+              child: Column(
+                children: [
+                  ColumnsLayout(
+                    minColumnWidth: 380,
+                    children: [
+                      for (final (i, c) in [...cards, if (_more) ...more].indexed) c.entrance(i),
+                    ],
+                  ),
+                  if (more.isNotEmpty && !_more)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: TextButton.icon(
+                        onPressed: () => setState(() => _more = true),
+                        icon: const Icon(Icons.expand_more_rounded),
+                        label: const Text('More charts'),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ],

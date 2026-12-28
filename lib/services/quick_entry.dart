@@ -28,6 +28,10 @@ abstract final class QuickEntry {
   static const _androidWidgets = ['QuickAddWidgetProvider', 'AddButtonWidgetProvider'];
   static const _iosWidget = 'ExpenseWidgets';
 
+  /// The full class name of a widget. It holds even when the app is installed
+  /// under another application id.
+  static String androidClass(String name) => 'com.example.expense_tracker.$name';
+
   /// How many one-tap repeats a widget has room for.
   static const widgetRepeats = 3;
 
@@ -124,7 +128,7 @@ abstract final class QuickEntry {
         await HomeWidget.saveWidgetData<String>('repeat${i}_amount', repeat?.amount);
       }
       for (final name in _androidWidgets) {
-        await HomeWidget.updateWidget(androidName: name, iOSName: _iosWidget);
+        await HomeWidget.updateWidget(qualifiedAndroidName: androidClass(name), iOSName: _iosWidget);
       }
     } catch (e) {
       debugPrint('Could not update widgets: $e');

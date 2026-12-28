@@ -12,29 +12,24 @@ import '../services/quick_entry.dart';
 import '../state/actions.dart';
 import '../state/providers.dart';
 import 'app_keys.dart';
-import 'home/dashboard.dart';
-import 'more/more_screen.dart';
+import 'home/home_screen.dart';
 import 'nav.dart';
-import 'reports/reports_screen.dart';
 import 'scan/scan_receipt.dart';
-import 'split/shared_expense_form.dart';
 import 'split/split_screen.dart';
 import 'theme.dart';
-import 'transactions/transactions_screen.dart';
 import 'transactions/txn_form.dart';
+import 'wallet/wallet_screen.dart';
 import 'widgets/adaptive.dart';
 import 'widgets/common.dart';
 
 const _destinations = [
   (AppTab.home, Icons.home_outlined, Icons.home_rounded, 'Home'),
-  (AppTab.transactions, Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'Activity'),
-  (AppTab.split, Icons.call_split_rounded, Icons.call_split_rounded, 'Split'),
-  (AppTab.reports, Icons.insights_outlined, Icons.insights_rounded, 'Reports'),
-  (AppTab.more, Icons.grid_view_outlined, Icons.grid_view_rounded, 'More'),
+  (AppTab.friends, Icons.people_outline_rounded, Icons.people_rounded, 'Friends'),
+  (AppTab.wallet, Icons.account_balance_wallet_outlined, Icons.account_balance_wallet_rounded, 'Wallet'),
 ];
 
-/// The frame around the five tabs: a bottom bar on phones, a side rail on
-/// tablets, unfolded foldables and desktops.
+/// The frame around the three tabs and the Add button: a bar at the bottom on
+/// phones, a rail at the side on tablets, unfolded foldables and desktops.
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
 
@@ -139,7 +134,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       case QuickKind.scan:
         startScanFlow(context, ref);
       case QuickKind.split:
-        openSharedExpenseForm(context);
+        _addThenLeave(TxType.expense, split: true);
       case QuickKind.repeat:
         final source = ref.read(transactionsProvider).where((t) => t.id == link.id).firstOrNull;
         if (source == null) {
@@ -167,17 +162,15 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   /// Opens the add screen for a quick entry. Once the entry is saved the app
   /// steps aside, where the device allows it, so the user is back where they
   /// came from.
-  Future<void> _addThenLeave(TxType type) async {
-    final txn = await openTxnForm(context, type: type);
-    if (txn != null && mounted) await QuickEntry.leave(savedMessage(ref, txn));
+  Future<void> _addThenLeave(TxType type, {bool split = false}) async {
+    final saved = await openTxnForm(context, type: type, split: split);
+    if (saved != null) await QuickEntry.leave(saved);
   }
 
   Widget _screen(AppTab tab) => switch (tab) {
-    AppTab.home => const Dashboard(),
-    AppTab.transactions => const TransactionsScreen(),
-    AppTab.split => const SplitScreen(),
-    AppTab.reports => const ReportsScreen(),
-    AppTab.more => const MoreScreen(),
+    AppTab.home => const HomeScreen(),
+    AppTab.friends => const SplitScreen(),
+    AppTab.wallet => const WalletScreen(),
   };
 
   @override
@@ -187,7 +180,6 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     ref.listen(transactionsProvider, (_, _) => _updateWidgets());
     ref.listen(settingsProvider.select((s) => s.hideAmounts), (_, _) => _updateWidgets());
 
-    final onSplit = tab == AppTab.split;
     void select(int i) {
       tapFeedback(ref);
       ref.read(tabProvider.notifier).go(_destinations[i].$1);
@@ -197,48 +189,18 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       index: tab.index,
       children: [for (final t in AppTab.values) _visited.contains(t) ? _screen(t) : const SizedBox.shrink()],
     );
+    // Adding from the Friends tab starts by asking who shares the cost.
+    final split = tab == AppTab.friends;
 
     final Widget content;
     if (isCompact(context)) {
       content = Scaffold(
         body: body,
-        // The add button grows into the form it opens.
-        floatingActionButton: OpenContainer<void>(
-          useRootNavigator: true,
-          transitionType: ContainerTransitionType.fadeThrough,
-          transitionDuration: const Duration(milliseconds: 420),
-          closedElevation: 6,
-          openElevation: 0,
-          closedColor: context.scheme.primaryContainer,
-          openColor: context.scheme.surface,
-          middleColor: context.scheme.surface,
-          closedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          closedBuilder: (context, open) => Tooltip(
-            message: onSplit ? 'Add a shared bill' : 'Add a transaction',
-            child: SizedBox(
-              width: 60,
-              height: 60,
-              child: Icon(
-                onSplit ? Icons.call_split_rounded : Icons.add_rounded,
-                color: context.scheme.onPrimaryContainer,
-                size: 28,
-              ),
-            ),
-          ),
-          openBuilder: (context, close) => onSplit ? const SharedExpenseForm() : const TxnForm(),
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: tab.index,
-          onDestinationSelected: select,
-          destinations: [
-            for (final (_, icon, selected, label) in _destinations)
-              NavigationDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: label),
-          ],
-        ),
+        bottomNavigationBar: _BottomBar(selected: tab.index, onSelect: select, split: split),
       );
     } else {
       final extended = MediaQuery.sizeOf(context).width >= 1240;
-      void add() => onSplit ? openSharedExpenseForm(context) : openTxnForm(context);
+      void add() => openTxnForm(context, split: split);
       content = Scaffold(
         body: Row(
           children: [
@@ -246,30 +208,35 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
               right: false,
               child: NavigationRail(
                 extended: extended,
+                minExtendedWidth: 200,
+                minWidth: 88,
                 selectedIndex: tab.index,
                 onDestinationSelected: select,
                 labelType: extended ? NavigationRailLabelType.none : NavigationRailLabelType.all,
                 leading: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  padding: const EdgeInsets.symmetric(vertical: 16),
                   child: extended
                       ? FloatingActionButton.extended(
                           heroTag: 'rail-add',
-                          elevation: 0,
                           onPressed: add,
                           icon: const Icon(Icons.add_rounded),
-                          label: Text(onSplit ? 'Add bill' : 'Add'),
+                          label: const Text('Add'),
                         )
                       : FloatingActionButton(
                           heroTag: 'rail-add',
-                          elevation: 0,
-                          tooltip: onSplit ? 'Add a shared bill' : 'Add a transaction',
+                          tooltip: 'Add',
                           onPressed: add,
-                          child: const Icon(Icons.add_rounded),
+                          child: const Icon(Icons.add_rounded, size: 28),
                         ),
                 ),
                 destinations: [
                   for (final (_, icon, selected, label) in _destinations)
-                    NavigationRailDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: Text(label)),
+                    NavigationRailDestination(
+                      icon: Icon(icon),
+                      selectedIcon: Icon(selected),
+                      label: Text(label),
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                    ),
                 ],
               ),
             ),
@@ -286,6 +253,121 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
         if (!didPop) ref.read(tabProvider.notifier).go(AppTab.home);
       },
       child: content,
+    );
+  }
+}
+
+/// The three tabs and, in thumb's reach, the Add button. It is part of the bar
+/// rather than floating over the page, so it never covers an amount.
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({required this.selected, required this.onSelect, required this.split});
+
+  final int selected;
+  final ValueChanged<int> onSelect;
+  final bool split;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.scheme.surfaceContainerLow,
+          border: Border(top: BorderSide(color: context.scheme.outlineVariant.withValues(alpha: 0.5))),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
+            child: Row(
+              children: [
+                for (final (i, (_, icon, selectedIcon, label)) in _destinations.indexed)
+                  Expanded(
+                    child: _BarItem(
+                      icon: i == selected ? selectedIcon : icon,
+                      label: label,
+                      selected: i == selected,
+                      onTap: () => onSelect(i),
+                    ),
+                  ),
+                const SizedBox(width: 8),
+                // The button grows into the screen it opens.
+                OpenContainer<String>(
+                  useRootNavigator: true,
+                  transitionType: ContainerTransitionType.fadeThrough,
+                  transitionDuration: const Duration(milliseconds: 380),
+                  closedElevation: 0,
+                  openElevation: 0,
+                  closedColor: colors.accent,
+                  middleColor: context.scheme.surface,
+                  openColor: context.scheme.surface,
+                  closedShape: const StadiumBorder(),
+                  closedBuilder: (context, _) => SizedBox(
+                    height: 56,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 0, 24, 0),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add_rounded, color: colors.onAccent, size: 26),
+                          const SizedBox(width: 6),
+                          Text('Add', style: context.text.titleMedium?.copyWith(color: colors.onAccent)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  openBuilder: (context, _) => TxnForm(split: split),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BarItem extends StatelessWidget {
+  const _BarItem({required this.icon, required this.label, required this.selected, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? context.scheme.onSurface : context.scheme.onSurfaceVariant;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkResponse(
+        onTap: onTap,
+        radius: 44,
+        child: SizedBox(
+          height: 56,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedScale(
+                scale: selected ? 1.08 : 1,
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutBack,
+                child: Icon(icon, color: color, size: 25),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                style: context.text.labelMedium?.copyWith(
+                  color: color,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

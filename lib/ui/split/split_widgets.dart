@@ -27,7 +27,7 @@ class BalanceLines extends StatelessWidget {
   Widget build(BuildContext context) {
     final base = style ?? context.text.labelLarge;
     if (balances.isEmpty) {
-      return Text('settled up', style: base?.copyWith(color: context.scheme.onSurfaceVariant));
+      return Text('settled', style: context.text.labelMedium?.copyWith(color: context.scheme.onSurfaceVariant));
     }
     return Column(
       crossAxisAlignment: align,
@@ -101,7 +101,7 @@ class BillTile extends ConsumerWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  '$from paid $to ${ref.watch(settingsProvider.select((s) => s.hideAmounts)) ? hiddenAmount : formatMoney(bill.amount, bill.currency)}',
+                  '$from paid ${to == 'You' ? 'you' : to} ${ref.watch(settingsProvider.select((s) => s.hideAmounts)) ? hiddenAmount : formatMoney(bill.amount, bill.currency)}',
                   style: context.text.bodyMedium?.copyWith(color: muted),
                 ),
               ),

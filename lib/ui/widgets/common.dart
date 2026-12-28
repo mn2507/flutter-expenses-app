@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/catalog.dart';
+import '../../core/currencies.dart';
 import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
@@ -81,8 +82,59 @@ class MoneyText extends ConsumerWidget {
   }
 }
 
-/// A small outlined button for one option of an entry, such as its account
-/// or date. Shaped like the app's chips, and its label shortens when squeezed.
+/// The one large amount on a screen, with its currency symbol and decimals set
+/// smaller so the whole number stands out. Counts smoothly to new values.
+class BigMoney extends ConsumerWidget {
+  const BigMoney(this.amount, this.currency, {super.key, this.size = 52, this.color});
+
+  final int amount;
+  final String currency;
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final style = context.text.displayMedium!.copyWith(fontSize: size, height: 1.1, color: color);
+    if (ref.watch(settingsProvider.select((s) => s.hideAmounts))) return Text(hiddenAmount, style: style);
+    final decimals = currencyOf(currency).decimals;
+    final small = TextStyle(
+      fontSize: size * 0.54,
+      letterSpacing: 0,
+      color: (color ?? context.scheme.onSurface).withValues(alpha: 0.62),
+    );
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: amount.toDouble()),
+        duration: const Duration(milliseconds: 700),
+        curve: Curves.easeOutCubic,
+        builder: (context, value, _) {
+          final text = formatMoney(value.round(), currency);
+          final first = text.indexOf(RegExp(r'\d'));
+          final last = text.lastIndexOf(RegExp(r'\d')) + 1;
+          final whole = decimals == 0 ? last : last - decimals - 1;
+          final before = text.substring(0, first);
+          return Text.rich(
+            TextSpan(
+              style: style,
+              children: [
+                TextSpan(text: before.length > 1 ? '$before ' : before, style: small),
+                TextSpan(text: text.substring(first, whole)),
+                TextSpan(text: text.substring(whole), style: small),
+              ],
+            ),
+            maxLines: 1,
+            softWrap: false,
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A small button for one option of an entry, such as its account or date.
+/// Its label says what is chosen now, and shortens when squeezed.
 class OptionPill extends StatelessWidget {
   const OptionPill({
     super.key,
@@ -91,6 +143,7 @@ class OptionPill extends StatelessWidget {
     required this.tooltip,
     required this.onTap,
     this.iconColor,
+    this.active = false,
   });
 
   final IconData icon;
@@ -99,21 +152,28 @@ class OptionPill extends StatelessWidget {
   final VoidCallback onTap;
   final Color? iconColor;
 
+  /// Tinted, because the choice differs from what most entries use.
+  final bool active;
+
   @override
   Widget build(BuildContext context) => Tooltip(
     message: tooltip,
     child: Material(
-      color: Colors.transparent,
-      shape: StadiumBorder(side: BorderSide(color: context.scheme.outlineVariant)),
+      color: active ? context.scheme.primaryContainer : context.scheme.surfaceContainerLow,
+      shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 18, color: iconColor ?? context.scheme.onSurfaceVariant),
+              Icon(
+                icon,
+                size: 18,
+                color: active ? context.scheme.onPrimaryContainer : iconColor ?? context.scheme.onSurfaceVariant,
+              ),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.labelLarge),
@@ -124,6 +184,65 @@ class OptionPill extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// A few choices side by side with a thumb that slides to the chosen one.
+class SlideTabs<T> extends StatelessWidget {
+  const SlideTabs({super.key, required this.values, required this.selected, required this.onChanged});
+
+  final Map<T, String> values;
+  final T selected;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final index = values.keys.toList().indexOf(selected);
+    return Container(
+      height: 42,
+      padding: const EdgeInsets.all(4),
+      decoration: ShapeDecoration(color: context.scheme.surfaceContainerHigh, shape: const StadiumBorder()),
+      child: Stack(
+        children: [
+          AnimatedAlign(
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment(values.length < 2 ? 0 : index * 2 / (values.length - 1) - 1, 0),
+            child: FractionallySizedBox(
+              widthFactor: 1 / values.length,
+              heightFactor: 1,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(color: context.scheme.primary, shape: const StadiumBorder()),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              for (final e in values.entries)
+                Expanded(
+                  child: Semantics(
+                    selected: e.key == selected,
+                    button: true,
+                    child: InkWell(
+                      customBorder: const StadiumBorder(),
+                      onTap: () => onChanged(e.key),
+                      child: Center(
+                        child: AnimatedDefaultTextStyle(
+                          duration: const Duration(milliseconds: 200),
+                          style: context.text.labelLarge!.copyWith(
+                            color: e.key == selected ? context.scheme.onPrimary : context.scheme.onSurfaceVariant,
+                          ),
+                          child: Text(e.value, maxLines: 1, softWrap: false),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// A round colored badge with an icon, used for categories and accounts.
@@ -547,8 +666,8 @@ Future<String?> promptText(
   );
 }
 
-/// Bottom padding that keeps the last list item clear of the floating
-/// action button and the system navigation area.
+/// Bottom padding that keeps the last list item clear of a page's floating
+/// button and the system navigation area.
 double bottomInset(BuildContext context) => MediaQuery.paddingOf(context).bottom + 96;
 
 /// Color and label for a set of friend balances.
