@@ -74,7 +74,7 @@ iOS needs a Mac with Xcode. The widgets and receipt scanning need a few manual s
 
 ## Before publishing
 
-- The app id is `dev.mutwo.whalespend` on Android and iOS. It can't change once the app is in a store.
+- The app id is `com.whalespend.app` on Android and iOS. It can't change once the app is in a store.
 - Android release builds use the permanent signing key when `android/key.properties` points to it, and the debug key
   otherwise. See [docs/google-drive-sync.md](docs/google-drive-sync.md).
 - Exchange rates come from the free [ExchangeRate-API](https://www.exchangerate-api.com) open endpoint, which asks

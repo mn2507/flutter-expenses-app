@@ -25,7 +25,7 @@ android {
 
     defaultConfig {
         // Never change this after publishing: stores and Google sign-in know the app by it.
-        applicationId = "dev.mutwo.whalespend"
+        applicationId = "com.whalespend.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

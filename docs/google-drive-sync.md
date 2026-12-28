@@ -22,7 +22,7 @@ copies on their devices stay.
 Google ties sign-in to three things, so they should not change:
 
 - the web address, `whalespend.mutwo.dev`, set in `server/cloudflare.config.ts`
-- the app id, `dev.mutwo.whalespend`
+- the app id, `com.whalespend.app`
 - the permanent Android signing key. It is not in git. Put `whalespend.jks` and `key.properties` in `android/` before
   building. SHA-1: `37:FB:61:A2:A9:2F:63:EA:46:33:00:59:2D:90:0C:B9:07:60:EF:80`. If Google Play signs the app, add an
   Android client for the SHA-1 it shows as well.

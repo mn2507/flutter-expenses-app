@@ -16,7 +16,7 @@ Already in the project:
 
 1. Run `flutter pub get`, then open `ios/Runner.xcworkspace` in Xcode.
 2. Select the **Runner** target, then **Signing & Capabilities**.
-3. Choose your team. The bundle id is `dev.mutwo.whalespend`.
+3. Choose your team. The bundle id is `com.whalespend.app`.
 
 ## 2. Receipt text recognition
 
@@ -40,7 +40,7 @@ Group so the app can hand it today's figures.
 3. Delete the Swift files Xcode generated in the `ExpenseWidgets` group, then add
    `ios/WidgetSources/ExpenseWidgets.swift` to the `ExpenseWidgets` target.
 4. Select the **Runner** target, **Signing & Capabilities**, **+ Capability**, **App Groups**, and add
-   `group.dev.mutwo.whalespend`. Do the same for the **ExpenseWidgets** target.
+   `group.com.whalespend.app`. Do the same for the **ExpenseWidgets** target.
 5. If you use a different group id, change it in both places it is written:
    `appGroup` in `ios/WidgetSources/ExpenseWidgets.swift` and `iosAppGroup` in `lib/services/quick_entry.dart`.
 
