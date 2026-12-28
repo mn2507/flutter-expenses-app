@@ -83,7 +83,7 @@ class AccountsScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Net worth', style: context.text.labelLarge?.copyWith(color: muted)),
+                        Text('Total balance', style: context.text.labelLarge?.copyWith(color: muted)),
                         MoneyText(assets + debts, fx.base, style: context.text.headlineMedium, animate: true),
                         const SizedBox(height: 12),
                         Row(

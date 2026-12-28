@@ -92,6 +92,12 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
   Uint8List? _pendingPhoto;
   bool _saving = false;
 
+  /// The parts of the form a plain bill (you paid, split equally, today) does
+  /// not need. They open when asked for, or when the bill already uses them.
+  bool _showPaidBy = false;
+  bool _showSplit = false;
+  bool _showDetails = false;
+
   bool get _isEdit => widget.existing != null;
 
   String get _me => ref.read(meProvider).id;
@@ -163,7 +169,18 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
       }
     }
     _amountText.addListener(() => setState(() {}));
+    _showDetails = _note.text.isNotEmpty || _attachments.isNotEmpty || _pendingPhoto != null;
   }
+
+  /// How the split reads in the summary line: "Paid by you and split equally".
+  String get _splitPhrase => switch (_method) {
+    SplitMethod.equal => 'equally',
+    SplitMethod.exact => 'by exact amounts',
+    SplitMethod.percent => 'by percentages',
+    SplitMethod.shares => 'by shares',
+    SplitMethod.adjustment => 'with adjustments',
+    SplitMethod.itemized => 'by item',
+  };
 
   @override
   void dispose() {
@@ -408,6 +425,9 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
     final split = _split;
     final problem = _problem;
     final myIndex = _people.indexOf(_me);
+    // A part stays open while the bill uses it, so nothing typed is ever hidden.
+    final paidByOpen = _showPaidBy || _payer != _me;
+    final splitOpen = _showSplit || _method != SplitMethod.equal || _people.any((id) => !_included.contains(id));
     final myNet = (_paid[_me] ?? 0) - (myIndex < 0 ? 0 : split.owed[myIndex]);
 
     return Scaffold(
@@ -523,166 +543,212 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
                   ),
                   const SizedBox(height: 20),
 
-                  // Who paid.
-                  Text('Paid by', style: context.text.titleMedium),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      for (final id in _people)
-                        ChoiceChip(
-                          avatar: PersonAvatar(people[id], size: 24),
-                          label: Text(_name(id)),
-                          selected: _payer == id,
-                          onSelected: (_) => setState(() => _payer = id),
+                  // Who paid and how it is split, in one line. Most bills never change it.
+                  Panel(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        Text('Paid by', style: context.text.bodyLarge),
+                        ActionChip(
+                          label: Text(
+                            _payer == null
+                                ? 'several people'
+                                : _payer == _me
+                                ? 'you'
+                                : _name(_payer!),
+                          ),
+                          tooltip: 'Change who paid',
+                          onPressed: () => setState(() => _showPaidBy = !_showPaidBy),
                         ),
-                      ChoiceChip(
-                        avatar: const Icon(Icons.group_rounded, size: 18),
-                        label: const Text('Several people'),
-                        selected: _payer == null,
-                        onSelected: (_) => setState(() => _payer = null),
-                      ),
-                    ],
-                  ),
-                  if (_payer == null) ...[
-                    const SizedBox(height: 8),
-                    for (final id in _people)
-                      _PersonRow(
-                        person: people[id],
-                        name: _name(id),
-                        trailing: _NumberField(controller: _paidInput(id), prefix: c.symbol, hint: '0'),
-                      ),
-                    if (_paidProblem != null && _amount > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(_paidProblem!, style: TextStyle(color: context.scheme.error)),
-                      ),
-                  ],
-                  const SizedBox(height: 20),
-
-                  // How it is split.
-                  Text('Split', style: context.text.titleMedium),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 40,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: SplitMethod.values.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (context, i) {
-                        final m = SplitMethod.values[i];
-                        return ChoiceChip(
-                          label: Text(m.label),
-                          selected: _method == m,
-                          onSelected: (_) => _setMethod(m),
-                        );
-                      },
+                        Text('and split', style: context.text.bodyLarge),
+                        ActionChip(
+                          label: Text(_splitPhrase),
+                          tooltip: 'Change how it is split',
+                          onPressed: () => setState(() => _showSplit = !_showSplit),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(_method.hint, style: context.text.bodySmall?.copyWith(color: context.scheme.onSurfaceVariant)),
-                  const SizedBox(height: 8),
-                  if (_method == SplitMethod.itemized)
-                    _itemsEditor(context, people)
-                  else
-                    for (final (i, id) in _people.indexed)
-                      _PersonRow(
-                        person: people[id],
-                        name: _name(id),
-                        subtitle: _amount > 0 && _method != SplitMethod.exact
-                            ? formatMoney(split.owed[i], _currency)
-                            : null,
-                        dimmed: _method == SplitMethod.equal && !_included.contains(id),
-                        trailing: switch (_method) {
-                          SplitMethod.equal => Checkbox(
-                            value: _included.contains(id),
-                            onChanged: (v) => setState(() => (v ?? false) ? _included.add(id) : _included.remove(id)),
+                  if (paidByOpen) ...[
+                    const SizedBox(height: 16),
+                    Text('Paid by', style: context.text.titleMedium),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        for (final id in _people)
+                          ChoiceChip(
+                            avatar: PersonAvatar(people[id], size: 24),
+                            label: Text(_name(id)),
+                            selected: _payer == id,
+                            onSelected: (_) => setState(() => _payer = id),
                           ),
-                          SplitMethod.exact => _NumberField(controller: _input(id), prefix: c.symbol, hint: '0'),
-                          SplitMethod.percent => _NumberField(controller: _input(id), suffix: '%', hint: '0'),
-                          SplitMethod.shares => _Stepper(
-                            value: (parseDecimal(_input(id).text) ?? 0).round(),
-                            onChanged: (v) => setState(() => _input(id).text = '$v'),
-                          ),
-                          SplitMethod.adjustment => _NumberField(
-                            controller: _input(id),
-                            prefix: '+${c.symbol}',
-                            hint: '0',
-                          ),
-                          SplitMethod.itemized => const SizedBox.shrink(),
+                        ChoiceChip(
+                          avatar: const Icon(Icons.group_rounded, size: 18),
+                          label: const Text('Several people'),
+                          selected: _payer == null,
+                          onSelected: (_) => setState(() => _payer = null),
+                        ),
+                      ],
+                    ),
+                    if (_payer == null) ...[
+                      const SizedBox(height: 8),
+                      for (final id in _people)
+                        _PersonRow(
+                          person: people[id],
+                          name: _name(id),
+                          trailing: _NumberField(controller: _paidInput(id), prefix: c.symbol, hint: '0'),
+                        ),
+                      if (_paidProblem != null && _amount > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(_paidProblem!, style: TextStyle(color: context.scheme.error)),
+                        ),
+                    ],
+                  ],
+                  if (splitOpen) ...[
+                    const SizedBox(height: 16),
+
+                    // How it is split.
+                    Text('Split', style: context.text.titleMedium),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 40,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: SplitMethod.values.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (context, i) {
+                          final m = SplitMethod.values[i];
+                          return ChoiceChip(
+                            label: Text(m.label),
+                            selected: _method == m,
+                            onSelected: (_) => _setMethod(m),
+                          );
                         },
                       ),
-                  if (_method == SplitMethod.itemized && _amount > 0 && split.ok) ...[
+                    ),
+                    const SizedBox(height: 6),
+                    Text(_method.hint, style: context.text.bodySmall?.copyWith(color: context.scheme.onSurfaceVariant)),
                     const SizedBox(height: 8),
-                    for (final (i, id) in _people.indexed)
-                      _PersonRow(
-                        person: people[id],
-                        name: _name(id),
-                        trailing: MoneyText(
-                          split.owed[i],
-                          _currency,
-                          style: context.text.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+                    if (_method == SplitMethod.itemized)
+                      _itemsEditor(context, people)
+                    else
+                      for (final (i, id) in _people.indexed)
+                        _PersonRow(
+                          person: people[id],
+                          name: _name(id),
+                          subtitle: _amount > 0 && _method != SplitMethod.exact
+                              ? formatMoney(split.owed[i], _currency)
+                              : null,
+                          dimmed: _method == SplitMethod.equal && !_included.contains(id),
+                          trailing: switch (_method) {
+                            SplitMethod.equal => Checkbox(
+                              value: _included.contains(id),
+                              onChanged: (v) => setState(() => (v ?? false) ? _included.add(id) : _included.remove(id)),
+                            ),
+                            SplitMethod.exact => _NumberField(controller: _input(id), prefix: c.symbol, hint: '0'),
+                            SplitMethod.percent => _NumberField(controller: _input(id), suffix: '%', hint: '0'),
+                            SplitMethod.shares => _Stepper(
+                              value: (parseDecimal(_input(id).text) ?? 0).round(),
+                              onChanged: (v) => setState(() => _input(id).text = '$v'),
+                            ),
+                            SplitMethod.adjustment => _NumberField(
+                              controller: _input(id),
+                              prefix: '+${c.symbol}',
+                              hint: '0',
+                            ),
+                            SplitMethod.itemized => const SizedBox.shrink(),
+                          },
                         ),
-                      ),
+                    if (_method == SplitMethod.itemized && _amount > 0 && split.ok) ...[
+                      const SizedBox(height: 8),
+                      for (final (i, id) in _people.indexed)
+                        _PersonRow(
+                          person: people[id],
+                          name: _name(id),
+                          trailing: MoneyText(
+                            split.owed[i],
+                            _currency,
+                            style: context.text.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                    ],
                   ],
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 12),
 
                   // Everything else.
-                  FieldTile(
-                    icon: Icons.event_rounded,
-                    label: 'Date',
-                    value: friendlyDay(_date),
-                    onTap: () async {
-                      final d = await pickDate(context, _date);
-                      if (d != null) setState(() => _date = d);
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  FieldTile(
-                    icon: Icons.account_balance_wallet_rounded,
-                    label: 'Record in my accounts',
-                    value: ref.watch(accountMapProvider)[_myAccountId]?.name ?? 'Do not record',
-                    onTap: _pickMyAccount,
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _note,
-                    textCapitalization: TextCapitalization.sentences,
-                    minLines: 1,
-                    maxLines: 3,
-                    decoration: const InputDecoration(hintText: 'Note', prefixIcon: Icon(Icons.notes_rounded)),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      for (final id in _attachments)
-                        AttachmentThumb(
-                          id,
-                          onRemove: () => setState(() => _attachments = [..._attachments]..remove(id)),
-                        ),
-                      if (_pendingPhoto != null)
-                        GestureDetector(
-                          onTap: () => showPhoto(context, _pendingPhoto!),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: Image.memory(_pendingPhoto!, width: 72, height: 72, fit: BoxFit.cover),
-                          ),
-                        ),
-                      ActionChip(
-                        avatar: const Icon(Icons.add_a_photo_rounded, size: 18),
-                        label: const Text('Add receipt photo'),
-                        onPressed: () async {
-                          final bytes = await pickPhoto(context);
-                          if (bytes == null) return;
-                          final id = await ref.read(actionsProvider).saveAttachment(bytes);
-                          if (mounted) setState(() => _attachments = [..._attachments, id]);
+                      OptionPill(
+                        icon: Icons.event_rounded,
+                        label: friendlyDay(_date),
+                        tooltip: 'Date',
+                        onTap: () async {
+                          final d = await pickDate(context, _date);
+                          if (d != null) setState(() => _date = d);
                         },
+                      ),
+                      const SizedBox(width: 8),
+                      OptionPill(
+                        icon: _showDetails ? Icons.expand_less_rounded : Icons.edit_note_rounded,
+                        label: 'Details',
+                        tooltip: _showDetails ? 'Hide the details' : 'Note, receipt photo and which account',
+                        onTap: () => setState(() => _showDetails = !_showDetails),
                       ),
                     ],
                   ),
+                  if (_showDetails) ...[
+                    const SizedBox(height: 12),
+                    FieldTile(
+                      icon: Icons.account_balance_wallet_rounded,
+                      label: 'Record in my accounts',
+                      value: ref.watch(accountMapProvider)[_myAccountId]?.name ?? 'Do not record',
+                      onTap: _pickMyAccount,
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _note,
+                      textCapitalization: TextCapitalization.sentences,
+                      minLines: 1,
+                      maxLines: 3,
+                      decoration: const InputDecoration(hintText: 'Note', prefixIcon: Icon(Icons.notes_rounded)),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        for (final id in _attachments)
+                          AttachmentThumb(
+                            id,
+                            onRemove: () => setState(() => _attachments = [..._attachments]..remove(id)),
+                          ),
+                        if (_pendingPhoto != null)
+                          GestureDetector(
+                            onTap: () => showPhoto(context, _pendingPhoto!),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: Image.memory(_pendingPhoto!, width: 72, height: 72, fit: BoxFit.cover),
+                            ),
+                          ),
+                        ActionChip(
+                          avatar: const Icon(Icons.add_a_photo_rounded, size: 18),
+                          label: const Text('Add receipt photo'),
+                          onPressed: () async {
+                            final bytes = await pickPhoto(context);
+                            if (bytes == null) return;
+                            final id = await ref.read(actionsProvider).saveAttachment(bytes);
+                            if (mounted) setState(() => _attachments = [..._attachments, id]);
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),

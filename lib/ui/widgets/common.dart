@@ -81,6 +81,51 @@ class MoneyText extends ConsumerWidget {
   }
 }
 
+/// A small outlined button for one option of an entry, such as its account
+/// or date. Shaped like the app's chips, and its label shortens when squeezed.
+class OptionPill extends StatelessWidget {
+  const OptionPill({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.onTap,
+    this.iconColor,
+  });
+
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final VoidCallback onTap;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: Material(
+      color: Colors.transparent,
+      shape: StadiumBorder(side: BorderSide(color: context.scheme.outlineVariant)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: iconColor ?? context.scheme.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.labelLarge),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// A round colored badge with an icon, used for categories and accounts.
 class IconBadge extends StatelessWidget {
   const IconBadge({super.key, required this.icon, required this.color, this.size = 44});

@@ -23,7 +23,8 @@ import '../transactions/txn_tile.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 
-/// The Home tab: the whole picture on one screen.
+/// The Home tab: the balance, the ways to add, what was just added, then
+/// how the month is going.
 class Dashboard extends ConsumerWidget {
   const Dashboard({super.key});
 
@@ -99,7 +100,7 @@ class Dashboard extends ConsumerWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Net worth',
+                    'Total balance',
                     style: context.text.labelLarge?.copyWith(color: colors.onHero.withValues(alpha: 0.8)),
                   ),
                 ),
@@ -129,22 +130,14 @@ class Dashboard extends ConsumerWidget {
                 style: context.text.displaySmall?.copyWith(color: colors.onHero),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
+            Text('This month', style: context.text.labelMedium?.copyWith(color: colors.onHero.withValues(alpha: 0.8))),
+            const SizedBox(height: 8),
             Row(
               children: [
-                _HeroStat(
-                  icon: Icons.south_west_rounded,
-                  label: 'Income this month',
-                  amount: totals.income,
-                  currency: fx.base,
-                ),
+                _HeroStat(icon: Icons.south_west_rounded, label: 'Income', amount: totals.income, currency: fx.base),
                 const SizedBox(width: 12),
-                _HeroStat(
-                  icon: Icons.north_east_rounded,
-                  label: 'Spent this month',
-                  amount: totals.expense,
-                  currency: fx.base,
-                ),
+                _HeroStat(icon: Icons.north_east_rounded, label: 'Spent', amount: totals.expense, currency: fx.base),
               ],
             ),
           ],
@@ -188,7 +181,125 @@ class Dashboard extends ConsumerWidget {
       ],
     );
 
+    // What was just added comes first, then where the month stands, then the rest.
     final sections = <Widget>[
+      Panel(
+        padding: const EdgeInsets.fromLTRB(8, 18, 8, 8),
+        child: Column(
+          children: [
+            SectionTitle(
+              'Recent',
+              action: 'See all',
+              onAction: () => ref.read(tabProvider.notifier).go(AppTab.transactions),
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
+            ),
+            if (txns.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  'Your latest transactions show here. Tap + to add the first one.',
+                  style: TextStyle(color: muted),
+                  textAlign: TextAlign.center,
+                ),
+              )
+            else
+              for (final t in txns.take(5)) TxnTile(t, showDate: true, onTap: () => openTxn(context, t)),
+          ],
+        ),
+      ),
+
+      if (byCategory.isNotEmpty)
+        Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SectionTitle(
+                'Spending this month',
+                action: 'Reports',
+                onAction: () => ref.read(tabProvider.notifier).go(AppTab.reports),
+              ),
+              Row(
+                children: [
+                  Donut(
+                    size: 148,
+                    currency: fx.base,
+                    centerLabel: 'Spent',
+                    slices: [
+                      for (final e in byCategory)
+                        DonutSlice(
+                          label: categories[e.key]?.name ?? 'Uncategorized',
+                          value: e.value,
+                          color: Color(categories[e.key]?.color ?? 0xFF94A3B8),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(width: 18),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        for (final e in byCategory.take(5))
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 10,
+                                  height: 10,
+                                  decoration: BoxDecoration(
+                                    color: Color(categories[e.key]?.color ?? 0xFF94A3B8),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    categories[e.key]?.name ?? 'Uncategorized',
+                                    style: context.text.bodySmall,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                MoneyText(e.value, fx.base, compact: true, style: context.text.labelMedium),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+      if (budgets.isNotEmpty)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SectionTitle('Budgets', action: 'See all', onAction: () => openPage<void>(context, const BudgetsScreen())),
+            for (final (i, s) in budgets.take(3).indexed) ...[
+              if (i > 0) const SizedBox(height: 10),
+              BudgetCard(s, dense: true),
+            ],
+          ],
+        ),
+
+      if (upcoming.isNotEmpty)
+        Panel(
+          padding: const EdgeInsets.fromLTRB(18, 18, 10, 8),
+          child: Column(
+            children: [
+              SectionTitle(
+                'Coming up',
+                action: 'See all',
+                onAction: () => openPage<void>(context, const RecurringScreen()),
+                padding: const EdgeInsets.only(right: 8, bottom: 2),
+              ),
+              for (final r in upcoming.take(3)) RecurringTile(r),
+            ],
+          ),
+        ),
+
       if (accounts.isEmpty)
         Panel(
           color: context.scheme.primaryContainer,
@@ -291,103 +402,6 @@ class Dashboard extends ConsumerWidget {
           ],
         ),
 
-      if (upcoming.isNotEmpty)
-        Panel(
-          padding: const EdgeInsets.fromLTRB(18, 18, 10, 8),
-          child: Column(
-            children: [
-              SectionTitle(
-                'Coming up',
-                action: 'See all',
-                onAction: () => openPage<void>(context, const RecurringScreen()),
-                padding: const EdgeInsets.only(right: 8, bottom: 2),
-              ),
-              for (final r in upcoming.take(3)) RecurringTile(r),
-            ],
-          ),
-        ),
-
-      Panel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SectionTitle(
-              'Spending this month',
-              action: 'Reports',
-              onAction: () => ref.read(tabProvider.notifier).go(AppTab.reports),
-            ),
-            if (byCategory.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text('Nothing spent yet this month.', style: TextStyle(color: muted)),
-              )
-            else
-              Row(
-                children: [
-                  Donut(
-                    size: 148,
-                    currency: fx.base,
-                    centerLabel: 'Spent',
-                    slices: [
-                      for (final e in byCategory)
-                        DonutSlice(
-                          label: categories[e.key]?.name ?? 'Uncategorized',
-                          value: e.value,
-                          color: Color(categories[e.key]?.color ?? 0xFF94A3B8),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(width: 18),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        for (final e in byCategory.take(5))
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 10,
-                                  height: 10,
-                                  decoration: BoxDecoration(
-                                    color: Color(categories[e.key]?.color ?? 0xFF94A3B8),
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    categories[e.key]?.name ?? 'Uncategorized',
-                                    style: context.text.bodySmall,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                MoneyText(e.value, fx.base, compact: true, style: context.text.labelMedium),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ),
-
-      if (budgets.isNotEmpty)
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SectionTitle('Budgets', action: 'See all', onAction: () => openPage<void>(context, const BudgetsScreen())),
-            for (final (i, s) in budgets.take(3).indexed) ...[
-              if (i > 0) const SizedBox(height: 10),
-              BudgetCard(s, dense: true),
-            ],
-          ],
-        ),
-
       if (owed.isNotEmpty)
         Panel(
           onTap: () => ref.read(tabProvider.notifier).go(AppTab.split),
@@ -431,31 +445,6 @@ class Dashboard extends ConsumerWidget {
             for (final (i, g) in goals.take(2).indexed) ...[if (i > 0) const SizedBox(height: 10), GoalCard(g)],
           ],
         ),
-
-      Panel(
-        padding: const EdgeInsets.fromLTRB(8, 18, 8, 8),
-        child: Column(
-          children: [
-            SectionTitle(
-              'Recent',
-              action: 'See all',
-              onAction: () => ref.read(tabProvider.notifier).go(AppTab.transactions),
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
-            ),
-            if (txns.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Text(
-                  'Your latest transactions show here. Tap + to add the first one.',
-                  style: TextStyle(color: muted),
-                  textAlign: TextAlign.center,
-                ),
-              )
-            else
-              for (final t in txns.take(6)) TxnTile(t, showDate: true, onTap: () => openTxn(context, t)),
-          ],
-        ),
-      ),
 
       if (notes.isNotEmpty)
         Panel(

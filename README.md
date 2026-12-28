@@ -19,8 +19,10 @@ different people's phones is planned as the next phase.
 
 **Add quickly**
 
-- A calculator keypad on the add screen. Type the amount and tap a category: the expense is saved, with no
-  Save button to press (this can be turned off in Settings).
+- The add screen is an amount, a grid of categories and a number pad. Type the amount and tap a category: the
+  expense is saved, with no Save button to press (this can be turned off in Settings). The account, the date
+  and everything else (note, payee, tags, photo, repeat) sit behind three small buttons, and calculator keys
+  are one tap away.
 - "Again" chips for the things you buy often: one tap records one again, with Undo.
 - Receipt scanning: take or choose a photo and the shop, date, total, tax and items are read on the device
   (Android and iOS). On the web you can attach a photo and paste receipt text instead.

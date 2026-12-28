@@ -21,6 +21,7 @@ class AppSettings {
     this.recentCurrencies = const [],
     this.haptics = true,
     this.quickSave = true,
+    this.calculatorKeys = false,
     this.lastBackupAt,
   });
 
@@ -52,6 +53,9 @@ class AppSettings {
 
   /// A new expense or income saves as soon as a category is tapped.
   final bool quickSave;
+
+  /// The add screen's keypad also shows plus, minus, times and divide.
+  final bool calculatorKeys;
   final DateTime? lastBackupAt;
 
   AppSettings copyWith({
@@ -72,6 +76,7 @@ class AppSettings {
     List<String>? recentCurrencies,
     bool? haptics,
     bool? quickSave,
+    bool? calculatorKeys,
     DateTime? lastBackupAt,
   }) => AppSettings(
     baseCurrency: baseCurrency ?? this.baseCurrency,
@@ -91,6 +96,7 @@ class AppSettings {
     recentCurrencies: recentCurrencies ?? this.recentCurrencies,
     haptics: haptics ?? this.haptics,
     quickSave: quickSave ?? this.quickSave,
+    calculatorKeys: calculatorKeys ?? this.calculatorKeys,
     lastBackupAt: lastBackupAt ?? this.lastBackupAt,
   );
 
@@ -112,6 +118,7 @@ class AppSettings {
     recentCurrencies: strings(j, 'recentCurrencies'),
     haptics: boolean(j, 'haptics', true),
     quickSave: boolean(j, 'quickSave', true),
+    calculatorKeys: boolean(j, 'calculatorKeys', false),
     lastBackupAt: dtOrNull(j, 'lastBackupAt'),
   );
 
@@ -133,6 +140,7 @@ class AppSettings {
     'recentCurrencies': recentCurrencies,
     'haptics': haptics,
     'quickSave': quickSave,
+    'calculatorKeys': calculatorKeys,
     'lastBackupAt': lastBackupAt == null ? null : iso(lastBackupAt!),
   };
 }

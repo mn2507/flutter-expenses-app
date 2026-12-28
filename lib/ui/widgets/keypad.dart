@@ -112,19 +112,21 @@ class CalcController extends ChangeNotifier {
   }
 }
 
-/// A calculator-style keypad for typing amounts quickly with one thumb.
-/// Also accepts a hardware keyboard.
+/// A number pad for typing amounts quickly with one thumb, laid out like a
+/// phone's. With [operators] it gains a column of calculator keys. A hardware
+/// keyboard works too, operators included.
 class AmountKeypad extends StatelessWidget {
-  const AmountKeypad({super.key, required this.controller, this.onSubmit, this.haptics = true});
+  const AmountKeypad({super.key, required this.controller, this.onSubmit, this.haptics = true, this.operators = false});
 
   final CalcController controller;
   final VoidCallback? onSubmit;
   final bool haptics;
+  final bool operators;
 
   static const _keys = [
-    ['7', '8', '9', '÷'],
+    ['1', '2', '3', '÷'],
     ['4', '5', '6', '×'],
-    ['1', '2', '3', '-'],
+    ['7', '8', '9', '-'],
     ['.', '0', 'back', '+'],
   ];
 
@@ -169,7 +171,7 @@ class AmountKeypad extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(
                 children: [
-                  for (final key in row)
+                  for (final key in operators ? row : row.take(3))
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 3),

@@ -71,7 +71,7 @@ void main() {
     await tester.tap(find.text('1'));
     await tester.tap(find.text('2'));
     await tester.pump();
-    expect(find.text('Tap a category to save'), findsOneWidget);
+    expect(find.text('Now tap a category to save'), findsOneWidget);
 
     await tester.tap(find.text('Groceries'));
     await settle(tester);
@@ -94,6 +94,28 @@ void main() {
     expect(find.byType(TxnForm), findsOneWidget);
   });
 
+  testWidgets('the number pad is plain until calculator keys are asked for', (tester) async {
+    final app = await openAddScreen(tester);
+    expect(find.text('÷'), findsNothing);
+
+    await tester.tap(find.byTooltip('Show calculator keys'));
+    await settle(tester);
+
+    expect(find.text('÷'), findsOneWidget);
+    expect(app.read(settingsProvider).calculatorKeys, isTrue, reason: 'the choice is remembered');
+  });
+
+  testWidgets('the note, tags and other details stay out of the way until opened', (tester) async {
+    await openAddScreen(tester);
+    expect(find.text('Note'), findsNothing);
+
+    await tester.tap(find.text('Details'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Note'), findsOneWidget);
+    expect(find.text('Paid to'), findsOneWidget);
+  });
+
   testWidgets('with quick save turned off, a category tap waits for the Save button', (tester) async {
     final app = await openAddScreen(tester, quickSave: false);
 
@@ -101,9 +123,9 @@ void main() {
     await tester.tap(find.text('Groceries'));
     await settle(tester);
     expect(app.read(transactionsProvider), isEmpty);
-    expect(find.text('Tap a category to save'), findsNothing);
+    expect(find.text('Now tap a category to save'), findsNothing);
 
-    await tester.tap(find.text('Save expense'));
+    await tester.tap(find.text('Save'));
     await settle(tester);
     expect(app.read(transactionsProvider).single.amount, 700);
   });

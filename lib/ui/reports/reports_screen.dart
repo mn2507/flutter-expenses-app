@@ -291,7 +291,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         ),
       if (worth.length > 1)
         card(
-          'Net worth',
+          'Balance over time',
           SizedBox(
             height: 200,
             child: ValueLine(values: worth, labels: labels, currency: fx.base, color: context.colors.income),
