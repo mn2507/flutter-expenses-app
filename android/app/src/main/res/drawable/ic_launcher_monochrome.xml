@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same whale in one color, for themed icons: the eye, smile and coin mark are holes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.140625"
+        android:scaleY="0.140625"
+        android:translateX="18"
+        android:translateY="18">
+        <path android:fillColor="#15171C" android:fillType="evenOdd" android:pathData="M64,318C64,240 124,200 204,200C288,200 326,268 372,268C392,268 400,254 398,236C370,234 348,214 346,182C375,179 398,191 409,212C420,191 443,177 472,180C472,214 451,235 425,238C434,334 372,414 246,414H172C108,414 64,374 64,318ZM121,296a15,15 0 1,0 30,0a15,15 0 1,0 -30,0Z M127,362C164,370 202,362 235,345A6,6 0 0,1 241,356C206,375 164,383 126,375A6,6 0 0,1 127,362Z" />
+        <path android:strokeColor="#15171C" android:strokeWidth="24" android:strokeLineCap="round" android:pathData="M218,182C218,148 192,132 160,142M218,182C218,148 244,132 276,142" />
+        <path android:fillColor="#15171C" android:fillType="evenOdd" android:pathData="M168,88a50,50 0 1,0 100,0a50,50 0 1,0 -100,0ZM210.5,71.5a7.5,7.5 0 0,1 15,0v33a7.5,7.5 0 0,1 -15,0Z" />
+    </group>
+</vector>
