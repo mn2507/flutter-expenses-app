@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:intl/intl.dart';
 
 import '../core/currencies.dart';
+import '../core/time_zones.dart';
 import 'db.dart';
 import 'models.dart';
 
@@ -72,9 +73,15 @@ List<Category> defaultCategories() {
   ];
 }
 
-/// The currency normally used where the device is set to, such as MYR for
-/// Malaysia. Falls back to US dollars.
-String localeCurrency() {
+/// The device's time zone, such as Asia/Kuala_Lumpur. Set when the app starts.
+String? deviceTimeZone;
+
+/// The currency used where the device is, such as MYR in Malaysia. The time
+/// zone tells the country without asking for the location. When it does not,
+/// the device's region decides, and after that it is US dollars.
+String localCurrency() {
+  final here = currencyOfTimeZone(deviceTimeZone);
+  if (here != null) return here;
   try {
     final code = NumberFormat.simpleCurrency(locale: Intl.defaultLocale).currencyName;
     if (code != null && isKnownCurrency(code)) return code;
@@ -121,7 +128,7 @@ Future<BootData> loadBoot(AppDb db) async {
 
   final settingsJson = await db.get(Stores.kv, 'settings');
   final settings = settingsJson == null
-      ? AppSettings(baseCurrency: localeCurrency())
+      ? AppSettings(baseCurrency: localCurrency())
       : AppSettings.fromJson(settingsJson);
   final ratesJson = await db.get(Stores.kv, 'rates');
   final rates = ratesJson == null ? const Rates() : Rates.fromJson(ratesJson);

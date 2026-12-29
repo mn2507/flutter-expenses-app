@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +19,11 @@ Future<void> main() async {
   final locale = binding.platformDispatcher.locale.toLanguageTag().replaceAll('-', '_');
   Intl.defaultLocale = NumberFormat.localeExists(locale) ? locale : 'en_US';
   await initializeDateFormatting();
+
+  // Tells which currency to start with. The app also works without it.
+  try {
+    deviceTimeZone = (await FlutterTimezone.getLocalTimezone()).identifier;
+  } catch (_) {}
 
   final db = await AppDb.open();
   final boot = await loadBoot(db);
