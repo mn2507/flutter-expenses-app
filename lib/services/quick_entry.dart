@@ -43,7 +43,7 @@ abstract final class QuickEntry {
 
   /// Shared container the iOS widget extension reads from. It must match
   /// the App Group added in Xcode (see docs/ios-setup.md).
-  static const iosAppGroup = 'group.com.example.expenseTracker';
+  static const iosAppGroup = 'group.com.whalespend.app';
 
   /// Talks to MainActivity on Android.
   static const _channel = MethodChannel('expense_tracker/quick');

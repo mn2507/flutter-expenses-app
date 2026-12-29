@@ -122,6 +122,19 @@ class AppSettings {
     lastBackupAt: dtOrNull(j, 'lastBackupAt'),
   );
 
+  /// The settings that follow the user to other devices. The rest belong to
+  /// one device, such as its lock and its light or dark look.
+  static const shared = {
+    'baseCurrency',
+    'seedColor',
+    'firstDayOfWeek',
+    'monthStartDay',
+    'defaultAccountId',
+    'recentCurrencies',
+    'quickSave',
+    'calculatorKeys',
+  };
+
   Json toJson() => {
     'baseCurrency': baseCurrency,
     'themeMode': themeMode.name,

@@ -18,7 +18,11 @@ class DemoData {
 
   final Ref ref;
 
+  /// Marks on this device that what it holds is made up.
+  static const marker = 'sample';
+
   Future<void> load() async {
+    await ref.read(dbProvider).putDocument(marker, const {});
     final base = ref.read(settingsProvider).baseCurrency;
     final fx = ref.read(fxProvider);
     final scale = currencyOf(base).scale;

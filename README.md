@@ -1,9 +1,10 @@
-# Expense Tracker
+# Whalespend
 
 An all-in-one expense tracker and bill splitter, built with Flutter for Android, iOS and the web from one codebase.
 
-Everything is stored on the device. There is no account and nothing is uploaded. Syncing shared bills between
-different people's phones is planned as the next phase.
+Everything is stored on the device. Signing in with Google is optional: it keeps one person's phone and web app the same
+through a hidden folder in their own Google Drive. Syncing shared bills between different people is planned as the next
+phase.
 
 ## What it does
 
@@ -25,7 +26,7 @@ different people's phones is planned as the next phase.
   keys can be turned on in Settings.
 - "Again" chips for the things you buy often: one tap records one again, with Undo.
 - Receipt scanning: take or choose a photo and the shop, date, total, tax and items are read on the device
-  (Android and iOS). On the web you can attach a photo and paste receipt text instead.
+  or in the browser. Receipt text from an email can be pasted instead.
 - Home screen and lock screen widgets and app icon shortcuts for expense, income, scan and split. The larger
   widget also lists your usual purchases, each added again with one tap.
 - On Android the widget is a number pad: type the amount, tap a category, and it is saved without opening the
@@ -33,7 +34,7 @@ different people's phones is planned as the next phase.
 - On Android, an "Add expense" button for the quick settings panel opens the same number pad over any screen,
   the lock screen included. There it only adds: totals and past purchases stay hidden while the phone is locked.
 - On the web, the installed app's shortcuts open straight on a new entry (`?quick=expense`, `income`, `scan`
-  or `split`).
+  or `split`). With a keyboard, N adds and / searches.
 
 **Split bills**
 
@@ -65,17 +66,17 @@ flutter run -d chrome       # in the browser
 flutter test                # unit tests for the money, splitting, planning and receipt logic
 ```
 
-Build an installable Android app with `flutter build apk`, and the website with `flutter build web`.
+Build an installable Android app with `flutter build apk`. The website, receipt reading included, is built and put
+online from `server/`. That and setting up Google sign-in are in [docs/google-drive-sync.md](docs/google-drive-sync.md).
 
 iOS needs a Mac with Xcode. The widgets and receipt scanning need a few manual steps there, listed in
 [docs/ios-setup.md](docs/ios-setup.md).
 
 ## Before publishing
 
-- The app name "Expense Tracker" and the ids `com.example.expense_tracker` (Android) and
-  `com.example.expenseTracker` (iOS) are placeholders. Choose your own before releasing to a store.
-- Android release builds are signed with the debug key until you add your own signing config in
-  `android/app/build.gradle.kts`.
+- The app id is `com.whalespend.app` on Android and iOS. It can't change once the app is in a store.
+- Android release builds use the permanent signing key when `android/key.properties` points to it, and the debug key
+  otherwise. See [docs/google-drive-sync.md](docs/google-drive-sync.md).
 - Exchange rates come from the free [ExchangeRate-API](https://www.exchangerate-api.com) open endpoint, which asks
   for the attribution shown on the exchange rates screen.
 
@@ -87,7 +88,10 @@ iOS needs a Mac with Xcode. The widgets and receipt scanning need a few manual s
 | `lib/data` | Models and the on-device database |
 | `lib/logic` | Pure rules: balances, budgets, repeating schedules, bill splitting, receipt reading |
 | `lib/state` | Riverpod providers and the actions screens call |
+| `lib/services/sync` | Keeping devices the same through Google Drive |
 | `lib/services` | Exchange rates, backup and CSV, reminders, app lock, widgets and shortcuts |
 | `lib/ui` | Screens and shared widgets |
 | `android/app/src/main` | Android widgets, shortcut icons and permissions |
+| `web` | The page around the web app: loading screen, offline use, reading receipts |
+| `server` | Hosts the web app and keeps people signed in to Google there |
 | `ios/WidgetSources` | The iOS widget, added to the project by following `docs/ios-setup.md` |

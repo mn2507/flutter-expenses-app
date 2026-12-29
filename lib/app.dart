@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,8 +24,10 @@ class ExpenseApp extends ConsumerWidget {
         final lightAccent = s.useDynamicColor ? lightDynamic?.primary ?? chosen : chosen;
         final darkAccent = s.useDynamicColor ? darkDynamic?.primary ?? chosen : chosen;
         return MaterialApp(
-          title: 'Expense Tracker',
+          title: 'Whalespend',
           debugShowCheckedModeBanner: false,
+          // Rows of buttons can be dragged with a mouse, as with a finger.
+          scrollBehavior: const MaterialScrollBehavior().copyWith(dragDevices: PointerDeviceKind.values.toSet()),
           navigatorKey: rootNavigatorKey,
           scaffoldMessengerKey: messengerKey,
           theme: buildTheme(lightAccent, Brightness.light),

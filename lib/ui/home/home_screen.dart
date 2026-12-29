@@ -5,6 +5,7 @@ import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../logic/ledger.dart';
+import '../../services/sync/sync.dart';
 import '../../state/providers.dart';
 import '../more/budgets.dart';
 import '../more/recurring.dart';
@@ -208,7 +209,13 @@ class _Header extends ConsumerWidget {
         ),
         IconButton(
           tooltip: 'Settings',
-          icon: const Icon(Icons.settings_rounded),
+          icon: Badge(
+            isLabelVisible: switch (ref.watch(syncProvider).status) {
+              SyncStatus.signIn || SyncStatus.updateNeeded || SyncStatus.failed => true,
+              _ => false,
+            },
+            child: const Icon(Icons.settings_rounded),
+          ),
           onPressed: () => openPage<void>(context, const SettingsScreen()),
         ),
       ],

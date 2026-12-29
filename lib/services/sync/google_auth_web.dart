@@ -1,0 +1,59 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:web/web.dart' as web;
+
+import 'drive.dart';
+
+/// Google access in the browser. A page on its own can only get access for an
+/// hour at a time, so the small server that hosts the web app (see `server/`)
+/// renews it. The permission itself stays in this browser, in an encrypted
+/// cookie that no script can read.
+class GoogleAuth {
+  String? _token;
+  DateTime _expires = DateTime(0);
+
+  static bool get supported => true;
+
+  /// Whether the page was just opened by coming back from Google: true after
+  /// signing in, false when that was refused or failed, null otherwise.
+  static bool? takeReturn() {
+    final result = Uri.base.queryParameters['signin'];
+    if (result == null) return null;
+    web.window.history.replaceState(web.window.history.state, '', Uri.base.path);
+    return result == 'done';
+  }
+
+  /// Leaves for Google. The page opens again afterwards, see [takeReturn].
+  Future<bool> signIn() {
+    web.window.location.assign(Uri.base.resolve('/auth/login').toString());
+    return Completer<bool>().future;
+  }
+
+  Future<String> token({bool renew = false}) async {
+    final now = DateTime.now();
+    if (_token != null && !renew && now.isBefore(_expires)) return _token!;
+    _token = null;
+    final http.Response r;
+    try {
+      r = await http.post(Uri.base.resolve('/auth/token')).timeout(const Duration(seconds: 30));
+    } catch (_) {
+      throw DriveUnavailable();
+    }
+    if (r.statusCode == 401) throw SignInExpired();
+    if (r.statusCode != 200) throw DriveUnavailable();
+    final body = jsonDecode(r.body) as Map<String, Object?>;
+    _expires = now.add(Duration(seconds: (body['expires_in']! as int) - 60));
+    return _token = body['access_token']! as String;
+  }
+
+  Future<void> signOut() async {
+    _token = null;
+    try {
+      final r = await http.post(Uri.base.resolve('/auth/logout'));
+      if (r.statusCode == 204) return;
+    } catch (_) {}
+    throw DriveUnavailable();
+  }
+}

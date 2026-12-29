@@ -1,0 +1,345 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/boot.dart';
+import '../../data/db.dart';
+import '../../data/models.dart';
+import '../../state/actions.dart';
+import '../../state/providers.dart';
+import '../demo_data.dart';
+import 'drive.dart';
+import 'google_auth.dart';
+
+enum SyncStatus {
+  off,
+  working,
+  upToDate,
+
+  /// Google Drive cannot be reached. Changes wait here and go up later.
+  offline,
+
+  /// Google wants the user to sign in again.
+  signIn,
+
+  /// Another device runs a newer version whose data this one cannot read.
+  updateNeeded,
+  failed,
+}
+
+class SyncState {
+  const SyncState(this.status, {this.email = '', this.lastSync});
+
+  final SyncStatus status;
+  final String email;
+  final DateTime? lastSync;
+
+  bool get isOn => status != SyncStatus.off;
+
+  SyncState copyWith({SyncStatus? status, String? email, DateTime? lastSync}) =>
+      SyncState(status ?? this.status, email: email ?? this.email, lastSync: lastSync ?? this.lastSync);
+}
+
+class _NewerVersion implements Exception {}
+
+/// The user signed in with another Google account than the one this device
+/// already syncs with. Mixing the two could not be undone.
+class OtherAccount implements Exception {
+  OtherAccount(this.expected);
+
+  final String expected;
+}
+
+/// Replaced with fakes in tests.
+final googleAuthProvider = Provider<GoogleAuth>((ref) => GoogleAuth());
+final driveProvider = Provider<DriveFolder>((ref) => DriveFolder(ref.watch(googleAuthProvider).token));
+
+/// Keeps the user's devices the same through the app's hidden folder in their
+/// own Google Drive.
+///
+/// Each device writes only its own file there, holding everything it knows,
+/// and reads the files of the others. So two devices never write to the same
+/// file, and changes made at the same time are all kept. When both changed the
+/// same record, the later change wins (see [AppDb.takeNewer]).
+class Sync extends Notifier<SyncState> {
+  /// Set when the app is built with Google sign-in set up, see
+  /// docs/google-drive-sync.md.
+  static final available = const bool.fromEnvironment('GOOGLE_SYNC') && GoogleAuth.supported;
+
+  static const _version = 1;
+  static const _receipt = 'receipt-';
+  static const _device = 'device-';
+
+  /// Files of devices that were not used for this long are cleaned up, once
+  /// what they hold is also in this device's file.
+  static const _keepUnused = Duration(days: 90);
+
+  @override
+  SyncState build() {
+    ref.onDispose(() {
+      _soon?.cancel();
+      _regular?.cancel();
+    });
+    return const SyncState(SyncStatus.off);
+  }
+
+  AppDb get _db => ref.read(dbProvider);
+  DriveFolder get _drive => ref.read(driveProvider);
+
+  Timer? _soon;
+  Timer? _regular;
+  Future<void>? _running;
+  bool _again = false;
+
+  /// The content last read of each device file, by file id.
+  Map<String, String> _seen = {};
+
+  /// The last change made here that has reached Google Drive.
+  String _uploaded = '';
+
+  /// Picks up where the last run of the app left off.
+  Future<void> start() async {
+    final saved = await _db.get(Stores.kv, 'sync');
+    if (saved == null) return;
+    // Copied, because what the database returns cannot be changed.
+    _seen = {...(saved['seen']! as Map).cast<String, String>()};
+    _uploaded = str(saved, 'uploaded');
+    _turnOn(str(saved, 'email'), dtOrNull(saved, 'lastSync'));
+    await sync();
+  }
+
+  void _turnOn(String email, [DateTime? lastSync]) {
+    state = SyncState(SyncStatus.working, email: email, lastSync: lastSync);
+    _db.onLocalChange = () {
+      _soon?.cancel();
+      _soon = Timer(const Duration(seconds: 2), sync);
+    };
+    _db.fetchFile = (id) async {
+      try {
+        final file = (await _drive.list()).where((f) => f.name == '$_receipt$id').firstOrNull;
+        return file == null ? null : await _drive.read(file.id);
+      } catch (_) {
+        return null;
+      }
+    };
+    setActive(true);
+  }
+
+  /// Looks for changes from other devices every minute while the app is in
+  /// view, and sends the last changes when it goes out of view.
+  void setActive(bool active) {
+    _regular?.cancel();
+    if (!state.isOn) return;
+    if (active) {
+      _regular = Timer.periodic(const Duration(minutes: 1), (_) => sync());
+    } else if (_soon?.isActive ?? false) {
+      _soon!.cancel();
+      sync();
+    }
+  }
+
+  Future<void> _save() => _db.putDocument('sync', {
+    'email': state.email,
+    'seen': _seen,
+    'uploaded': _uploaded,
+    'lastSync': state.lastSync == null ? null : iso(state.lastSync!),
+  });
+
+  /// Asks the user to sign in with Google and turns the sync on. In the
+  /// browser this leaves the page, and [finishSignIn] runs when it is back.
+  Future<void> signIn() async {
+    if (await ref.read(googleAuthProvider).signIn()) await finishSignIn();
+  }
+
+  /// Turns the sync on, and on a new device goes straight to the user's data.
+  /// Sample data is cleared first, so it never mixes with real entries.
+  Future<void> finishSignIn() async {
+    if (await _db.get(Stores.kv, DemoData.marker) != null) {
+      final currency = ref.read(settingsProvider).baseCurrency;
+      await _eraseHere();
+      await ref.read(settingsProvider.notifier).change((s) => s.copyWith(baseCurrency: currency));
+    }
+    await connect();
+    if (state.status != SyncStatus.upToDate || ref.read(settingsProvider).onboarded) return;
+    if (ref.read(accountsProvider).isEmpty) await ref.read(actionsProvider).createFirstAccount();
+    await ref.read(settingsProvider.notifier).change((s) => s.copyWith(onboarded: true));
+  }
+
+  /// Turns the sync on after the user signed in.
+  Future<void> connect() async {
+    final email = await _drive.email();
+    final before = await _db.get(Stores.kv, 'sync');
+    if (before != null && str(before, 'email') != email) {
+      await ref.read(googleAuthProvider).signOut();
+      throw OtherAccount(str(before, 'email'));
+    }
+    final hasData = (await _drive.list()).any((f) => f.name.startsWith(_device));
+    if (hasData) {
+      await _db.yieldSettings();
+    } else {
+      await _db.claimSettings([...AppSettings.shared, RatesNotifier.manualRates]);
+    }
+    _seen = {};
+    _uploaded = '';
+    _turnOn(email);
+    await _save();
+    await sync();
+  }
+
+  /// Stops syncing on this device. With [erase] its copy of the data goes too;
+  /// what is in Google Drive and on other devices always stays. Throws
+  /// [DriveUnavailable] without a connection.
+  Future<void> disconnect({required bool erase}) async {
+    await ref.read(googleAuthProvider).signOut();
+    await _running;
+    _soon?.cancel();
+    _regular?.cancel();
+    _db.onLocalChange = null;
+    _db.fetchFile = null;
+    state = const SyncState(SyncStatus.off);
+    await _db.removeDocument('sync');
+    if (erase) await _eraseHere();
+  }
+
+  /// Returns this device to how it was before first use.
+  Future<void> _eraseHere() async {
+    for (final id in _receiptIds()) {
+      await _db.deleteFile(id);
+    }
+    await _db.wipe();
+    final fresh = await loadBoot(_db);
+    for (final e in ref.read(collectionsProvider).entries) {
+      e.value.showStored(fresh.records[e.key]!);
+    }
+    ref.read(ratesProvider.notifier).show(fresh.rates);
+    ref.read(settingsProvider.notifier).show(fresh.settings);
+  }
+
+  /// Brings this device and Google Drive up to date with each other.
+  Future<void> sync() {
+    if (!state.isOn) return Future.value();
+    if (_running != null) {
+      _again = true;
+      return _running!;
+    }
+    return _running = _run().whenComplete(() => _running = null);
+  }
+
+  Future<void> _run() async {
+    do {
+      _again = false;
+      state = state.copyWith(status: SyncStatus.working);
+      SyncStatus result;
+      try {
+        await _exchange();
+        result = SyncStatus.upToDate;
+      } on DriveUnavailable {
+        result = SyncStatus.offline;
+      } on SignInExpired {
+        result = SyncStatus.signIn;
+      } on _NewerVersion {
+        result = SyncStatus.updateNeeded;
+      } catch (e) {
+        debugPrint('Sync failed: $e');
+        result = SyncStatus.failed;
+      }
+      if (result == SyncStatus.upToDate) {
+        state = state.copyWith(status: result, lastSync: DateTime.now());
+        await _save();
+      } else {
+        state = state.copyWith(status: result);
+        return;
+      }
+    } while (_again);
+  }
+
+  Future<void> _exchange() async {
+    final files = await _drive.list();
+    final devices = [
+      for (final f in files)
+        if (f.name.startsWith(_device)) f,
+    ];
+
+    for (final f in devices) {
+      if (_seen[f.id] == f.hash) continue;
+      final bytes = await _drive.read(f.id);
+      if (bytes == null) continue;
+      await _take(jsonDecode(utf8.decode(const GZipDecoder().decodeBytes(bytes))) as Json);
+      _seen[f.id] = f.hash;
+    }
+    _seen.removeWhere((id, _) => !devices.any((f) => f.id == id));
+
+    // Photos go first, so that no other device looks for one too early.
+    final stored = {for (final f in files) f.name};
+    for (final id in _receiptIds()) {
+      if (stored.contains('$_receipt$id')) continue;
+      final bytes = await _db.readLocalFile(id);
+      if (bytes != null) await _drive.create('$_receipt$id', bytes);
+    }
+
+    final own = devices.where((f) => f.name == '$_device${_db.deviceId}').firstOrNull;
+    final latest = _db.lastLocalStamp;
+    if (own != null && latest.compareTo(_uploaded) <= 0) return;
+    final content = const GZipEncoder().encodeBytes(
+      utf8.encode(jsonEncode({'version': _version, 'stores': await _db.snapshot(_preferences())})),
+    );
+    final written = own == null
+        ? await _drive.create('$_device${_db.deviceId}', content)
+        : await _drive.replace(own.id, content);
+    _seen[written.id] = written.hash;
+    _uploaded = latest;
+
+    final referenced = {for (final id in _receiptIds()) '$_receipt$id'};
+    for (final f in files) {
+      if (f.id == written.id || written.modified.difference(f.modified) < _keepUnused) continue;
+      if (!referenced.contains(f.name)) await _drive.delete(f.id);
+    }
+  }
+
+  Json _preferences() => {
+    ...ref.read(settingsProvider).toJson(),
+    RatesNotifier.manualRates: ref.read(ratesProvider).manual,
+  };
+
+  Set<String> _receiptIds() => {
+    for (final t in ref.read(transactionsProvider)) ...t.attachmentIds,
+    for (final e in ref.read(sharedExpensesProvider)) ...e.attachmentIds,
+  };
+
+  /// Takes over what is newer in the file of another device.
+  Future<void> _take(Json file) async {
+    if (integer(file, 'version') > _version) throw _NewerVersion();
+    final receipts = _receiptIds();
+    final (:changes, :stamps) = _db.takeNewer(file['stores']! as Json);
+    if (stamps.isEmpty) return;
+
+    final lists = ref.read(collectionsProvider);
+    for (final e in changes.entries) {
+      lists[e.key]?.showSynced(e.value);
+    }
+    final documents = <String, Object?>{};
+    final prefs = {for (final e in (changes[AppDb.prefs] ?? const <String, Json?>{}).entries) e.key: e.value!['value']};
+    final manual = prefs.remove(RatesNotifier.manualRates);
+    if (manual is Map) {
+      final rates = Rates.fromJson({...ref.read(ratesProvider).toJson(), 'manual': manual});
+      ref.read(ratesProvider.notifier).show(rates);
+      documents['rates'] = rates.toJson();
+    }
+    prefs.removeWhere((k, _) => !AppSettings.shared.contains(k));
+    if (prefs.isNotEmpty) {
+      final settings = AppSettings.fromJson({...ref.read(settingsProvider).toJson(), ...prefs});
+      ref.read(settingsProvider.notifier).show(settings);
+      documents['settings'] = settings.toJson();
+    }
+    await _db.saveChanges(changes, stamps, documents: documents);
+
+    for (final id in receipts.difference(_receiptIds())) {
+      await _db.deleteFile(id);
+    }
+  }
+}
+
+final syncProvider = NotifierProvider<Sync, SyncState>(Sync.new);
