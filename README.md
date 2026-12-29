@@ -20,21 +20,24 @@ different people's phones is planned as the next phase.
 **Add quickly**
 
 - The add screen is an amount, a grid of categories and a number pad. Type the amount and tap a category: the
-  expense is saved, with no Save button to press (this can be turned off in Settings). The account, the date
-  and everything else (note, payee, tags, photo, repeat) sit behind three small buttons, and calculator keys
-  are one tap away.
+  expense is saved, with no Save button to press (this can be turned off in Settings). The account, the date,
+  who shares it and everything else (note, payee, tags, photo, repeat) sit behind small buttons. Calculator
+  keys can be turned on in Settings.
 - "Again" chips for the things you buy often: one tap records one again, with Undo.
 - Receipt scanning: take or choose a photo and the shop, date, total, tax and items are read on the device
   (Android and iOS). On the web you can attach a photo and paste receipt text instead.
 - Home screen and lock screen widgets and app icon shortcuts for expense, income, scan and split. The larger
   widget also lists your usual purchases, each added again with one tap.
-- On Android, an "Add expense" button for the quick settings panel, and after a quick entry is saved the app
-  steps aside so you are back where you were.
+- On Android the widget is a number pad: type the amount, tap a category, and it is saved without opening the
+  app, with Undo. Made shorter, it shows totals, buttons and usual purchases instead.
+- On Android, an "Add expense" button for the quick settings panel opens the same number pad over any screen,
+  the lock screen included. There it only adds: totals and past purchases stay hidden while the phone is locked.
 - On the web, the installed app's shortcuts open straight on a new entry (`?quick=expense`, `income`, `scan`
   or `split`).
 
 **Split bills**
 
+- Shared equally right on the add screen: tap "Just me", pick friends or a group, then tap the category.
 - Friends and groups, with bills split equally, by exact amounts, percentages, shares, adjustments or items.
 - Several payers on one bill, any currency, receipt photos and comments.
 - Who owes whom across everything, simplified debts inside groups, settle up and reminders to share.
@@ -42,7 +45,7 @@ different people's phones is planned as the next phase.
 
 **Understand**
 
-- Dashboard, category breakdown, cash flow, spending pace, net worth over time and plain-language insights.
+- Home shows the month so far and every day in it. Insights has the category breakdown, cash flow, spending pace, net worth over time and plain-language insights.
 - Export to CSV, import from CSV, and a full backup file that includes receipt photos.
 
 **Feel**

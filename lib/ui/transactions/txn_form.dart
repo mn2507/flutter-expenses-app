@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,10 +22,11 @@ import '../widgets/attachments.dart';
 import '../widgets/common.dart';
 import '../widgets/keypad.dart';
 import '../widgets/pickers.dart';
+import 'category_grid.dart';
 
-/// Opens the form to add or edit a transaction. Completes with what was
-/// saved, or null when the form was closed without saving.
-Future<Txn?> openTxnForm(
+/// Opens the one screen everything is added and edited on. Completes with a
+/// line saying what was saved, or null when it was closed without saving.
+Future<String?> openTxnForm(
   BuildContext context, {
   Txn? existing,
   TxType type = TxType.expense,
@@ -32,7 +34,10 @@ Future<Txn?> openTxnForm(
   String? accountId,
   DateTime? date,
   Uint8List? receiptImage,
-}) => openModal<Txn>(
+  Sharing sharing = justMe,
+  bool split = false,
+  String? amount,
+}) => openModal<String>(
   context,
   TxnForm(
     existing: existing,
@@ -41,6 +46,9 @@ Future<Txn?> openTxnForm(
     accountId: accountId,
     date: date,
     receiptImage: receiptImage,
+    sharing: sharing,
+    split: split,
+    amount: amount,
   ),
 );
 
@@ -53,6 +61,9 @@ class TxnForm extends ConsumerStatefulWidget {
     this.accountId,
     this.date,
     this.receiptImage,
+    this.sharing = justMe,
+    this.split = false,
+    this.amount,
     this.onSubmit,
   });
 
@@ -69,6 +80,15 @@ class TxnForm extends ConsumerStatefulWidget {
 
   /// A receipt photo to attach when the transaction is saved.
   final Uint8List? receiptImage;
+
+  /// Who shares a new expense, when it is added for a friend or group.
+  final Sharing sharing;
+
+  /// Start by asking who shares the expense.
+  final bool split;
+
+  /// The amount a new entry starts with, as it was typed on a widget.
+  final String? amount;
 
   /// When set, the finished transaction is handed here instead of being
   /// saved. Used to edit what a repeating transaction records.
@@ -102,11 +122,14 @@ class _TxnFormState extends ConsumerState<TxnForm> {
   bool _exclude = false;
   bool _pending = false;
   bool _currencyChosen = false;
-  bool _showDetails = false;
   bool _saving = false;
 
-  /// Whether the screen has room for two rows of categories.
-  bool _roomy = true;
+  /// Saved by tapping a category, so no Save button has to appear.
+  bool _tapSaved = false;
+  late Sharing _sharing = widget.sharing;
+
+  /// What the closing animation shows, once something was saved.
+  _Saved? _saved;
 
   bool get _isEdit => widget.existing != null;
 
@@ -145,15 +168,10 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     }
     _calc = CalcController(
       decimals: currencyOf(_currency).decimals,
-      initial: src == null || src.amount == 0 ? '' : plainAmount(src.amount, _currency),
+      initial: src == null || src.amount == 0 ? widget.amount ?? '' : plainAmount(src.amount, _currency),
     )..addListener(_onAmount);
-    _showDetails =
-        _payee.text.isNotEmpty ||
-        _note.text.isNotEmpty ||
-        _tags.isNotEmpty ||
-        _attachments.isNotEmpty ||
-        _pendingPhoto != null ||
-        _items.isNotEmpty;
+    if (_sharing.groupId != null) _useGroupCurrency();
+    if (widget.split) WidgetsBinding.instance.addPostFrameCallback((_) => _pickSharing());
   }
 
   @override
@@ -215,6 +233,25 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     });
   }
 
+  bool get _isShared => _type == TxType.expense && _sharing.friendIds.isNotEmpty;
+
+  /// Whether this is a plain new entry, the only kind that can be shared.
+  bool get _isNew => !_isEdit && widget.onSubmit == null;
+
+  void _useGroupCurrency() {
+    final group = ref.read(groupMapProvider)[_sharing.groupId];
+    if (group != null && !_currencyChosen && _calc.isEmpty) _setCurrency(group.currency, chosen: false);
+  }
+
+  Future<void> _pickSharing() async {
+    final picked = await pickSharing(context, selected: _sharing);
+    if (picked == null || !mounted) return;
+    setState(() {
+      _sharing = picked;
+      _useGroupCurrency();
+    });
+  }
+
   /// A blank new expense or income is saved as soon as a category is tapped,
   /// once an amount is in. Edits, duplicates and scanned receipts wait for
   /// the Save button, because their details are still being reviewed.
@@ -226,9 +263,10 @@ class _TxnFormState extends ConsumerState<TxnForm> {
       _type != TxType.transfer &&
       ref.read(settingsProvider).quickSave;
 
-  void _chooseCategory(Category c) {
+  void _chooseCategory(Category c, [Offset? from]) {
+    _tapSaved = _quickSave && _amount > 0;
     setState(() => _category = c);
-    if (_quickSave && _amount > 0) _save();
+    if (_tapSaved) _save(from: from);
   }
 
   Future<void> _pickCategory() async {
@@ -236,17 +274,41 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     if (c != null && mounted) _chooseCategory(c);
   }
 
+  /// Shows that the entry was saved, then closes the screen. The animation
+  /// starts where the finger was.
+  Future<void> _close(
+    String message,
+    Category? category,
+    Offset? from, {
+    String? action,
+    VoidCallback? onAction,
+  }) async {
+    if (!mounted) return;
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _saved = _Saved(formatMoney(_amount, _currency), category, from));
+      await Future<void>.delayed(const Duration(milliseconds: 620));
+      if (!mounted) return;
+    }
+    Navigator.pop(context, message);
+    toast(message, actionLabel: action, onAction: onAction);
+  }
+
   /// Records a frequent purchase again without typing anything.
-  Future<void> _addAgain(Txn source) async {
+  Future<void> _addAgain(Txn source, Offset from) async {
     if (_saving) return;
     setState(() => _saving = true);
     final actions = ref.read(actionsProvider);
     final txn = await actions.repeatTxn(source);
     tapFeedback(ref);
     if (!mounted) return;
-    final message = savedMessage(ref, txn);
-    Navigator.pop(context, txn);
-    toast(message, actionLabel: 'Undo', onAction: () => actions.deleteTxn(txn));
+    _calc.setText(plainAmount(txn.amount, txn.currency));
+    await _close(
+      savedMessage(ref, txn),
+      ref.read(categoryMapProvider)[txn.categoryId],
+      from,
+      action: 'Undo',
+      onAction: () => actions.deleteTxn(txn),
+    );
   }
 
   Future<void> _pickDate() async {
@@ -306,7 +368,6 @@ class _TxnFormState extends ConsumerState<TxnForm> {
       _items = r.items;
       _category = matchCategory(ref.read(categoriesProvider), r.categoryHint) ?? _category;
       _pendingPhoto = result.image;
-      _showDetails = true;
     });
   }
 
@@ -347,7 +408,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     );
   }
 
-  Future<void> _save() async {
+  Future<void> _save({Offset? from}) async {
     final problem = _problem();
     if (problem != null) {
       toast(problem);
@@ -363,6 +424,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     final actions = ref.read(actionsProvider);
     final attachments = [..._attachments];
     if (_pendingPhoto != null) attachments.add(await actions.saveAttachment(_pendingPhoto!));
+    if (_isShared) return _saveShared(attachments, from);
     final txn = _build(attachments: attachments);
     await actions.saveTxn(txn);
 
@@ -379,21 +441,60 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     }
     tapFeedback(ref);
     if (!mounted) return;
-    final message = _isEdit ? 'Changes saved' : savedMessage(ref, txn);
-    Navigator.pop(context, txn);
     if (_isEdit) {
-      toast(message);
-    } else {
-      // A quick save closes the form at once, so the way back in is right here.
-      toast(
-        message,
-        actionLabel: 'Edit',
-        onAction: () {
-          final context = rootNavigatorKey.currentContext;
-          if (context != null) openTxnForm(context, existing: txn);
-        },
-      );
+      Navigator.pop(context, 'Changes saved');
+      toast('Changes saved');
+      return;
     }
+    // A quick save closes the screen at once, so the way back in is right here.
+    await _close(
+      savedMessage(ref, txn),
+      _category,
+      from,
+      action: 'Edit',
+      onAction: () {
+        final context = rootNavigatorKey.currentContext;
+        if (context != null) openTxnForm(context, existing: txn);
+      },
+    );
+  }
+
+  Future<void> _saveShared(List<String> attachments, Offset? from) async {
+    final typed = _payee.text.trim();
+    final bill = await ref
+        .read(actionsProvider)
+        .splitEqually(
+          description: typed.isNotEmpty ? typed : (_category?.name ?? 'Shared expense'),
+          amount: _amount,
+          currency: _currency,
+          date: _date,
+          friendIds: _sharing.friendIds,
+          groupId: _sharing.groupId,
+          categoryId: _category?.id,
+          accountId: _account?.id,
+          note: _note.text.trim(),
+          attachmentIds: attachments,
+        );
+    tapFeedback(ref);
+    if (!mounted) return;
+    await _close(
+      '${formatMoney(_amount, _currency)} split with ${_sharingLabel()}',
+      _category,
+      from,
+      action: 'Edit',
+      onAction: () {
+        final context = rootNavigatorKey.currentContext;
+        if (context != null) openSharedExpenseForm(context, existing: bill);
+      },
+    );
+  }
+
+  /// "Maya", "3 friends" or the group's name.
+  String _sharingLabel() {
+    final group = ref.read(groupMapProvider)[_sharing.groupId];
+    if (group != null) return group.name;
+    final ids = _sharing.friendIds;
+    return ids.length == 1 ? ref.read(personMapProvider)[ids.first]?.firstName ?? 'a friend' : '${ids.length} friends';
   }
 
   Future<void> _delete() async {
@@ -404,279 +505,125 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     toast('Transaction deleted');
   }
 
-  void _splitInstead() {
+  /// Moves on to the full split form, for anything but "I paid, split equally".
+  void _openSplitForm() {
     final draft = SharedExpenseDraft(
-      description: _payee.text.trim().isNotEmpty ? _payee.text.trim() : _note.text.trim(),
+      description: _payee.text.trim().isNotEmpty ? _payee.text.trim() : (_category?.name ?? ''),
+      note: _note.text.trim(),
       amount: _amount,
       currency: _currency,
       date: _date,
       categoryId: _category?.id,
       accountId: _account?.id,
       items: _items,
+      receiptImage: _pendingPhoto,
+      friendIds: _sharing.friendIds,
     );
-    final navigator = Navigator.of(context);
+    final groupId = _sharing.groupId;
     final rootContext = rootNavigatorKey.currentContext;
-    navigator.pop();
-    if (rootContext != null) openSharedExpenseForm(rootContext, draft: draft);
+    Navigator.of(context).pop();
+    if (rootContext != null) openSharedExpenseForm(rootContext, draft: draft, groupId: groupId);
   }
 
   // -------------------------------------------------------------------------
   // UI
   // -------------------------------------------------------------------------
 
+  static const _amountHeight = 92.0;
+  static const _optionsHeight = 40.0;
+  static const _guideHeight = 44.0;
+  static const _noteHeight = 62.0;
+
   @override
   Widget build(BuildContext context) {
-    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final transfer = _type == TxType.transfer;
+    final account = _account;
+    final foreign = !transfer && account != null && account.currency != _currency && _amount > 0;
+    final received = transfer && _toAccount != null && _toAccount!.currency != _currency && _amount > 0;
     final mirrored = widget.existing?.sharedExpenseId != null;
+    final notes = [
+      if (mirrored)
+        const _NoteLine(icon: Icons.people_rounded, text: 'This belongs to a shared bill. Edit the bill to change it.'),
+      if (_isShared) _splitLine(),
+      if (foreign)
+        _NoteLine(
+          icon: Icons.currency_exchange_rounded,
+          text: '${formatMoney(_chargedAmount(), account.currency)} from ${account.name}',
+          onTap: () => _editConverted(destination: false),
+        ),
+      if (received)
+        _NoteLine(
+          icon: Icons.currency_exchange_rounded,
+          text: '${_toAccount!.name} receives ${formatMoney(_receivedAmount(), _toAccount!.currency)}',
+          onTap: () => _editConverted(destination: true),
+        ),
+    ];
+    // Until a category is picked, tapping one is how a new entry is saved.
+    final needsSave = !_quickSave || (_category != null && !_tapSaved);
 
-    return Scaffold(
-      resizeToAvoidBottomInset: true,
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
-          tooltip: 'Close',
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          widget.onSubmit != null
-              ? 'Repeating transaction'
-              : '${_isEdit ? 'Edit' : 'Add'} ${_type.label.toLowerCase()}',
-        ),
-        actions: [
-          if (!_isEdit && widget.onSubmit == null && _type == TxType.expense)
-            TextButton.icon(
-              onPressed: _scan,
-              icon: const Icon(Icons.document_scanner_rounded),
-              label: const Text('Scan receipt'),
-            ),
-          if (_isEdit)
-            IconButton(icon: const Icon(Icons.delete_outline_rounded), tooltip: 'Delete', onPressed: _delete),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  // Two rows of categories when they fit above the keypad along
-                  // with everything else. Not re-decided while the keyboard is up.
-                  if (!keyboardOpen) _roomy = constraints.maxHeight >= 430;
-                  return ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                    children: [
-                      if (mirrored)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Panel(
-                            color: context.scheme.tertiaryContainer,
-                            padding: const EdgeInsets.all(14),
-                            child: Text(
-                              'This entry belongs to a split bill. Edit the bill to change it.',
-                              style: context.text.bodyMedium?.copyWith(color: context.scheme.onTertiaryContainer),
-                            ),
+    final entry = Expanded(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final fixed = _amountHeight + _optionsHeight + _guideHeight + notes.length * _noteHeight + 8;
+          final free = constraints.maxHeight - fixed;
+          final rows = (free / CategoryGrid.rowHeight).floor().clamp(1, 3);
+          final needed = fixed + (transfer ? 96 : rows * CategoryGrid.rowHeight);
+          // The amount takes whatever height is left over. On a very
+          // short screen the whole part scrolls instead.
+          return SingleChildScrollView(
+            child: SizedBox(
+              height: math.max(constraints.maxHeight, needed),
+              child: Column(
+                children: [
+                  Expanded(child: Center(child: _amountDisplay())),
+                  SizedBox(height: _optionsHeight, child: _options()),
+                  ...notes,
+                  SizedBox(height: _guideHeight, child: _guide()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: transfer
+                        ? _transferFields()
+                        : CategoryGrid(
+                            kind: _kind,
+                            selected: _category,
+                            rows: rows,
+                            lit: _amount > 0,
+                            onSelected: _chooseCategory,
+                            onMore: _pickCategory,
                           ),
-                        ),
-                      SegmentedButton<TxType>(
-                        segments: [
-                          // The icons go on a narrow phone, where the labels would wrap.
-                          for (final (type, icon) in const [
-                            (TxType.expense, Icons.arrow_upward_rounded),
-                            (TxType.income, Icons.arrow_downward_rounded),
-                            (TxType.transfer, Icons.swap_horiz_rounded),
-                          ])
-                            ButtonSegment(
-                              value: type,
-                              label: Text(type.label, maxLines: 1, softWrap: false),
-                              icon: MediaQuery.sizeOf(context).width < 400 ? null : Icon(icon),
-                            ),
-                        ],
-                        selected: {_type},
-                        showSelectedIcon: false,
-                        onSelectionChanged: (s) => _setType(s.first),
-                      ),
-                      const SizedBox(height: 4),
-                      _amountDisplay(context),
-                      _guide(),
-                      const SizedBox(height: 6),
-                      if (_type == TxType.transfer) ..._transferFields(context) else ..._categoryFields(context),
-                      const SizedBox(height: 12),
-                      _options(),
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.topCenter,
-                        child: _showDetails ? _details(context) : const SizedBox(width: double.infinity),
-                      ),
-                    ],
-                  );
-                },
+                  ),
+                  const SizedBox(height: 8),
+                ],
               ),
             ),
-            if (!keyboardOpen)
-              Container(
-                padding: const EdgeInsets.fromLTRB(13, 8, 13, 12),
-                decoration: BoxDecoration(
-                  color: context.scheme.surfaceContainerLow,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AmountKeypad(
-                      controller: _calc,
-                      onSubmit: _save,
-                      haptics: ref.watch(settingsProvider.select((s) => s.haptics)),
-                      operators: ref.watch(settingsProvider.select((s) => s.calculatorKeys)),
-                    ),
-                    const SizedBox(height: 6),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 54,
-                        child: FilledButton.icon(
-                          onPressed: _saving ? null : _save,
-                          icon: const Icon(Icons.check_rounded),
-                          label: Text(_isEdit ? 'Save changes' : 'Save'),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// The line between the amount and the categories. Before an amount is
-  /// typed it offers the purchases made most often, one tap each, or says
-  /// what to do. After, it says how to finish.
-  Widget _guide() {
-    final blank = !_isEdit && widget.onSubmit == null && widget.template == null;
-    final repeats = blank && _type == TxType.expense ? ref.watch(repeatSuggestionsProvider) : const <Txn>[];
-    final typed = _amount > 0;
-    final Widget child;
-    if (!typed && repeats.isNotEmpty) {
-      final categories = ref.watch(categoryMapProvider);
-      child = ListView.separated(
-        key: const ValueKey('again'),
-        scrollDirection: Axis.horizontal,
-        itemCount: repeats.length + 1,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          if (i == 0) {
-            return Center(
-              child: Text('Again', style: context.text.labelMedium?.copyWith(color: context.scheme.onSurfaceVariant)),
-            );
-          }
-          final t = repeats[i - 1];
-          final category = categories[t.categoryId];
-          return ActionChip(
-            avatar: category == null ? null : Icon(iconFor(category.icon), size: 18, color: Color(category.color)),
-            label: Text('${repeatName(t, categories)} · ${formatMoney(t.amount, t.currency)}'),
-            tooltip: 'Add this again',
-            onPressed: () => _addAgain(t),
           );
         },
-      );
-    } else if (_quickSave) {
-      child = Center(
-        key: ValueKey(typed),
-        child: Text(
-          typed ? 'Now tap a category to save' : 'Type the amount, then tap a category',
-          style: context.text.labelLarge?.copyWith(
-            color: typed ? context.scheme.primary : context.scheme.onSurfaceVariant,
-          ),
-        ),
-      );
-    } else {
-      child = const SizedBox.shrink();
-    }
-    return SizedBox(
-      height: repeats.isNotEmpty ? 40 : 24,
-      child: AnimatedSwitcher(duration: const Duration(milliseconds: 180), child: child),
+      ),
     );
-  }
-
-  Widget _amountDisplay(BuildContext context) {
-    final color = switch (_type) {
-      TxType.expense => context.colors.expense,
-      TxType.income => context.colors.income,
-      TxType.transfer => context.colors.transfer,
-    };
-    final c = currencyOf(_currency);
-    final typed = _calc.expression.replaceAll('-', '−');
-    final calculator = ref.watch(settingsProvider.select((s) => s.calculatorKeys));
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+    final keys = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              // The two side controls are the same width, so the amount stays centered.
-              SizedBox(
-                width: 84,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      foregroundColor: context.scheme.onSurfaceVariant,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    onPressed: _type == TxType.transfer ? null : _pickCurrency,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(c.code),
-                        if (_type != TxType.transfer) const Icon(Icons.arrow_drop_down_rounded, size: 20),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: AnimatedDefaultTextStyle(
-                    duration: const Duration(milliseconds: 200),
-                    style: context.text.displayLarge!.copyWith(
-                      color: _calc.isEmpty ? context.scheme.outlineVariant : color,
-                      fontFeatures: tabularFigures,
-                    ),
-                    child: Text(_calc.isEmpty ? '0' : typed),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 84,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: IconButton(
-                    isSelected: calculator,
-                    icon: const Icon(Icons.calculate_outlined),
-                    selectedIcon: const Icon(Icons.calculate_rounded),
-                    color: context.scheme.onSurfaceVariant,
-                    tooltip: calculator ? 'Hide the calculator keys' : 'Show calculator keys',
-                    onPressed: () => ref
-                        .read(settingsProvider.notifier)
-                        .change((s) => s.copyWith(calculatorKeys: !s.calculatorKeys)),
-                  ),
-                ),
-              ),
-            ],
+          AmountKeypad(
+            controller: _calc,
+            onSubmit: _save,
+            haptics: ref.watch(settingsProvider.select((s) => s.haptics)),
+            operators: ref.watch(settingsProvider.select((s) => s.calculatorKeys)),
           ),
           AnimatedSize(
-            duration: const Duration(milliseconds: 160),
-            child: _calc.hasOperator
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            child: needsSave
                 ? Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      '= ${formatMoney(_amount, _currency)}',
-                      style: context.text.titleMedium?.copyWith(color: context.scheme.onSurfaceVariant),
+                    padding: const EdgeInsets.only(top: 6),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 54,
+                      child: FilledButton(
+                        onPressed: _saving || _amount <= 0 ? null : _save,
+                        child: Text(_isNew ? 'Save' : 'Save changes'),
+                      ),
                     ),
                   )
                 : const SizedBox(width: double.infinity),
@@ -684,101 +631,351 @@ class _TxnFormState extends ConsumerState<TxnForm> {
         ],
       ),
     );
-  }
 
-  List<Widget> _categoryFields(BuildContext context) {
-    final account = _account;
-    return [
-      _CategoryStrip(
-        kind: _kind,
-        selected: _category,
-        twoRows: _roomy,
-        onSelected: _chooseCategory,
-        onMore: _pickCategory,
-      ),
-      if (account != null && account.currency != _currency && _amount > 0) ...[
-        const SizedBox(height: 10),
-        FieldTile(
-          icon: Icons.currency_exchange_rounded,
-          label: 'Charged to ${account.name}',
-          value: formatMoney(_chargedAmount(), account.currency),
-          trailing: const Icon(Icons.edit_rounded, size: 18),
-          onTap: () => _editConverted(destination: false),
-        ),
-      ],
-    ];
-  }
-
-  /// The few things most entries never change, as small chips: which account,
-  /// which day, and the way in to everything else.
-  Widget _options() {
-    final account = _account;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Stack(
       children: [
-        if (_type != TxType.transfer) ...[
-          // The only one with a name of the user's making, so the one that
-          // gives way to keep all three on one line.
-          Flexible(
-            child: OptionPill(
-              icon: account == null ? Icons.account_balance_wallet_rounded : iconFor(account.icon),
-              iconColor: account == null ? null : Color(account.color),
-              label: account?.name ?? 'Choose account',
-              tooltip: 'Account',
-              onTap: _pickAccount,
+        // Everything has to fit above the keypad, so the largest text sizes
+        // stop growing here. The amount itself is already large.
+        MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.2,
+          child: Scaffold(
+            body: SafeArea(
+              child: Column(
+                children: [
+                  _header(),
+                  if (isShort(context))
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          entry,
+                          SizedBox(width: 300, child: keys),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    entry,
+                    keys,
+                  ],
+                ],
+              ),
             ),
           ),
-          const SizedBox(width: 8),
-        ],
-        OptionPill(icon: Icons.event_rounded, label: friendlyDay(_date), tooltip: 'Date and time', onTap: _pickDate),
-        const SizedBox(width: 8),
-        OptionPill(
-          icon: _showDetails ? Icons.expand_less_rounded : Icons.edit_note_rounded,
-          label: 'Details',
-          tooltip: _showDetails ? 'Hide the details' : 'Note, who it was paid to, tags, photo, repeat',
-          onTap: () => setState(() => _showDetails = !_showDetails),
         ),
+        if (_saved != null) Positioned.fill(child: _SavedOverlay(_saved!)),
       ],
     );
   }
 
-  List<Widget> _transferFields(BuildContext context) {
-    final from = _account;
-    final to = _toAccount;
-    Widget tile(String label, Account? a, VoidCallback onTap) => FieldTile(
-      icon: Icons.account_balance_wallet_rounded,
-      label: label,
-      value: a?.name,
-      leading: a == null ? null : IconBadge(icon: iconFor(a.icon), color: Color(a.color), size: 34),
-      trailing: const SizedBox.shrink(),
-      onTap: onTap,
-    );
-    return [
-      Row(
-        children: [
-          Expanded(child: tile('From', from, _pickAccount)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Icon(Icons.arrow_forward_rounded, color: context.scheme.onSurfaceVariant),
+  Widget _header() => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+    child: Row(
+      children: [
+        IconButton(icon: const Icon(Icons.close_rounded), tooltip: 'Close', onPressed: () => Navigator.pop(context)),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: SlideTabs<TxType>(
+                values: {
+                  for (final t in const [TxType.expense, TxType.income, TxType.transfer]) t: t.label,
+                },
+                selected: _type,
+                onChanged: _setType,
+              ),
+            ),
           ),
-          Expanded(child: tile('To', to, () => _pickAccount(destination: true))),
+        ),
+        const SizedBox(width: 4),
+        if (_isEdit)
+          IconButton(icon: const Icon(Icons.delete_outline_rounded), tooltip: 'Delete', onPressed: _delete)
+        else if (_isNew && _type == TxType.expense)
+          IconButton(icon: const Icon(Icons.document_scanner_rounded), tooltip: 'Scan a receipt', onPressed: _scan)
+        else
+          const SizedBox(width: 48),
+      ],
+    ),
+  );
+
+  /// The line above the categories. Before an amount is typed it offers the
+  /// purchases made most often, one tap each. After, it asks the one question
+  /// that is left.
+  Widget _guide() {
+    final repeats = _isNew && widget.template == null && _type == TxType.expense && !_isShared
+        ? ref.watch(repeatSuggestionsProvider)
+        : const <Txn>[];
+    final typed = _amount > 0;
+    final Widget child;
+    if (!typed && repeats.isNotEmpty) {
+      final categories = ref.watch(categoryMapProvider);
+      child = ListView.separated(
+        key: const ValueKey('again'),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: repeats.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, i) {
+          final t = repeats[i];
+          final category = categories[t.categoryId];
+          return Center(
+            child: Builder(
+              builder: (context) => ActionChip(
+                avatar: Icon(
+                  category == null ? Icons.replay_rounded : iconFor(category.icon),
+                  size: 18,
+                  color: category == null ? null : Color(category.color),
+                ),
+                label: Text('${repeatName(t, categories)} ${formatMoney(t.amount, t.currency)}'),
+                tooltip: 'Add this again',
+                onPressed: () => _addAgain(t, centerOf(context)),
+              ),
+            ),
+          );
+        },
+      );
+    } else {
+      final text = switch (_type) {
+        TxType.transfer => 'Between which accounts?',
+        _ when !typed => 'Type the amount first',
+        TxType.income => _quickSave ? 'What is it? Tap to save' : 'What is it?',
+        TxType.expense => _quickSave ? 'What was it for? Tap to save' : 'What was it for?',
+      };
+      child = Center(
+        key: ValueKey(text),
+        child: Text(
+          text,
+          style: context.text.titleSmall?.copyWith(
+            color: typed ? context.scheme.onSurface : context.scheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    return AnimatedSwitcher(duration: const Duration(milliseconds: 180), child: child);
+  }
+
+  Widget _amountDisplay() {
+    final typed = _calc.expression.replaceAll('-', '−');
+    final color = switch (_type) {
+      _ when _calc.isEmpty => context.scheme.outlineVariant,
+      TxType.income => context.colors.income,
+      _ => context.scheme.onSurface,
+    };
+    final style = context.text.displayLarge!.copyWith(fontSize: 64, height: 1.1, color: color);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              children: [
+                Tooltip(
+                  message: 'Change currency',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: _type == TxType.transfer ? null : _pickCurrency,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+                      child: Row(
+                        children: [
+                          Text(
+                            currencyOf(_currency).symbol,
+                            style: context.text.headlineMedium?.copyWith(color: context.scheme.onSurfaceVariant),
+                          ),
+                          if (_type != TxType.transfer)
+                            Icon(Icons.expand_more_rounded, size: 20, color: context.scheme.onSurfaceVariant),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                if (_calc.isEmpty)
+                  Text('0', style: style)
+                else
+                  // Each digit slides in as it is typed.
+                  for (final (i, ch) in typed.characters.indexed)
+                    TweenAnimationBuilder<double>(
+                      key: ValueKey('$i$ch'),
+                      tween: Tween(begin: 0, end: 1),
+                      duration: const Duration(milliseconds: 150),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, t, child) => Opacity(
+                        opacity: t,
+                        child: Transform.translate(offset: Offset(0, 14 * (1 - t)), child: child),
+                      ),
+                      child: Text(ch, style: style),
+                    ),
+              ],
+            ),
+          ),
+          if (_calc.hasOperator)
+            Text(
+              '= ${formatMoney(_amount, _currency)}',
+              style: context.text.titleMedium?.copyWith(color: context.scheme.onSurfaceVariant),
+            ),
         ],
       ),
-      if (to != null && to.currency != _currency && _amount > 0) ...[
-        const SizedBox(height: 10),
-        FieldTile(
-          icon: Icons.currency_exchange_rounded,
-          label: '${to.name} receives',
-          value: formatMoney(_receivedAmount(), to.currency),
-          trailing: const Icon(Icons.edit_rounded, size: 18),
-          onTap: () => _editConverted(destination: true),
+    );
+  }
+
+  /// What most entries never change, each saying what it is set to: the
+  /// account, the day, who shares it, and the way in to everything else.
+  Widget _options() {
+    final account = _account;
+    final detailed =
+        _payee.text.isNotEmpty ||
+        _note.text.isNotEmpty ||
+        _tags.isNotEmpty ||
+        _attachments.isNotEmpty ||
+        _pendingPhoto != null ||
+        _repeat != null ||
+        _exclude ||
+        _pending;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // With a single account there is nothing to choose.
+            if (_type != TxType.transfer && (ref.watch(activeAccountsProvider).length > 1 || account == null)) ...[
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: OptionPill(
+                  icon: account == null ? Icons.account_balance_wallet_rounded : iconFor(account.icon),
+                  iconColor: account == null ? null : Color(account.color),
+                  label: account?.name ?? 'Choose account',
+                  tooltip: 'Account',
+                  onTap: _pickAccount,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+            OptionPill(
+              icon: Icons.event_rounded,
+              label: friendlyDay(_date),
+              tooltip: 'Date and time',
+              active: !isSameDay(_date, DateTime.now()),
+              onTap: _pickDate,
+            ),
+            if (_isNew && _type == TxType.expense) ...[
+              const SizedBox(width: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: OptionPill(
+                  icon: _isShared ? Icons.people_rounded : Icons.person_rounded,
+                  label: _isShared ? _sharingLabel() : 'Just me',
+                  tooltip: 'Share the cost with friends',
+                  active: _isShared,
+                  onTap: _pickSharing,
+                ),
+              ),
+            ],
+            const SizedBox(width: 6),
+            Tooltip(
+              message: 'Note, photo, repeat and more',
+              child: Material(
+                color: detailed ? context.scheme.primaryContainer : context.scheme.surfaceContainerLow,
+                shape: const StadiumBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: _openDetails,
+                  child: SizedBox(
+                    width: 46,
+                    height: _optionsHeight,
+                    child: Icon(
+                      Icons.edit_note_rounded,
+                      size: 22,
+                      color: detailed ? context.scheme.onPrimaryContainer : context.scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
+      ),
+    );
+  }
+
+  /// How a shared cost is split. Tapping it opens every other way to split.
+  Widget _splitLine() {
+    final people = _sharing.friendIds.length + 1;
+    final each = _amount > 0 ? ', ${formatMoney(splitEvenly(_amount, people).first, _currency)} each' : '';
+    return _NoteLine(
+      icon: Icons.call_split_rounded,
+      text: 'You paid, split equally$each',
+      action: 'Change',
+      onTap: _openSplitForm,
+    );
+  }
+
+  Widget _transferFields() {
+    Widget side(String label, Account? a, VoidCallback onTap) => Expanded(
+      child: Panel(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        onTap: onTap,
+        child: Row(
+          children: [
+            IconBadge(
+              icon: a == null ? Icons.add_rounded : iconFor(a.icon),
+              color: a == null ? context.scheme.outline : Color(a.color),
+              size: 38,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: context.text.labelMedium?.copyWith(color: context.scheme.onSurfaceVariant)),
+                  Text(
+                    a?.name ?? 'Choose',
+                    style: context.text.titleSmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Row(
+      children: [
+        side('From', _account, _pickAccount),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Icon(Icons.arrow_forward_rounded, color: context.scheme.onSurfaceVariant),
+        ),
+        side('To', _toAccount, () => _pickAccount(destination: true)),
       ],
-    ];
+    );
+  }
+
+  /// Everything an entry can have beyond the basics, in a sheet that edits
+  /// this screen's values directly.
+  Future<void> _openDetails() async {
+    await openSheet<void>(
+      context,
+      (_) => StatefulBuilder(
+        builder: (context, refresh) => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: _details(context, (change) {
+            if (mounted) setState(change);
+            if (context.mounted) refresh(() {});
+          }),
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
   }
 
   Widget _payeeSuggestions() {
-    final q = _payee.text.trim().toLowerCase();
     return ListenableBuilder(
       listenable: _payee,
       builder: (context, _) {
@@ -790,7 +987,6 @@ class _TxnFormState extends ConsumerState<TxnForm> {
         ].take(4).toList();
         if (matches.isEmpty) return const SizedBox.shrink();
         return Padding(
-          key: ValueKey(q),
           padding: const EdgeInsets.only(top: 6),
           child: Wrap(
             spacing: 8,
@@ -818,19 +1014,21 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     if (c != null) setState(() => _category = c);
   }
 
-  Widget _details(BuildContext context) {
+  Widget _details(BuildContext context, void Function(VoidCallback change) update) {
     final muted = context.scheme.onSurfaceVariant;
+    Widget photo(Widget child) => Padding(padding: const EdgeInsets.only(right: 12), child: child);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 12),
         TextField(
           controller: _payee,
           textCapitalization: TextCapitalization.words,
           decoration: InputDecoration(
-            hintText: _type == TxType.income
-                ? 'Received from'
-                : (_type == TxType.transfer ? 'Title (optional)' : 'Paid to'),
+            hintText: switch (_type) {
+              TxType.expense => 'Where or what, such as Corner Cafe',
+              TxType.income => 'Who it came from',
+              TxType.transfer => 'Title',
+            },
             prefixIcon: const Icon(Icons.storefront_rounded),
           ),
         ),
@@ -843,24 +1041,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
           maxLines: 3,
           decoration: const InputDecoration(hintText: 'Note', prefixIcon: Icon(Icons.notes_rounded)),
         ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            for (final t in _tags)
-              InputChip(label: Text('#$t'), onDeleted: () => setState(() => _tags = [..._tags]..remove(t))),
-            ActionChip(
-              avatar: const Icon(Icons.tag_rounded, size: 18),
-              label: const Text('Add tag'),
-              onPressed: _addTag,
-            ),
-            for (final t in ref.watch(tagsProvider).where((t) => !_tags.contains(t)).take(4))
-              ActionChip(label: Text('#$t'), onPressed: () => setState(() => _tags = [..._tags, t])),
-          ],
-        ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         SizedBox(
           height: 78,
           child: ListView(
@@ -869,17 +1050,10 @@ class _TxnFormState extends ConsumerState<TxnForm> {
             padding: const EdgeInsets.only(top: 6),
             children: [
               for (final id in _attachments)
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: AttachmentThumb(
-                    id,
-                    onRemove: () => setState(() => _attachments = [..._attachments]..remove(id)),
-                  ),
-                ),
+                photo(AttachmentThumb(id, onRemove: () => update(() => _attachments = [..._attachments]..remove(id)))),
               if (_pendingPhoto != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Stack(
+                photo(
+                  Stack(
                     clipBehavior: Clip.none,
                     children: [
                       GestureDetector(
@@ -893,7 +1067,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
                         top: -6,
                         right: -6,
                         child: GestureDetector(
-                          onTap: () => setState(() => _pendingPhoto = null),
+                          onTap: () => update(() => _pendingPhoto = null),
                           child: CircleAvatar(
                             radius: 12,
                             backgroundColor: context.scheme.inverseSurface,
@@ -906,7 +1080,10 @@ class _TxnFormState extends ConsumerState<TxnForm> {
                 ),
               InkWell(
                 borderRadius: BorderRadius.circular(16),
-                onTap: _addPhoto,
+                onTap: () async {
+                  await _addPhoto();
+                  update(() {});
+                },
                 child: Container(
                   width: 72,
                   height: 72,
@@ -947,55 +1124,200 @@ class _TxnFormState extends ConsumerState<TxnForm> {
               ),
             ),
         ],
-        if (!_isEdit && widget.onSubmit == null) ...[
-          const SizedBox(height: 14),
-          Text('Repeat', style: context.text.titleSmall),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            children: [
-              ChoiceChip(
-                label: const Text('Never'),
-                selected: _repeat == null,
-                onSelected: (_) => setState(() => _repeat = null),
-              ),
-              for (final f in Frequency.values)
+        // A shared bill has no repeat, tags or report settings of its own.
+        if (!_isShared) ...[
+          if (_isNew) ...[
+            const SizedBox(height: 14),
+            Text('Repeat', style: context.text.titleSmall),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
                 ChoiceChip(
-                  label: Text(f.describe(1)),
-                  selected: _repeat == f,
-                  onSelected: (_) => setState(() => _repeat = f),
+                  label: const Text('Never'),
+                  selected: _repeat == null,
+                  onSelected: (_) => update(() => _repeat = null),
                 ),
+                for (final f in Frequency.values)
+                  ChoiceChip(
+                    label: Text(f.describe(1)),
+                    selected: _repeat == f,
+                    onSelected: (_) => update(() => _repeat = f),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 6),
+          ExpansionTile(
+            title: const Text('Tags and more'),
+            tilePadding: EdgeInsets.zero,
+            shape: const Border(),
+            collapsedShape: const Border(),
+            initiallyExpanded: _tags.isNotEmpty || _exclude || _pending,
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final t in _tags)
+                    InputChip(label: Text('#$t'), onDeleted: () => update(() => _tags = [..._tags]..remove(t))),
+                  ActionChip(
+                    avatar: const Icon(Icons.tag_rounded, size: 18),
+                    label: const Text('Add tag'),
+                    onPressed: () async {
+                      await _addTag();
+                      update(() {});
+                    },
+                  ),
+                  for (final t in ref.read(tagsProvider).where((t) => !_tags.contains(t)).take(4))
+                    ActionChip(label: Text('#$t'), onPressed: () => update(() => _tags = [..._tags, t])),
+                ],
+              ),
+              if (_type != TxType.transfer)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Leave out of totals'),
+                  subtitle: const Text('For money that is not really spending or income'),
+                  value: _exclude,
+                  onChanged: (v) => update(() => _exclude = v),
+                ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Pending'),
+                subtitle: const Text('Not cleared by the bank yet'),
+                value: _pending,
+                onChanged: (v) => update(() => _pending = v),
+              ),
             ],
           ),
         ],
-        const SizedBox(height: 8),
-        if (_type != TxType.transfer)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Leave out of reports and budgets'),
-            subtitle: const Text('For money that is not really spending or income'),
-            value: _exclude,
-            onChanged: (v) => setState(() => _exclude = v),
-          ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Pending'),
-          subtitle: const Text('Not cleared by the bank yet'),
-          value: _pending,
-          onChanged: (v) => setState(() => _pending = v),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 54,
+          child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
         ),
-        if (!_isEdit && widget.onSubmit == null && _type == TxType.expense)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.call_split_rounded),
-            title: const Text('Split this with friends'),
-            subtitle: const Text('Turns it into a shared bill'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: _splitInstead,
-          ),
       ],
     );
   }
+}
+
+/// A line of extra information under the options, such as how a cost is split.
+class _NoteLine extends StatelessWidget {
+  const _NoteLine({required this.icon, required this.text, this.action, this.onTap});
+
+  final IconData icon;
+  final String text;
+  final String? action;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+    child: Panel(
+      radius: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      onTap: onTap,
+      child: SizedBox(
+        height: 52,
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: context.scheme.onSurfaceVariant),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(text, style: context.text.bodyMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
+            ),
+            if (action != null) ...[
+              const SizedBox(width: 8),
+              Text(action!, style: context.text.labelLarge),
+              const Icon(Icons.chevron_right_rounded, size: 20),
+            ] else if (onTap != null)
+              Icon(Icons.edit_rounded, size: 18, color: context.scheme.onSurfaceVariant),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _Saved {
+  const _Saved(this.amount, this.category, this.from);
+
+  final String amount;
+  final Category? category;
+
+  /// Where on the screen the color spreads from. The middle when null.
+  final Offset? from;
+}
+
+/// The category's color spreads over the screen with a tick in the middle.
+class _SavedOverlay extends StatelessWidget {
+  const _SavedOverlay(this.saved);
+
+  final _Saved saved;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = saved.category == null ? context.colors.accent : Color(saved.category!.color);
+    final on = inkOn(color);
+    return AbsorbPointer(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 420),
+        builder: (context, t, child) {
+          final spread = Curves.easeInOutCubic.transform(t);
+          final pop = Curves.easeOutBack.transform(const Interval(0.35, 1).transform(t));
+          return CustomPaint(
+            painter: _SpreadPainter(spread, color, saved.from, context),
+            child: Center(
+              child: Opacity(
+                opacity: const Interval(0.35, 0.7).transform(t),
+                child: Transform.scale(scale: 0.6 + 0.4 * pop, child: child),
+              ),
+            ),
+          );
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.check_rounded, size: 88, color: on),
+            const SizedBox(height: 4),
+            Text(
+              saved.amount,
+              style: context.text.displaySmall?.copyWith(color: on, decoration: TextDecoration.none),
+            ),
+            if (saved.category != null)
+              Text(
+                saved.category!.name,
+                style: context.text.titleMedium?.copyWith(color: on, decoration: TextDecoration.none),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SpreadPainter extends CustomPainter {
+  _SpreadPainter(this.t, this.color, this.from, this.context);
+
+  final double t;
+  final Color color;
+  final Offset? from;
+  final BuildContext context;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = context.findRenderObject() as RenderBox?;
+    final start = from == null || box == null ? size.center(Offset.zero) : box.globalToLocal(from!);
+    canvas
+      ..clipRect(Offset.zero & size)
+      ..drawCircle(start, t * size.longestSide * 1.25, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_SpreadPainter old) => old.t != t || old.color != color;
 }
 
 String _qty(double q) => q == q.roundToDouble() ? q.toInt().toString() : q.toString();
@@ -1049,146 +1371,4 @@ Category? matchCategory(List<Category> categories, String? hint) {
     if (c.kind == CategoryKind.expense && !c.archived && c.name.toLowerCase().contains(word)) return c;
   }
   return null;
-}
-
-/// A scrolling row of the categories used most, for one-tap choice.
-class _CategoryStrip extends ConsumerWidget {
-  const _CategoryStrip({
-    required this.kind,
-    required this.selected,
-    required this.twoRows,
-    required this.onSelected,
-    required this.onMore,
-  });
-
-  final CategoryKind kind;
-  final Category? selected;
-
-  /// A grid of two rows instead of one row that scrolls sideways.
-  final bool twoRows;
-  final ValueChanged<Category> onSelected;
-  final VoidCallback onMore;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final categories = [
-      for (final c in ref.watch(categoriesProvider))
-        if (c.kind == kind && !c.archived) c,
-    ];
-    final usage = <String, int>{};
-    for (final t in ref.watch(sortedTxnsProvider).take(300)) {
-      final id = t.categoryId;
-      if (id != null) usage.update(id, (v) => v + 1, ifAbsent: () => 1);
-    }
-    // Most used first; unused top-level categories fill the rest.
-    categories.sort((a, b) {
-      final c = (usage[b.id] ?? 0).compareTo(usage[a.id] ?? 0);
-      if (c != 0) return c;
-      if ((a.parentId == null) != (b.parentId == null)) return a.parentId == null ? -1 : 1;
-      return a.order.compareTo(b.order);
-    });
-    Widget item(Category c) => _StripItem(
-      label: c.name,
-      selected: c.id == selected?.id,
-      onTap: () => onSelected(c),
-      child: CategoryBadge(c, size: 46),
-    );
-    final all = _StripItem(
-      label: 'All',
-      selected: false,
-      onTap: onMore,
-      child: IconBadge(icon: Icons.apps_rounded, color: context.scheme.outline, size: 46),
-    );
-    List<Category> top(int count) {
-      final shown = categories.take(count).toList();
-      if (selected != null && !shown.any((c) => c.id == selected!.id)) {
-        if (shown.length == count) shown.removeLast();
-        shown.insert(0, selected!);
-      }
-      return shown;
-    }
-
-    if (!twoRows) {
-      final shown = top(10);
-      return SizedBox(
-        height: _StripItem.height,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: shown.length + 1,
-          separatorBuilder: (_, _) => const SizedBox(width: 4),
-          itemBuilder: (context, i) => i == shown.length ? all : item(shown[i]),
-        ),
-      );
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = (constraints.maxWidth / _StripItem.width).floor().clamp(3, 8);
-        final cells = [for (final c in top(columns * 2 - 1)) item(c), all];
-        return Column(
-          children: [
-            for (var row = 0; row * columns < cells.length; row++)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  for (var i = row * columns; i < (row + 1) * columns; i++)
-                    i < cells.length ? cells[i] : const SizedBox(width: _StripItem.width),
-                ],
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _StripItem extends StatelessWidget {
-  const _StripItem({required this.label, required this.selected, required this.onTap, required this.child});
-
-  static const width = 74.0;
-  static const height = 96.0;
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-    borderRadius: BorderRadius.circular(18),
-    onTap: onTap,
-    child: AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      width: width,
-      height: height,
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        color: selected ? context.scheme.secondaryContainer : Colors.transparent,
-      ),
-      child: Column(
-        children: [
-          child,
-          const SizedBox(height: 5),
-          // A long word gets room to stay whole, then the label shrinks to fit.
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: label.split(RegExp('[ -]')).any((word) => word.length > 11) ? width * 1.3 : width - 8,
-              ),
-              child: Text(
-                label,
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: context.text.labelSmall?.copyWith(
-                  color: selected ? context.scheme.onSecondaryContainer : context.scheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
 }

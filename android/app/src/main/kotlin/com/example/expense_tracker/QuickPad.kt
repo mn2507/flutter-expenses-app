@@ -1,0 +1,371 @@
+package com.example.expense_tracker
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.widget.RemoteViews
+import es.antonborri.home_widget.HomeWidgetPlugin
+import java.math.BigDecimal
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Entries made on a widget or on the panel, waiting for the app.
+ *
+ * The app's database has one writer, the app itself. So nothing here touches
+ * it: entries are added to this list, and the app moves them into the database
+ * when it is next opened (importWidgetEntries in lib/state/actions.dart).
+ */
+object QuickInbox {
+    private fun prefs(context: Context) = context.getSharedPreferences("quick_inbox", Context.MODE_PRIVATE)
+
+    @Synchronized
+    fun read(context: Context) = JSONArray(prefs(context).getString("ops", null) ?: "[]")
+
+    @Synchronized
+    fun append(context: Context, op: JSONObject) {
+        // Written to disk before the tap is answered, so nothing shown as saved can be lost.
+        prefs(context).edit().putString("ops", read(context).put(op).toString()).commit()
+    }
+
+    /** Drops the first [count] entries, which the app now has. */
+    @Synchronized
+    fun clear(context: Context, count: Int) {
+        val ops = read(context)
+        val rest = JSONArray()
+        for (i in count until ops.length()) rest.put(ops.get(i))
+        prefs(context).edit().putString("ops", rest.toString()).commit()
+    }
+
+    /** The entries still waiting, without the ones that were undone. */
+    fun waiting(context: Context): List<JSONObject> {
+        val ops = read(context).objects()
+        val undone = ops.filter { it.getString("op") == "undo" }.map { it.getString("id") }.toSet()
+        return ops.filter { it.getString("op") == "add" && it.getString("id") !in undone }
+    }
+}
+
+private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
+
+/** How money looks in one currency, as the app would write it. */
+private class Money(json: JSONObject) {
+    val decimals = json.getInt("decimals")
+    val prefix: String = json.getString("prefix")
+    val suffix: String = json.getString("suffix")
+
+    fun show(minor: Long): String {
+        val number = NumberFormat.getNumberInstance().apply {
+            minimumFractionDigits = decimals
+            maximumFractionDigits = decimals
+        }
+        return prefix + number.format(BigDecimal.valueOf(minor, decimals)) + suffix
+    }
+}
+
+/**
+ * The number pad. Its state is kept for each place it is shown in ([surface]:
+ * a widget's id, or the panel) so that it survives the process being stopped.
+ */
+class QuickPad(private val context: Context, private val surface: String) {
+    private val prefs = context.getSharedPreferences("quick_pad", Context.MODE_PRIVATE)
+    private val config = HomeWidgetPlugin.getData(context).getString("pad", null)?.let(::JSONObject)
+    private val state = JSONObject(prefs.getString(surface, null) ?: "{}")
+
+    /** False until the app has been opened once. */
+    val ready get() = config != null
+
+    private val money = config?.let { Money(it.getJSONObject("money")) }
+
+    var income: Boolean
+        get() = state.optBoolean("income")
+        set(value) { state.put("income", value) }
+
+    val typed: String get() = state.optString("typed")
+
+    val amount: Long
+        get() = (typed.toBigDecimalOrNull() ?: BigDecimal.ZERO).movePointRight(money?.decimals ?: 0).toLong()
+
+    /** What was just saved here, for a short while. */
+    val saved: JSONObject?
+        get() = state.optJSONObject("saved")?.takeIf { System.currentTimeMillis() - it.getLong("at") in 0..SAVED_MS }
+
+    private val categories get() = config?.optJSONArray(if (income) "income" else "expense").objects()
+    private val repeats get() = config?.optJSONArray("repeats").objects()
+
+    fun categoryAt(place: Int): String? = categories.getOrNull(place)?.getString("id")
+
+    fun repeatAt(place: Int): String? = repeats.getOrNull(place)?.getString("source")
+
+    fun reset(income: Boolean) {
+        state.remove("typed")
+        state.remove("saved")
+        this.income = income
+        store()
+    }
+
+    /** Handles one tap. Returns true when it saved an entry. */
+    fun press(key: String): Boolean {
+        if (!ready) return false
+        val before = saved
+        if (key != "undo" && !key.startsWith("repeat:")) state.remove("saved")
+        var added = false
+        when {
+            key.length == 1 -> type(key)
+            key == "back" -> state.put("typed", typed.dropLast(1))
+            key == "type" -> income = !income
+            key == "undo" -> before?.let {
+                QuickInbox.append(context, JSONObject().put("op", "undo").put("id", it.getString("id")))
+                state.remove("saved")
+            }
+            key.startsWith("cat:") -> {
+                val category = categories.find { it.getString("id") == key.removePrefix("cat:") }
+                if (category != null && amount > 0) {
+                    val base = Math.round(amount * config!!.getDouble("toBase"))
+                    save(category.getString("name"), JSONObject()
+                        .put("type", if (income) "income" else "expense")
+                        .put("amount", amount)
+                        .put("currency", config.getString("currency"))
+                        .put("accountId", config.optString("accountId"))
+                        .put("categoryId", category.getString("id"))
+                        .put("base", base), money!!.show(amount))
+                    state.remove("typed")
+                    income = false
+                    added = true
+                }
+            }
+            key.startsWith("repeat:") -> {
+                val repeat = repeats.find { it.getString("source") == key.removePrefix("repeat:") }
+                // A double tap adds it once.
+                val again = before?.optString("source") == repeat?.optString("source") &&
+                    before != null && System.currentTimeMillis() - before.getLong("at") < 1500
+                if (repeat != null && !again) {
+                    save(repeat.getString("name"), JSONObject(repeat.toString()).put("type", "expense"), repeat.getString("show"))
+                    added = true
+                }
+            }
+        }
+        store()
+        return added
+    }
+
+    private fun type(key: String) {
+        val point = typed.indexOf('.')
+        val next = when {
+            key == "." -> if (point >= 0 || money!!.decimals == 0) return else typed.ifEmpty { "0" } + "."
+            point >= 0 && typed.length - point > money!!.decimals -> return
+            point < 0 && typed.length >= MAX_DIGITS -> return
+            typed == "0" -> key
+            else -> typed + key
+        }
+        state.put("typed", next)
+    }
+
+    private fun save(name: String, entry: JSONObject, shown: String) {
+        val id = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        QuickInbox.append(context, entry.put("op", "add").put("id", id).put("time", now))
+        state.put("saved", JSONObject().put("id", id).put("at", now).put("name", name).put("amount", shown)
+            .put("source", entry.optString("source")))
+    }
+
+    private fun store() {
+        prefs.edit().putString(surface, state.toString()).commit()
+    }
+
+    fun forget() = prefs.edit().remove(surface).apply()
+
+    /** Today's and this month's spending: what the app last knew, plus what is still waiting for it. */
+    fun totals(): Pair<String, String> {
+        val config = config ?: return "–" to "–"
+        if (config.getBoolean("hide")) return HIDDEN to HIDDEN
+        val day = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val now = day.format(Date())
+        val known = config.getString("day")
+        // Once the day or month the app knew about is over, its figure starts again from zero.
+        val monthEnd = config.getString("monthEnd")
+        var today = if (known == now) config.getLong("today") else 0
+        var month = if (now < monthEnd) config.getLong("month") else 0
+        for (e in QuickInbox.waiting(context)) {
+            if (e.getString("type") != "expense") continue
+            val on = day.format(Date(e.getLong("time")))
+            if (on == now) today += e.getLong("base")
+            if ((on < monthEnd) == (now < monthEnd)) month += e.getLong("base")
+        }
+        val base = Money(config.getJSONObject("base"))
+        return base.show(today) to base.show(month)
+    }
+
+    /**
+     * Draws the pad. [click] says what a tap on a key does. [open] opens the
+     * app. With [discreet] the totals and past purchases are left out, for when
+     * the phone is locked.
+     */
+    fun views(click: (String) -> PendingIntent?, open: (String) -> PendingIntent?, discreet: Boolean = false): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.quick_pad)
+        val saved = saved
+        val typing = amount > 0 || typed.isNotEmpty()
+
+        views.setViewVisibility(R.id.pad_type, if (saved == null) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.pad_undo, if (saved == null) View.GONE else View.VISIBLE)
+        views.setTextViewText(R.id.pad_type, context.getString(if (income) R.string.pad_income else R.string.pad_expense) + "  ⇄")
+        views.setContentDescription(R.id.pad_type, context.getString(R.string.pad_type_hint))
+        views.setTextViewText(
+            R.id.pad_amount,
+            when {
+                !ready -> context.getString(R.string.pad_setup)
+                saved != null -> context.getString(R.string.pad_saved, saved.getString("amount"), saved.getString("name"))
+                else -> money!!.prefix + typed.ifEmpty { "0" } + money.suffix
+            },
+        )
+        val color = when {
+            saved != null || (income && typing) -> R.color.widget_income
+            typing -> R.color.widget_text
+            else -> R.color.widget_text_muted
+        }
+        // A color named by its resource follows a switch to dark mode by itself.
+        if (Build.VERSION.SDK_INT >= 31) views.setColor(R.id.pad_amount, "setTextColor", color)
+        else views.setTextColor(R.id.pad_amount, context.getColor(color))
+
+        views.setViewVisibility(R.id.pad_idle, if (typing) View.GONE else View.VISIBLE)
+        views.setViewVisibility(R.id.pad_categories, if (typing) View.VISIBLE else View.GONE)
+        if (typing) {
+            for ((row, id) in listOf(R.id.pad_row_0, R.id.pad_row_1).withIndex()) {
+                views.removeAllViews(id)
+                for (i in row * COLUMNS until (row + 1) * COLUMNS) {
+                    val category = categories.getOrNull(i)
+                    // The last place always leads to everything else, in the app.
+                    if (i == 2 * COLUMNS - 1) {
+                        val type = if (income) "income" else "expense"
+                        views.addView(id, tile(context.getString(R.string.pad_more), config!!.getInt("moreIcon"),
+                            context.getColor(R.color.widget_text_muted), open("add?type=$type&amount=$typed")))
+                    } else if (category != null) {
+                        views.addView(id, tile(category.getString("name"), category.getInt("icon"),
+                            category.getInt("color"), click("cat:" + category.getString("id"))))
+                    } else {
+                        views.addView(id, tile("", 0, 0, null))
+                    }
+                }
+            }
+        } else {
+            val (today, month) = totals()
+            val shown = if (discreet) emptyList() else repeats
+            views.setTextViewText(R.id.pad_today, if (discreet) "" else context.getString(R.string.pad_today, today, month))
+            views.setViewVisibility(R.id.pad_repeats, if (shown.isEmpty()) View.GONE else View.VISIBLE)
+            views.setViewVisibility(R.id.pad_hint, if (shown.isEmpty()) View.VISIBLE else View.GONE)
+            views.removeAllViews(R.id.pad_repeats)
+            for (r in shown) {
+                views.addView(R.id.pad_repeats, RemoteViews(context.packageName, R.layout.quick_pad_repeat).apply {
+                    setTextViewText(R.id.pad_repeat_name, r.getString("name"))
+                    setTextViewText(R.id.pad_repeat_amount, r.getString("show"))
+                    setOnClickPendingIntent(R.id.pad_repeat, click("repeat:" + r.getString("source")))
+                })
+            }
+            views.setOnClickPendingIntent(R.id.pad_scan, open("scan"))
+            views.setOnClickPendingIntent(R.id.pad_split, open("split"))
+        }
+
+        if (money?.decimals == 0) views.setTextViewText(R.id.pad_key_dot, "")
+        if (ready) {
+            for ((id, key) in KEYS) views.setOnClickPendingIntent(id, click(key))
+        } else {
+            views.setOnClickPendingIntent(android.R.id.background, open("add?type=expense"))
+        }
+        return views
+    }
+
+    private fun tile(name: String, icon: Int, color: Int, tap: PendingIntent?) =
+        RemoteViews(context.packageName, R.layout.quick_pad_category).apply {
+            setTextViewText(R.id.pad_category_name, name)
+            if (icon != 0) setImageViewBitmap(R.id.pad_category_icon, drawTile(icon, color))
+            if (tap != null) setOnClickPendingIntent(R.id.pad_category, tap)
+        }
+
+    /** A category's rounded square, drawn with the icon font the app itself uses. */
+    private fun drawTile(icon: Int, color: Int): Bitmap {
+        val size = (38 * context.resources.displayMetrics.density).toInt()
+        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val canvas = Canvas(bitmap)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            paint.color = color
+            canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * 0.34f, size * 0.34f, paint)
+            paint.color = android.graphics.Color.WHITE
+            paint.typeface = iconFont(context)
+            paint.textAlign = Paint.Align.CENTER
+            paint.textSize = size * 0.56f
+            val middle = size / 2f - (paint.ascent() + paint.descent()) / 2
+            canvas.drawText(String(Character.toChars(icon)), size / 2f, middle, paint)
+        }
+    }
+
+    companion object {
+        const val COLUMNS = 5
+        const val SAVED_MS = 6000L
+        private const val MAX_DIGITS = 9
+        private const val HIDDEN = "••••"
+
+        /** The fixed keys, which look the same whatever is typed. */
+        val KEYS = mapOf(
+            R.id.pad_key_0 to "0", R.id.pad_key_1 to "1", R.id.pad_key_2 to "2", R.id.pad_key_3 to "3",
+            R.id.pad_key_4 to "4", R.id.pad_key_5 to "5", R.id.pad_key_6 to "6", R.id.pad_key_7 to "7",
+            R.id.pad_key_8 to "8", R.id.pad_key_9 to "9", R.id.pad_key_dot to ".", R.id.pad_key_back to "back",
+            R.id.pad_type to "type", R.id.pad_undo to "undo",
+        )
+
+        private var font: Typeface? = null
+
+        private fun iconFont(context: Context): Typeface? =
+            font ?: Typeface.createFromAsset(context.assets, "flutter_assets/fonts/MaterialIcons-Regular.otf").also { font = it }
+    }
+}
+
+/** Taps on a widget's keys. They are answered here, without opening the app. */
+class QuickPadReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val widget = intent.getIntExtra("widget", 0)
+        val key = intent.getStringExtra("key") ?: return
+        QuickPad(context, "$widget").press(key)
+        redrawWidgets(context)
+        // Take the "saved" line away again. If the phone stops the app before
+        // that, the next refresh of the widget does it.
+        if (QuickPad(context, "$widget").saved != null) {
+            val app = context.applicationContext
+            Handler(Looper.getMainLooper()).postDelayed({ redrawWidgets(app) }, QuickPad.SAVED_MS + 100)
+        }
+    }
+
+    companion object {
+        fun tap(context: Context, widget: Int, key: String): PendingIntent {
+            val intent = Intent(context, QuickPadReceiver::class.java)
+                .setData(Uri.fromParts("pad", "$widget/$key", null))
+                .putExtra("widget", widget)
+                .putExtra("key", key)
+                // Someone is waiting for the digit to appear.
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+    }
+}
+
+/** Draws the quick add widgets again, as they all show the same totals. */
+fun redrawWidgets(context: Context) {
+    val manager = AppWidgetManager.getInstance(context)
+    val ids = manager.getAppWidgetIds(ComponentName(context, QuickAddWidgetProvider::class.java))
+    QuickAddWidgetProvider().onUpdate(context, manager, ids, HomeWidgetPlugin.getData(context))
+}

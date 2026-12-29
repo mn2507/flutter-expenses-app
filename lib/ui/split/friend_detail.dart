@@ -6,12 +6,12 @@ import '../../core/money.dart';
 import '../../logic/split.dart';
 import '../../state/providers.dart';
 import '../theme.dart';
+import '../transactions/txn_form.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import 'expense_detail.dart';
 import 'person_form.dart';
 import 'settle_up.dart';
-import 'shared_expense_form.dart';
 import 'split_widgets.dart';
 
 /// Everything between me and one friend.
@@ -60,9 +60,9 @@ class FriendDetail extends ConsumerWidget {
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'friend-add-$personId',
-        onPressed: () => openSharedExpenseForm(context, friendId: personId),
+        onPressed: () => openTxnForm(context, sharing: (groupId: null, friendIds: {personId})),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Add bill'),
+        label: const Text('Add expense'),
       ),
       body: ListView(
         padding: EdgeInsets.fromLTRB(16, 8, 16, bottomInset(context)),

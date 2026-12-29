@@ -38,7 +38,7 @@ class DemoData {
       name: 'Cash',
       type: AccountType.cash,
       currency: base,
-      openingBalance: money(180),
+      openingBalance: money(480),
       color: 0xFF22C55E,
       icon: 'cash',
     );

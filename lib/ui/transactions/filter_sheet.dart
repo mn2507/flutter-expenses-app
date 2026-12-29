@@ -124,38 +124,49 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                       ),
                   ],
                 ),
-                if (tags.isNotEmpty) ...[
-                  heading('Tags'),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final t in tags.take(30))
-                        FilterChip(
-                          label: Text('#$t'),
-                          selected: _f.tags.contains(t),
-                          onSelected: (_) => setState(() => _f = _f.copyWith(tags: _toggle(_f.tags, t))),
-                        ),
-                    ],
-                  ),
-                ],
-                heading('Amount'),
-                Row(
+                const SizedBox(height: 8),
+                ExpansionTile(
+                  title: const Text('Tags and amount'),
+                  tilePadding: EdgeInsets.zero,
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  initiallyExpanded: _f.tags.isNotEmpty || _f.minAmount != null || _f.maxAmount != null,
+                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _min,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(labelText: 'At least'),
+                    if (tags.isNotEmpty) ...[
+                      heading('Tags'),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final t in tags.take(30))
+                            FilterChip(
+                              label: Text('#$t'),
+                              selected: _f.tags.contains(t),
+                              onSelected: (_) => setState(() => _f = _f.copyWith(tags: _toggle(_f.tags, t))),
+                            ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        controller: _max,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(labelText: 'At most'),
-                      ),
+                    ],
+                    heading('Amount'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _min,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: const InputDecoration(labelText: 'At least'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: _max,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: const InputDecoration(labelText: 'At most'),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

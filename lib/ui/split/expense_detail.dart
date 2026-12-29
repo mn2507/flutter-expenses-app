@@ -79,7 +79,11 @@ class _BillDetailState extends ConsumerState<BillDetail> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          tooltip: 'Close',
+          onPressed: () => Navigator.pop(context),
+        ),
         title: Text(bill.isPayment ? 'Payment' : 'Bill'),
         actions: [
           if (!bill.isPayment)

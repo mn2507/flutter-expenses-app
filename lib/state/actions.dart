@@ -1,11 +1,15 @@
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart' show Icons;
 
+import '../core/catalog.dart';
+import '../core/currencies.dart';
 import '../core/dates.dart';
 import '../core/money.dart';
 import '../data/models.dart';
 import '../logic/planning.dart';
+import '../logic/quick.dart';
 import '../logic/split.dart';
 import 'providers.dart';
 
@@ -105,6 +109,97 @@ class AppActions {
   }
 
   // -------------------------------------------------------------------------
+  // Widgets
+  // -------------------------------------------------------------------------
+
+  /// Everything the number pad on a widget needs to work without the app: the
+  /// currency, categories and usual purchases, and what was spent so far
+  /// ([today] and [month] in the base currency). Read by QuickPad.kt.
+  Json quickPad({required DateTime now, required int today, required int month, required DateTime monthEnd}) {
+    final fx = ref.read(fxProvider);
+    final settings = ref.read(settingsProvider);
+    final accounts = ref.read(accountMapProvider);
+    final categories = ref.read(categoryMapProvider);
+    final account = _defaultAccount();
+    final currency = account?.currency ?? fx.base;
+    final recent = ref.read(sortedTxnsProvider).take(recentForCategories);
+
+    // What stands before and after the number, such as "RM" or " €".
+    Json money(String code) {
+      final around = formatMoney(0, code).split(formatMoney(0, code, symbol: false));
+      return {'decimals': currencyOf(code).decimals, 'prefix': around.first, 'suffix': around.last};
+    }
+
+    List<Json> top(CategoryKind kind) => [
+      for (final c in categoriesByUse(categories.values, kind, recent).take(padCategories))
+        {'id': c.id, 'name': c.name.split(' & ').first, 'icon': iconFor(c.icon).codePoint, 'color': c.color},
+    ];
+
+    return {
+      'currency': currency,
+      'accountId': account?.id,
+      'money': money(currency),
+      'base': money(fx.base),
+      'toBase': fx.convert(1000000, currency, fx.base) / 1000000,
+      'hide': settings.hideAmounts,
+      'day': dayKey(now),
+      'today': today,
+      'month': month,
+      'monthEnd': dayKey(monthEnd),
+      'expense': top(CategoryKind.expense),
+      'income': top(CategoryKind.income),
+      'moreIcon': Icons.apps_rounded.codePoint,
+      'repeats': [
+        for (final t in ref.read(repeatSuggestionsProvider).take(3))
+          {
+            'source': t.id,
+            'name': repeatName(t, categories),
+            'show': settings.hideAmounts ? '' : formatMoney(t.amount, t.currency),
+            'amount': t.amount,
+            'currency': t.currency,
+            'accountId': t.accountId,
+            'accountAmount': t.accountAmount,
+            'categoryId': t.categoryId,
+            'payee': t.payee,
+            'tags': t.tags,
+            'base': fx.txnBase(t, accounts),
+          },
+      ],
+    };
+  }
+
+  /// Records what was added on a widget while the app was closed, and removes
+  /// what was undone there. Entries that are already here are left alone, so
+  /// bringing in the same ones twice changes nothing.
+  Future<void> importWidgetEntries(List<Json> entries) async {
+    final undone = {
+      for (final e in entries)
+        if (e['op'] == 'undo') e['id'],
+    };
+    final fallback = _defaultAccount();
+    if (fallback != null) {
+      final known = {for (final t in ref.read(transactionsProvider)) t.id};
+      await _txns.upsertAll([
+        for (final e in entries)
+          if (e['op'] == 'add' && !undone.contains(e['id']) && !known.contains(e['id']))
+            txnFromWidget(
+              e,
+              accounts: ref.read(accountMapProvider),
+              categories: ref.read(categoryMapProvider),
+              fallback: fallback,
+              fx: ref.read(fxProvider),
+            ),
+      ]);
+    }
+    await _txns.removeWhere((t) => undone.contains(t.id));
+  }
+
+  /// The account a new entry goes on.
+  Account? _defaultAccount() =>
+      ref.read(accountMapProvider)[ref.read(settingsProvider).defaultAccountId] ??
+      ref.read(activeAccountsProvider).firstOrNull;
+
+  // -------------------------------------------------------------------------
   // Recurring
   // -------------------------------------------------------------------------
 
@@ -200,7 +295,12 @@ class AppActions {
     if (e.isPayment) {
       final payer = e.shares.where((s) => s.paid > 0).map((s) => _name(s.personId)).join(', ');
       final payee = e.shares.where((s) => s.owed > 0).map((s) => _name(s.personId)).join(', ');
-      await _log(ActivityKind.payment, '$payer paid $payee $amount$where', expenseId: e.id, groupId: e.groupId);
+      await _log(
+        ActivityKind.payment,
+        '$payer paid ${payee == 'You' ? 'you' : payee} $amount$where',
+        expenseId: e.id,
+        groupId: e.groupId,
+      );
     } else {
       await _log(
         isNew ? ActivityKind.expenseAdded : ActivityKind.expenseEdited,
@@ -210,6 +310,40 @@ class AppActions {
         groupId: e.groupId,
       );
     }
+  }
+
+  /// Records a cost I paid for that I share equally with [friendIds].
+  Future<SharedExpense> splitEqually({
+    required String description,
+    required int amount,
+    required String currency,
+    required DateTime date,
+    required Set<String> friendIds,
+    String? groupId,
+    String? categoryId,
+    String? accountId,
+    String note = '',
+    List<String> attachmentIds = const [],
+  }) async {
+    final me = ref.read(meProvider).id;
+    final people = [me, ...friendIds];
+    final parts = splitEvenly(amount, people.length);
+    final bill = SharedExpense(
+      id: newId(),
+      groupId: groupId,
+      description: description,
+      amount: amount,
+      currency: currency,
+      date: date,
+      categoryId: categoryId,
+      shares: [for (final (i, id) in people.indexed) Share(personId: id, paid: id == me ? amount : 0, owed: parts[i])],
+      note: note,
+      attachmentIds: attachmentIds,
+      myAccountId: accountId,
+      createdAt: DateTime.now(),
+    );
+    await saveSharedExpense(bill, isNew: true);
+    return bill;
   }
 
   Future<void> deleteSharedExpense(SharedExpense e) async {

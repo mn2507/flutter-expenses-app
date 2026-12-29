@@ -177,7 +177,11 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          tooltip: 'Close',
+          onPressed: () => Navigator.pop(context),
+        ),
         title: const Text('Settle up'),
       ),
       body: SafeArea(

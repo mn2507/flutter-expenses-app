@@ -91,6 +91,9 @@ DateRange rangeFor(Period period, DateTime anchor, {int firstDayOfWeek = 1, int 
   }
 }
 
+/// The day as `2026-06-30`, which widgets compare with their own clock.
+String dayKey(DateTime d) => '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+
 /// Moves [anchor] by [delta] periods.
 DateTime shiftAnchor(Period period, DateTime anchor, int delta) {
   switch (period) {

@@ -152,7 +152,7 @@ Future<Account?> pickAccount(
               onTap: () => Navigator.pop(context, a),
             ),
           if (accounts.isEmpty)
-            const Padding(padding: EdgeInsets.all(24), child: Text('No accounts yet. Add one under More, Accounts.')),
+            const Padding(padding: EdgeInsets.all(24), child: Text('No accounts yet. Add one in the Wallet tab.')),
         ],
       ),
     ),
@@ -227,7 +227,11 @@ class _CategorySheetState extends State<_CategorySheet> {
                       for (final c in children[p.id]!)
                         if (hit(c) || hit(p))
                           ChoiceChip(
-                            avatar: Icon(iconFor(c.icon), size: 18),
+                            avatar: Icon(
+                              iconFor(c.icon),
+                              size: 18,
+                              color: c.id == widget.selected ? context.scheme.onPrimary : null,
+                            ),
                             label: Text(c.name),
                             selected: c.id == widget.selected,
                             onSelected: (_) => Navigator.pop(context, c),
@@ -388,11 +392,8 @@ class _PeopleSheetState extends ConsumerState<_PeopleSheet> {
   String _query = '';
 
   Future<void> _addFriend() async {
-    final name = await promptText(context, title: 'New friend', hint: 'Name', initial: _query, confirmLabel: 'Add');
-    if (name == null || name.isEmpty) return;
-    final p = Person(id: newId(), name: name, color: colorForName(name).toARGB32());
-    await ref.read(actionsProvider).savePerson(p, isNew: true);
-    if (!mounted) return;
+    final p = await promptNewFriend(context, ref, initial: _query);
+    if (p == null || !mounted) return;
     if (widget.single) {
       Navigator.pop(context, {p.id});
     } else {
@@ -463,6 +464,167 @@ class _PeopleSheetState extends ConsumerState<_PeopleSheet> {
       ),
     );
   }
+}
+
+/// Who shares a cost with me: the people, and their group if it belongs to one.
+typedef Sharing = ({String? groupId, Set<String> friendIds});
+
+const justMe = (groupId: null, friendIds: <String>{});
+
+/// Asks who shares a cost. A group is chosen with one tap, friends one by one.
+/// Returns null when dismissed.
+Future<Sharing?> pickSharing(BuildContext context, {Sharing selected = justMe}) =>
+    openSheet<Sharing>(context, (_) => _SharingSheet(selected: selected));
+
+class _SharingSheet extends ConsumerStatefulWidget {
+  const _SharingSheet({required this.selected});
+
+  final Sharing selected;
+
+  @override
+  ConsumerState<_SharingSheet> createState() => _SharingSheetState();
+}
+
+class _SharingSheetState extends ConsumerState<_SharingSheet> {
+  late Set<String> _friends = widget.selected.groupId == null ? {...widget.selected.friendIds} : {};
+
+  Future<void> _addFriend() async {
+    final p = await promptNewFriend(context, ref);
+    if (p != null && mounted) setState(() => _friends = {..._friends, p.id});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = ref.watch(meProvider).id;
+    final friends = ref.watch(friendsProvider);
+    final groups = [
+      for (final g in ref.watch(groupsProvider))
+        if (!g.archived) g,
+    ];
+    final muted = context.scheme.onSurfaceVariant;
+
+    Widget person({required Widget avatar, required String name, required VoidCallback onTap, bool on = false}) =>
+        Semantics(
+          button: true,
+          selected: on,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: onTap,
+            child: SizedBox(
+              width: 76,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        AnimatedScale(scale: on ? 0.9 : 1, duration: const Duration(milliseconds: 160), child: avatar),
+                        Positioned(
+                          right: -2,
+                          bottom: -2,
+                          child: AnimatedScale(
+                            scale: on ? 1 : 0,
+                            duration: const Duration(milliseconds: 200),
+                            curve: Curves.easeOutBack,
+                            child: CircleAvatar(
+                              radius: 12,
+                              backgroundColor: context.colors.accent,
+                              child: Icon(Icons.check_rounded, size: 16, color: context.colors.onAccent),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(name, style: context.text.labelMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+    return _SheetFrame(
+      title: 'Who is sharing?',
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              children: [
+                for (final p in friends)
+                  person(
+                    avatar: PersonAvatar(p, size: 52),
+                    name: p.firstName,
+                    on: _friends.contains(p.id),
+                    onTap: () => setState(
+                      () => _friends = _friends.contains(p.id) ? ({..._friends}..remove(p.id)) : {..._friends, p.id},
+                    ),
+                  ),
+                person(
+                  avatar: CircleAvatar(
+                    radius: 26,
+                    backgroundColor: context.scheme.surfaceContainerHigh,
+                    child: Icon(Icons.person_add_alt_1_rounded, color: muted),
+                  ),
+                  name: 'New',
+                  onTap: _addFriend,
+                ),
+              ],
+            ),
+            if (groups.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 14, 8, 6),
+                child: Text('Or a whole group', style: context.text.labelLarge?.copyWith(color: muted)),
+              ),
+              for (final g in groups)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  leading: IconBadge(icon: iconFor(g.type.icon), color: Color(g.color)),
+                  title: Text(g.name),
+                  subtitle: Text('${g.memberIds.length} people'),
+                  trailing: g.id == widget.selected.groupId
+                      ? Icon(Icons.check_circle_rounded, color: context.scheme.primary)
+                      : null,
+                  onTap: () => Navigator.pop(context, (
+                    groupId: g.id,
+                    friendIds: {
+                      for (final id in g.memberIds)
+                        if (id != me) id,
+                    },
+                  )),
+                ),
+            ],
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 54,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context, (groupId: null, friendIds: _friends)),
+                child: Text(switch (_friends.length) {
+                  0 => 'Just me',
+                  1 =>
+                    'Split with ${friends.where((p) => _friends.contains(p.id)).firstOrNull?.firstName ?? '1 friend'}',
+                  final n => 'Split with $n friends',
+                }),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks for a name and adds that person as a friend.
+Future<Person?> promptNewFriend(BuildContext context, WidgetRef ref, {String initial = ''}) async {
+  final name = await promptText(context, title: 'New friend', hint: 'Name', initial: initial, confirmLabel: 'Add');
+  if (name == null || name.isEmpty) return null;
+  final p = Person(id: newId(), name: name, color: colorForName(name).toARGB32());
+  await ref.read(actionsProvider).savePerson(p, isNew: true);
+  return p;
 }
 
 /// Asks for an amount with a plain number field. Returns minor units.

@@ -29,6 +29,8 @@ class SharedExpenseDraft {
     this.accountId,
     this.items = const [],
     this.receiptImage,
+    this.note = '',
+    this.friendIds = const {},
   });
 
   final String description;
@@ -39,6 +41,10 @@ class SharedExpenseDraft {
   final String? accountId;
   final List<LineItem> items;
   final Uint8List? receiptImage;
+  final String note;
+
+  /// Who shares the bill, when it is not for a group.
+  final Set<String> friendIds;
 }
 
 Future<void> openSharedExpenseForm(
@@ -46,19 +52,16 @@ Future<void> openSharedExpenseForm(
   SharedExpense? existing,
   SharedExpenseDraft? draft,
   String? groupId,
-  String? friendId,
-}) =>
-    openModal<void>(context, SharedExpenseForm(existing: existing, draft: draft, groupId: groupId, friendId: friendId));
+}) => openModal<void>(context, SharedExpenseForm(existing: existing, draft: draft, groupId: groupId));
 
 class SharedExpenseForm extends ConsumerStatefulWidget {
-  const SharedExpenseForm({super.key, this.existing, this.draft, this.groupId, this.friendId});
+  const SharedExpenseForm({super.key, this.existing, this.draft, this.groupId});
 
   final SharedExpense? existing;
   final SharedExpenseDraft? draft;
 
-  /// The group or friend the bill is being added for.
+  /// The group the bill is being added for.
   final String? groupId;
-  final String? friendId;
 
   @override
   ConsumerState<SharedExpenseForm> createState() => _SharedExpenseFormState();
@@ -118,7 +121,7 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
     _description.text = e?.description ?? d?.description ?? '';
     final amount = e?.amount ?? d?.amount ?? 0;
     if (amount > 0) _amountText.text = plainAmount(amount, _currency);
-    _note.text = e?.note ?? '';
+    _note.text = e?.note ?? d?.note ?? '';
     _pendingPhoto = d?.receiptImage;
     _myAccountId = e != null ? e.myAccountId : (d?.accountId ?? settings.defaultAccountId);
     if (!ref.read(accountMapProvider).containsKey(_myAccountId)) _myAccountId = null;
@@ -156,8 +159,8 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
     } else {
       if (_group != null) {
         _friendIds = {..._group!.memberIds.where((id) => id != me)};
-      } else if (widget.friendId != null) {
-        _friendIds = {widget.friendId!};
+      } else if (d != null) {
+        _friendIds = {...d.friendIds};
       }
       _payer = me;
       _included = {me, ..._friendIds};
@@ -253,7 +256,6 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
   }
 
   String? get _problem {
-    if (_description.text.trim().isEmpty) return 'Add a description.';
     if (_amount <= 0) return 'Enter the total amount.';
     if (_friendIds.isEmpty) return 'Add at least one friend.';
     return _paidProblem ?? _split.error;
@@ -276,66 +278,22 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
   });
 
   Future<void> _pickPeople() async {
-    final chosen = await pickPeople(context, selected: _friendIds, title: 'Split with');
-    if (chosen == null) return;
-    setState(() {
-      final me = _me;
-      final added = chosen.difference(_friendIds);
-      _friendIds = chosen;
-      _group = null;
-      _included = {me, ..._included.intersection(chosen), ...added};
-      _items = [
-        for (final i in _items)
-          i.copyWith(personIds: [...i.personIds.where((p) => p == me || chosen.contains(p)), ...added]),
-      ];
-      if (_payer != null && _payer != me && !chosen.contains(_payer)) _payer = me;
-    });
-  }
-
-  Future<void> _pickGroup() async {
-    final groups = [
-      for (final g in ref.read(groupsProvider))
-        if (!g.archived) g,
-    ];
-    final picked = await openSheet<Object>(
-      context,
-      (context) => ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('Group', style: context.text.titleLarge),
-          ),
-          ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.person_rounded)),
-            title: const Text('No group'),
-            subtitle: const Text('Just between friends'),
-            onTap: () => Navigator.pop(context, false),
-          ),
-          for (final g in groups)
-            ListTile(
-              leading: IconBadge(icon: iconFor(g.type.icon), color: Color(g.color)),
-              title: Text(g.name),
-              subtitle: Text('${g.memberIds.length} members'),
-              onTap: () => Navigator.pop(context, g),
-            ),
-        ],
-      ),
-    );
+    final picked = await pickSharing(context, selected: (groupId: _group?.id, friendIds: _friendIds));
     if (picked == null) return;
     setState(() {
-      if (picked is Group) {
-        final me = _me;
-        _group = picked;
-        _friendIds = {...picked.memberIds.where((id) => id != me)};
-        _included = {me, ..._friendIds};
-        _items = [for (final i in _items) i.copyWith(personIds: _people)];
-        if (!_isEdit && _amount == 0) _currency = picked.currency;
-        if (_payer != null && !_people.contains(_payer)) _payer = me;
-      } else {
-        _group = null;
-      }
+      final me = _me;
+      final friends = picked.friendIds;
+      final added = friends.difference(_friendIds);
+      final group = ref.read(groupMapProvider)[picked.groupId];
+      _friendIds = {...friends};
+      _included = {me, ..._included.intersection(friends), ...added};
+      _items = [
+        for (final i in _items)
+          i.copyWith(personIds: [...i.personIds.where((p) => p == me || friends.contains(p)), ...added]),
+      ];
+      if (group != null && !_isEdit && _amount == 0) _currency = group.currency;
+      _group = group;
+      if (_payer != null && !_people.contains(_payer)) _payer = me;
     });
   }
 
@@ -378,10 +336,11 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
           Share(personId: id, paid: paid[id] ?? 0, owed: owed[i], weight: weights[id] ?? 0),
     ];
     final e = widget.existing;
+    final typed = _description.text.trim();
     final bill = SharedExpense(
       id: e?.id ?? newId(),
       groupId: _group?.id,
-      description: _description.text.trim(),
+      description: typed.isNotEmpty ? typed : (_category?.name ?? 'Shared expense'),
       amount: _amount,
       currency: _currency,
       date: _date,
@@ -432,8 +391,12 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
-        title: Text(_isEdit ? 'Edit bill' : 'Split a bill'),
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          tooltip: 'Close',
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(_isEdit ? 'Edit shared expense' : 'Share an expense'),
         actions: [
           if (_isEdit)
             IconButton(icon: const Icon(Icons.delete_outline_rounded), tooltip: 'Delete', onPressed: _delete),
@@ -446,33 +409,13 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                 children: [
-                  // Who is on the bill.
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FieldTile(
-                          icon: Icons.groups_rounded,
-                          label: 'Group',
-                          value: _group?.name ?? 'No group',
-                          trailing: const SizedBox.shrink(),
-                          onTap: _pickGroup,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FieldTile(
-                          icon: Icons.person_add_alt_1_rounded,
-                          label: 'With you and',
-                          value: _friendIds.isEmpty
-                              ? null
-                              : _friendIds.length == 1
-                              ? people[_friendIds.first]?.name
-                              : '${_friendIds.length} people',
-                          trailing: const SizedBox.shrink(),
-                          onTap: _pickPeople,
-                        ),
-                      ),
-                    ],
+                  FieldTile(
+                    icon: Icons.group_rounded,
+                    label: 'Shared with',
+                    value: _friendIds.isEmpty
+                        ? null
+                        : _group?.name ?? [for (final id in _people.skip(1)) _name(id)].join(', '),
+                    onTap: _pickPeople,
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -789,7 +732,7 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
                     child: FilledButton.icon(
                       onPressed: _saving ? null : _save,
                       icon: const Icon(Icons.check_rounded),
-                      label: Text(_isEdit ? 'Save changes' : 'Save bill'),
+                      label: Text('Save'),
                     ),
                   ),
                 ],

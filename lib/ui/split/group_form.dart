@@ -105,7 +105,11 @@ class _GroupFormState extends ConsumerState<GroupForm> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          tooltip: 'Close',
+          onPressed: () => Navigator.pop(context),
+        ),
         title: Text(widget.existing == null ? 'New group' : 'Edit group'),
         actions: [
           Padding(
@@ -141,7 +145,7 @@ class _GroupFormState extends ConsumerState<GroupForm> {
               children: [
                 for (final t in GroupType.values)
                   ChoiceChip(
-                    avatar: Icon(iconFor(t.icon), size: 18),
+                    avatar: Icon(iconFor(t.icon), size: 18, color: _type == t ? context.scheme.onPrimary : null),
                     label: Text(t.label),
                     selected: _type == t,
                     showCheckmark: false,

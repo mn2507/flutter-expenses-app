@@ -157,7 +157,11 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
+      leading: IconButton(
+        icon: const Icon(Icons.close_rounded),
+        tooltip: 'Close',
+        onPressed: () => Navigator.pop(context),
+      ),
       title: const Text('Scan a receipt'),
       actions: [
         if (_receipt != null)
@@ -194,11 +198,8 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
         child: Container(
           width: 120,
           height: 120,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [context.colors.heroStart, context.colors.heroEnd]),
-            borderRadius: BorderRadius.circular(40),
-          ),
-          child: Icon(Icons.document_scanner_rounded, size: 56, color: context.colors.onHero),
+          decoration: BoxDecoration(color: context.colors.accent, borderRadius: BorderRadius.circular(40)),
+          child: Icon(Icons.document_scanner_rounded, size: 56, color: context.colors.onAccent),
         ).animate().scale(begin: const Offset(0.8, 0.8), duration: 400.ms, curve: Curves.easeOutBack),
       ),
       const SizedBox(height: 24),

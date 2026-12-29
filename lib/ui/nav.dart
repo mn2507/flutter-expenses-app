@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// The tabs of the app, in the order they appear in the navigation bar.
-enum AppTab { home, transactions, split, reports, more }
+enum AppTab { home, friends, wallet }
 
 class TabNotifier extends Notifier<AppTab> {
   @override

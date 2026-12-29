@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_background">#FFFBF9FF</color>
-    <color name="widget_text">#FF1B1B21</color>
-    <color name="widget_text_muted">#FF5F5E6B</color>
-    <color name="widget_accent">#FF5B5BD6</color>
-    <color name="widget_chip">#FFECEAFB</color>
-    <color name="widget_on_accent">#FFFFFFFF</color>
+    <color name="widget_background">#FFFFFFFF</color>
+    <color name="widget_text">#FF15171C</color>
+    <color name="widget_text_muted">#FF646872</color>
+    <color name="widget_accent">#FFFFC533</color>
+    <color name="widget_chip">#FFF1F2F5</color>
+    <color name="widget_on_accent">#FF15171C</color>
     <dimen name="widget_radius">24dp</dimen>
 
     <string name="widget_quick_add_name">Quick add</string>
-    <string name="widget_quick_add_description">Today and this month at a glance, with one tap to add an expense, add income, scan a receipt or split a bill.</string>
+    <string name="widget_quick_add_description">Type an amount and tap what it was for, without opening the app. Make it shorter for totals and one-tap repeats.</string>
     <string name="widget_add_button_name">Add expense</string>
-    <string name="widget_add_button_description">One tap to add an expense.</string>
+    <string name="widget_add_button_description">One tap opens a number pad over your home screen.</string>
     <string name="widget_today">Spent today</string>
     <string name="widget_month">This month</string>
     <string name="widget_placeholder">Tap to add</string>

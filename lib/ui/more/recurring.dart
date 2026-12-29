@@ -136,7 +136,7 @@ class RecurringTile extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             MoneyText(
-              look.signedAmount,
+              rule.template.amount,
               rule.template.currency,
               sign: rule.template.type == TxType.income,
               color: look.amountColor(context),
@@ -299,7 +299,11 @@ class _ScheduleFormState extends ConsumerState<_ScheduleForm> {
     final muted = context.scheme.onSurfaceVariant;
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          tooltip: 'Close',
+          onPressed: () => Navigator.pop(context),
+        ),
         title: const Text('Schedule'),
         actions: [
           Padding(
@@ -363,7 +367,11 @@ class _ScheduleFormState extends ConsumerState<_ScheduleForm> {
               value: _end == null ? 'Never' : friendlyDay(_end!),
               trailing: _end == null
                   ? null
-                  : IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _end = null)),
+                  : IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      tooltip: 'Close',
+                      onPressed: () => setState(() => _end = null),
+                    ),
               onTap: () async {
                 final d = await pickDate(context, _end ?? _next, first: _next);
                 if (d != null) setState(() => _end = d);
