@@ -1,4 +1,5 @@
 import 'package:animations/animations.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,7 +42,8 @@ class HomeShell extends ConsumerStatefulWidget {
 }
 
 class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
-  // Tabs are built the first time they are opened and then kept alive.
+  // The other tabs are built in quiet moments after Home, so that opening one
+  // for the first time doesn't stutter, and then kept alive.
   final _visited = <AppTab>{AppTab.home};
 
   @override
@@ -53,7 +55,16 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refresh();
       _openPendingLink();
+      _prepareTabs();
     });
+  }
+
+  Future<void> _prepareTabs() async {
+    for (final tab in AppTab.values) {
+      await SchedulerBinding.instance.scheduleTask(() {
+        if (mounted && !_visited.contains(tab)) setState(() => _visited.add(tab));
+      }, Priority.idle);
+    }
   }
 
   @override
@@ -223,7 +234,11 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
 
     final body = _FadeIndexedStack(
       index: tab.index,
-      children: [for (final t in AppTab.values) _visited.contains(t) ? _screen(t) : const SizedBox.shrink()],
+      children: [
+        for (final t in AppTab.values)
+          // What moves when a tab appears waits until it is seen.
+          _visited.contains(t) ? TickerMode(enabled: t == tab, child: _screen(t)) : const SizedBox.shrink(),
+      ],
     );
     // Adding from the Friends tab starts by asking who shares the cost.
     final split = tab == AppTab.friends;
@@ -306,6 +321,8 @@ class _BottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // One widget for the whole transition, so it isn't rebuilt on every frame.
+    final form = TxnForm(split: split);
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.2,
       child: DecoratedBox(
@@ -354,7 +371,7 @@ class _BottomBar extends StatelessWidget {
                       ),
                     ),
                   ),
-                  openBuilder: (context, _) => TxnForm(split: split),
+                  openBuilder: (_, _) => form,
                 ),
               ],
             ),

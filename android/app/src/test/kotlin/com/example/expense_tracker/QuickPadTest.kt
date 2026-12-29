@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -170,6 +171,21 @@ class QuickPadTest {
 
         assertEquals(700, inbox.single().getInt("amount"))
         assertTrue(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity == null)
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun `a widget one row tall fits its totals and buttons`() {
+        val manager = AppWidgetManager.getInstance(context)
+        val id = shadowOf(manager).createWidget(QuickAddWidgetProvider::class.java, R.layout.quick_pad)
+        manager.updateAppWidgetOptions(id, Bundle().apply { putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 100) })
+        redrawWidgets(context)
+
+        val widget = shadowOf(manager).getViewFor(id)
+        val width = View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY)
+        widget.measure(width, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertTrue(widget.measuredHeight <= 100 * context.resources.displayMetrics.density)
+        assertTrue(widget.texts().any { it.contains("$10.00") })
     }
 
     @Test

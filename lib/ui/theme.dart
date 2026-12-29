@@ -132,7 +132,14 @@ ThemeData buildTheme(Color accent, Brightness brightness, {bool amoled = false})
   return base.copyWith(
     textTheme: textTheme,
     scaffoldBackgroundColor: scheme.surface,
-    splashFactory: InkSparkle.splashFactory,
+    // The same calm fade between pages in every browser and desktop.
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {
+        ...const PageTransitionsTheme().builders,
+        for (final desktop in [TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux])
+          desktop: const FadeForwardsPageTransitionsBuilder(),
+      },
+    ),
     extensions: [
       AppColors(
         income: dark ? const Color(0xFF4ADE80) : const Color(0xFF0E9F6E),
@@ -248,6 +255,7 @@ ThemeData buildTheme(Color accent, Brightness brightness, {bool amoled = false})
       labelStyle: textTheme.titleSmall,
       unselectedLabelStyle: textTheme.titleSmall,
       dividerColor: Colors.transparent,
+      splashBorderRadius: BorderRadius.circular(14),
       indicatorSize: TabBarIndicatorSize.label,
     ),
     popupMenuTheme: PopupMenuThemeData(

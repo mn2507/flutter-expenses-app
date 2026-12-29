@@ -185,9 +185,7 @@ class QuickPad(private val context: Context, private val surface: String) {
             .put("source", entry.optString("source")))
     }
 
-    private fun store() {
-        prefs.edit().putString(surface, state.toString()).commit()
-    }
+    private fun store() = prefs.edit().putString(surface, state.toString()).apply()
 
     fun forget() = prefs.edit().remove(surface).apply()
 
@@ -293,7 +291,7 @@ class QuickPad(private val context: Context, private val surface: String) {
     private fun tile(name: String, icon: Int, color: Int, tap: PendingIntent?) =
         RemoteViews(context.packageName, R.layout.quick_pad_category).apply {
             setTextViewText(R.id.pad_category_name, name)
-            if (icon != 0) setImageViewBitmap(R.id.pad_category_icon, drawTile(icon, color))
+            if (icon != 0) setImageViewBitmap(R.id.pad_category_icon, tiles.getOrPut(icon to color) { drawTile(icon, color) })
             if (tap != null) setOnClickPendingIntent(R.id.pad_category, tap)
         }
 
@@ -328,6 +326,9 @@ class QuickPad(private val context: Context, private val surface: String) {
             R.id.pad_type to "type", R.id.pad_undo to "undo",
         )
 
+        /** Drawn once, as the pad is drawn again for every digit. */
+        private val tiles = mutableMapOf<Pair<Int, Int>, Bitmap>()
+
         private var font: Typeface? = null
 
         private fun iconFont(context: Context): Typeface? =
@@ -340,13 +341,14 @@ class QuickPadReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val widget = intent.getIntExtra("widget", 0)
         val key = intent.getStringExtra("key") ?: return
-        QuickPad(context, "$widget").press(key)
-        redrawWidgets(context)
+        val added = QuickPad(context, "$widget").press(key)
+        // A digit only changes this widget. The others show the same totals.
+        if (added || key == "undo") redrawWidgets(context) else redrawWidgets(context, widget)
         // Take the "saved" line away again. If the phone stops the app before
         // that, the next refresh of the widget does it.
         if (QuickPad(context, "$widget").saved != null) {
             val app = context.applicationContext
-            Handler(Looper.getMainLooper()).postDelayed({ redrawWidgets(app) }, QuickPad.SAVED_MS + 100)
+            Handler(Looper.getMainLooper()).postDelayed({ redrawWidgets(app, widget) }, QuickPad.SAVED_MS + 100)
         }
     }
 
@@ -363,9 +365,10 @@ class QuickPadReceiver : BroadcastReceiver() {
     }
 }
 
-/** Draws the quick add widgets again, as they all show the same totals. */
-fun redrawWidgets(context: Context) {
+/** Draws the quick add widgets again, or [only] one of them. */
+fun redrawWidgets(context: Context, only: Int? = null) {
     val manager = AppWidgetManager.getInstance(context)
-    val ids = manager.getAppWidgetIds(ComponentName(context, QuickAddWidgetProvider::class.java))
+    val ids = if (only != null) intArrayOf(only)
+    else manager.getAppWidgetIds(ComponentName(context, QuickAddWidgetProvider::class.java))
     QuickAddWidgetProvider().onUpdate(context, manager, ids, HomeWidgetPlugin.getData(context))
 }

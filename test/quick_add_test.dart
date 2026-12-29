@@ -5,6 +5,7 @@ import 'package:expense_tracker/state/providers.dart';
 import 'package:expense_tracker/ui/app_keys.dart';
 import 'package:expense_tracker/ui/theme.dart';
 import 'package:expense_tracker/ui/transactions/txn_form.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -140,6 +141,19 @@ void main() {
     final spending = app.read(transactionsProvider).where((t) => !t.excludeFromReports);
     expect(spending.single.amount, 450, reason: 'only my share is my spending');
     expect(find.byType(TxnForm), findsNothing);
+  });
+
+  testWidgets('with room, choices open as a dialog that leaves the add screen open when closed', (tester) async {
+    await openAddScreen(tester, size: const Size(1280, 800));
+
+    await tester.tap(find.text('Just me'));
+    await tester.pumpAndSettle();
+    expect(find.ancestor(of: find.text('Who is sharing?'), matching: find.byType(Dialog)), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Who is sharing?'), findsNothing);
+    expect(find.byType(TxnForm), findsOneWidget);
   });
 
   testWidgets('the number pad is plain unless calculator keys are turned on', (tester) async {

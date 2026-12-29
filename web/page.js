@@ -15,7 +15,6 @@ if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
     try {
       await navigator.serviceWorker.register('sw.js');
       const { active } = await navigator.serviceWorker.ready;
-      // The first visit loaded these before the service worker was there.
       const loaded = performance.getEntriesByType('resource').map((r) => r.name);
       active.postMessage([location.origin + '/', ...loaded]);
     } catch (e) {

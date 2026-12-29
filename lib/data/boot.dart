@@ -120,10 +120,10 @@ Future<BootData> loadBoot(AppDb db) async {
   final defaults = {for (final c in defaultCategories()) c.id: c.toJson()};
   await db.stampOldRecords({
     for (final e in records.entries)
-      e.key: [
-        for (final r in e.value)
-          if (!const DeepCollectionEquality().equals(r, defaults[r['id']])) str(r, 'id'),
-      ],
+      // Only looked through the one time there is something to stamp.
+      e.key: e.value
+          .where((r) => !const DeepCollectionEquality().equals(r, defaults[r['id']]))
+          .map((r) => str(r, 'id')),
   });
 
   final settingsJson = await db.get(Stores.kv, 'settings');
