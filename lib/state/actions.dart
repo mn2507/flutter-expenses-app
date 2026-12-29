@@ -1,0 +1,321 @@
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/dates.dart';
+import '../core/money.dart';
+import '../data/models.dart';
+import '../logic/planning.dart';
+import '../logic/split.dart';
+import 'providers.dart';
+
+/// Operations that touch more than one collection.
+class AppActions {
+  AppActions(this.ref);
+
+  final Ref ref;
+
+  Collection<Txn> get _txns => ref.read(transactionsProvider.notifier);
+  Collection<SharedExpense> get _shared => ref.read(sharedExpensesProvider.notifier);
+
+  // -------------------------------------------------------------------------
+  // Transactions, accounts and categories
+  // -------------------------------------------------------------------------
+
+  Future<void> saveTxn(Txn t) async {
+    await _txns.upsert(t);
+    final s = ref.read(settingsProvider);
+    if (s.recentCurrencies.firstOrNull != t.currency) {
+      await ref.read(settingsProvider.notifier).touchCurrency(t.currency);
+    }
+  }
+
+  /// Records [source] again as of now: same amount, account, category, payee
+  /// and tags, without its note, photos or line items.
+  Future<Txn> repeatTxn(Txn source) async {
+    final now = DateTime.now();
+    final again = Txn(
+      id: newId(),
+      type: source.type,
+      amount: source.amount,
+      currency: source.currency,
+      accountId: source.accountId,
+      accountAmount: source.accountAmount,
+      categoryId: source.categoryId,
+      date: now,
+      payee: source.payee,
+      tags: source.tags,
+      createdAt: now,
+    );
+    await saveTxn(again);
+    return again;
+  }
+
+  Future<void> deleteTxn(Txn t) async {
+    await _txns.remove(t.id);
+    for (final id in t.attachmentIds) {
+      await ref.read(dbProvider).deleteFile(id);
+    }
+  }
+
+  Future<void> deleteTxns(Iterable<Txn> txns) async {
+    final ids = {for (final t in txns) t.id};
+    final files = [for (final t in txns) ...t.attachmentIds];
+    await _txns.removeWhere((t) => ids.contains(t.id));
+    for (final id in files) {
+      await ref.read(dbProvider).deleteFile(id);
+    }
+  }
+
+  /// Deletes an account together with its transactions.
+  Future<void> deleteAccount(Account a) async {
+    await _txns.removeWhere((t) => t.accountId == a.id || t.toAccountId == a.id);
+    await ref
+        .read(recurringProvider.notifier)
+        .removeWhere((r) => r.template.accountId == a.id || r.template.toAccountId == a.id);
+    await ref.read(accountsProvider.notifier).remove(a.id);
+    if (ref.read(settingsProvider).defaultAccountId == a.id) {
+      final next = ref.read(activeAccountsProvider).firstOrNull;
+      await ref
+          .read(settingsProvider.notifier)
+          .change((s) => AppSettings.fromJson({...s.toJson(), 'defaultAccountId': next?.id}));
+    }
+  }
+
+  /// Deletes a category and its subcategories. Their transactions stay and
+  /// become uncategorized.
+  Future<void> deleteCategory(Category c) async {
+    final ids = {
+      c.id,
+      for (final s in ref.read(categoriesProvider))
+        if (s.parentId == c.id) s.id,
+    };
+    final affected = [
+      for (final t in ref.read(transactionsProvider))
+        if (ids.contains(t.categoryId)) Txn.fromJson({...t.toJson(), 'categoryId': null}),
+    ];
+    await _txns.upsertAll(affected);
+    await ref.read(categoriesProvider.notifier).removeWhere((x) => ids.contains(x.id));
+  }
+
+  Future<String> saveAttachment(Uint8List bytes) async {
+    final id = newId();
+    await ref.read(dbProvider).writeFile(id, bytes);
+    return id;
+  }
+
+  // -------------------------------------------------------------------------
+  // Recurring
+  // -------------------------------------------------------------------------
+
+  Txn _instantiate(Recurring r, DateTime date) => Txn.fromJson({
+    ...r.template.toJson(),
+    'id': newId(),
+    'date': iso(date),
+    'recurringId': r.id,
+    'createdAt': iso(DateTime.now()),
+  });
+
+  Future<void> _moveOn(Recurring r, DateTime from) async {
+    final next = occurrenceAfter(r, from);
+    await ref
+        .read(recurringProvider.notifier)
+        .upsert(next == null ? r.copyWith(active: false) : r.copyWith(nextDate: next));
+  }
+
+  /// Records the next occurrence of [r] now.
+  Future<void> postOccurrence(Recurring r) async {
+    await saveTxn(_instantiate(r, r.nextDate));
+    await _moveOn(r, r.nextDate);
+  }
+
+  /// Skips the next occurrence of [r] without recording anything.
+  Future<void> skipOccurrence(Recurring r) => _moveOn(r, r.nextDate);
+
+  /// Records every automatic recurring transaction that has fallen due.
+  /// Returns how many transactions were created.
+  Future<int> processRecurring({DateTime? now}) async {
+    var created = 0;
+    final at = now ?? DateTime.now();
+    for (final r in [...ref.read(recurringProvider)]) {
+      if (!r.active || !r.autoPost) continue;
+      final due = dueDates(r, at);
+      if (due.isEmpty) continue;
+      await _txns.upsertAll([for (final d in due) _instantiate(r, d)]);
+      created += due.length;
+      await _moveOn(r, due.last);
+    }
+    return created;
+  }
+
+  // -------------------------------------------------------------------------
+  // Shared bills
+  // -------------------------------------------------------------------------
+
+  Future<void> _log(
+    ActivityKind kind,
+    String title, {
+    String detail = '',
+    String? expenseId,
+    String? groupId,
+    String? personId,
+  }) => ref
+      .read(activityProvider.notifier)
+      .upsert(
+        Activity(
+          id: newId(),
+          at: DateTime.now(),
+          kind: kind,
+          title: title,
+          detail: detail,
+          expenseId: expenseId,
+          groupId: groupId,
+          personId: personId,
+        ),
+      );
+
+  String _name(String personId) {
+    final p = ref.read(personMapProvider)[personId];
+    return p == null ? 'Someone' : (p.isMe ? 'You' : p.firstName);
+  }
+
+  /// Keeps my own accounts in step with a shared bill.
+  Future<void> _mirror(SharedExpense e) async {
+    final account = ref.read(accountMapProvider)[e.myAccountId];
+    final wanted = account == null
+        ? const <Txn>[]
+        : mirrorTxns(e, ref.read(meProvider).id, account, ref.read(fxProvider), nameOf: _name);
+    final keep = {for (final t in wanted) t.id};
+    await _txns.removeWhere((t) => t.sharedExpenseId == e.id && !keep.contains(t.id));
+    await _txns.upsertAll(wanted);
+  }
+
+  Future<void> saveSharedExpense(SharedExpense e, {required bool isNew}) async {
+    final saved = isNew ? e : e.copyWith(updatedAt: DateTime.now());
+    await _shared.upsert(saved);
+    await _mirror(saved);
+    final group = ref.read(groupMapProvider)[e.groupId];
+    final where = group == null ? '' : ' in ${group.name}';
+    final amount = formatMoney(e.amount, e.currency);
+    if (e.isPayment) {
+      final payer = e.shares.where((s) => s.paid > 0).map((s) => _name(s.personId)).join(', ');
+      final payee = e.shares.where((s) => s.owed > 0).map((s) => _name(s.personId)).join(', ');
+      await _log(ActivityKind.payment, '$payer paid $payee $amount$where', expenseId: e.id, groupId: e.groupId);
+    } else {
+      await _log(
+        isNew ? ActivityKind.expenseAdded : ActivityKind.expenseEdited,
+        isNew ? 'Added "${e.description}"$where' : 'Updated "${e.description}"$where',
+        detail: amount,
+        expenseId: e.id,
+        groupId: e.groupId,
+      );
+    }
+  }
+
+  Future<void> deleteSharedExpense(SharedExpense e) async {
+    await _shared.remove(e.id);
+    await _txns.removeWhere((t) => t.sharedExpenseId == e.id);
+    for (final id in e.attachmentIds) {
+      await ref.read(dbProvider).deleteFile(id);
+    }
+    await _log(
+      ActivityKind.expenseDeleted,
+      e.isPayment ? 'Deleted a payment' : 'Deleted "${e.description}"',
+      detail: formatMoney(e.amount, e.currency),
+      groupId: e.groupId,
+    );
+  }
+
+  Future<void> addComment(SharedExpense e, String text) async {
+    final me = ref.read(meProvider);
+    final updated = e.copyWith(
+      comments: [
+        ...e.comments,
+        Comment(personId: me.id, text: text, at: DateTime.now()),
+      ],
+    );
+    await _shared.upsert(updated);
+    await _log(
+      ActivityKind.comment,
+      'You commented on "${e.description}"',
+      detail: text,
+      expenseId: e.id,
+      groupId: e.groupId,
+    );
+  }
+
+  /// Records [from] paying [to] back.
+  Future<void> settleUp({
+    required String from,
+    required String to,
+    required int amount,
+    required String currency,
+    String? groupId,
+    DateTime? date,
+    String? myAccountId,
+    String note = '',
+  }) => saveSharedExpense(
+    SharedExpense(
+      id: newId(),
+      groupId: groupId,
+      description: 'Payment',
+      amount: amount,
+      currency: currency,
+      date: date ?? DateTime.now(),
+      shares: [
+        Share(personId: from, paid: amount),
+        Share(personId: to, owed: amount),
+      ],
+      isPayment: true,
+      note: note,
+      myAccountId: myAccountId,
+      createdAt: DateTime.now(),
+    ),
+    isNew: true,
+  );
+
+  Future<void> saveGroup(Group g, {required bool isNew}) async {
+    await ref.read(groupsProvider.notifier).upsert(g);
+    await _log(
+      isNew ? ActivityKind.groupCreated : ActivityKind.groupEdited,
+      isNew ? 'Created the group "${g.name}"' : 'Updated the group "${g.name}"',
+      groupId: g.id,
+    );
+  }
+
+  /// Deletes a group and all of its bills.
+  Future<void> deleteGroup(Group g) async {
+    final bills = [
+      for (final e in ref.read(sharedExpensesProvider))
+        if (e.groupId == g.id) e,
+    ];
+    final ids = {for (final e in bills) e.id};
+    await _shared.removeWhere((e) => ids.contains(e.id));
+    await _txns.removeWhere((t) => ids.contains(t.sharedExpenseId));
+    await ref.read(groupsProvider.notifier).remove(g.id);
+    await _log(ActivityKind.groupDeleted, 'Deleted the group "${g.name}"');
+  }
+
+  Future<void> savePerson(Person p, {required bool isNew}) async {
+    await ref.read(peopleProvider.notifier).upsert(p);
+    if (isNew) await _log(ActivityKind.friendAdded, 'Added ${p.name} as a friend', personId: p.id);
+  }
+
+  /// Whether [p] still appears on a bill or in a group and so cannot be
+  /// removed without losing history.
+  bool personInUse(Person p) =>
+      ref.read(sharedExpensesProvider).any((e) => e.involves(p.id)) ||
+      ref.read(groupsProvider).any((g) => g.memberIds.contains(p.id));
+
+  Future<void> deletePerson(Person p) => ref.read(peopleProvider.notifier).remove(p.id);
+
+  // -------------------------------------------------------------------------
+  // Goals
+  // -------------------------------------------------------------------------
+
+  Future<void> contribute(Goal g, int amount, {String note = ''}) => ref
+      .read(goalsProvider.notifier)
+      .upsert(g.withContributions([...g.contributions, Contribution(date: today(), amount: amount, note: note)]));
+}
+
+final actionsProvider = Provider<AppActions>(AppActions.new);

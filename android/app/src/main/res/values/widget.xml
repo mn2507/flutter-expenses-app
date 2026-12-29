@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_background">#FFFBF9FF</color>
+    <color name="widget_text">#FF1B1B21</color>
+    <color name="widget_text_muted">#FF5F5E6B</color>
+    <color name="widget_accent">#FF5B5BD6</color>
+    <color name="widget_chip">#FFECEAFB</color>
+    <color name="widget_on_accent">#FFFFFFFF</color>
+    <dimen name="widget_radius">24dp</dimen>
+
+    <string name="widget_quick_add_name">Quick add</string>
+    <string name="widget_quick_add_description">Today and this month at a glance, with one tap to add an expense, add income, scan a receipt or split a bill.</string>
+    <string name="widget_add_button_name">Add expense</string>
+    <string name="widget_add_button_description">One tap to add an expense.</string>
+    <string name="widget_today">Spent today</string>
+    <string name="widget_month">This month</string>
+    <string name="widget_placeholder">Tap to add</string>
+    <string name="widget_expense">Expense</string>
+    <string name="widget_income">Income</string>
+    <string name="widget_scan">Scan</string>
+    <string name="widget_split">Split</string>
+    <string name="widget_repeats_hint">Things you buy often show up here. One tap adds one again.</string>
+    <string name="tile_add_expense">Add expense</string>
+</resources>

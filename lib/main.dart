@@ -1,0 +1,32 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'app.dart';
+import 'data/boot.dart';
+import 'data/db.dart';
+import 'services/quick_entry.dart';
+import 'state/providers.dart';
+
+Future<void> main() async {
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+
+  // Dates and numbers follow the device's language and region.
+  final locale = binding.platformDispatcher.locale.toLanguageTag().replaceAll('-', '_');
+  Intl.defaultLocale = NumberFormat.localeExists(locale) ? locale : 'en_US';
+  await initializeDateFormatting();
+
+  final db = await AppDb.open();
+  final boot = await loadBoot(db);
+  // Not awaited, so the first screen is not held up. A link that arrives
+  // later still opens, because the home screen listens for it.
+  QuickEntry.init();
+
+  runApp(
+    ProviderScope(
+      overrides: [dbProvider.overrideWithValue(db), bootProvider.overrideWithValue(boot)],
+      child: const ExpenseApp(),
+    ),
+  );
+}
