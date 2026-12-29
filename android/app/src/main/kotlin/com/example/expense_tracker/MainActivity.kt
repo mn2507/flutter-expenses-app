@@ -11,6 +11,22 @@ import io.flutter.plugin.common.MethodChannel
 
 // A fragment activity, because the fingerprint and face unlock prompt needs one.
 class MainActivity : FlutterFragmentActivity() {
+    override fun onResume() {
+        super.onResume()
+        useFullRefreshRate()
+    }
+
+    /** Many phones with a 90 or 120 Hz screen hold an app at 60 unless it asks for more. */
+    private fun useFullRefreshRate() {
+        @Suppress("DEPRECATION")
+        val screen = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay) ?: return
+        val now = screen.mode
+        val best = screen.supportedModes
+            .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // The Dart side is lib/services/quick_entry.dart.

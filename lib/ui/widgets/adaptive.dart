@@ -3,6 +3,8 @@ import 'dart:ui' show DisplayFeatureState, DisplayFeatureType;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'routes.dart';
+
 /// Material window size classes.
 enum WindowSize { compact, medium, expanded }
 
@@ -167,10 +169,7 @@ Future<T?> _openDialog<T>(BuildContext context, WidgetBuilder builder, double ma
 Future<T?> openModal<T>(BuildContext context, Widget page, {double maxWidth = 560, double maxHeight = 820}) =>
     usesDialogs(context)
     ? _openDialog<T>(context, (_) => page, maxWidth, maxHeight)
-    : Navigator.of(
-        context,
-        rootNavigator: true,
-      ).push<T>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => page));
+    : Navigator.of(context, rootNavigator: true).push<T>(SmoothPageRoute(fullscreenDialog: true, builder: (_) => page));
 
 /// Opens a short choice: a bottom sheet on phones, a dialog where there is
 /// room for one.
@@ -181,18 +180,17 @@ Future<T?> openSheet<T>(BuildContext context, WidgetBuilder builder, {bool scrol
         480,
         720,
       )
-    : showModalBottomSheet<T>(
-        context: context,
-        useRootNavigator: true,
-        isScrollControlled: scrollable,
-        useSafeArea: true,
-        constraints: const BoxConstraints(maxWidth: 640),
-        builder: (context) => Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-          child: builder(context),
+    : Navigator.of(context, rootNavigator: true).push<T>(
+        SmoothSheetRoute(
+          context,
+          isScrollControlled: scrollable,
+          builder: (context) => Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+            child: RepaintBoundary(child: builder(context)),
+          ),
         ),
       );
 
 /// Pushes [page] over the whole app, above the navigation bar.
 Future<T?> openPage<T>(BuildContext context, Widget page) =>
-    Navigator.of(context, rootNavigator: true).push<T>(MaterialPageRoute(builder: (_) => page));
+    Navigator.of(context, rootNavigator: true).push<T>(SmoothPageRoute(builder: (_) => page));
