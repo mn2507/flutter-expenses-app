@@ -137,46 +137,61 @@ class ColumnsLayout extends StatelessWidget {
   );
 }
 
-/// Opens [page] as a full-screen page on phones and as a dialog on tablets,
-/// unfolded foldables and desktops.
-Future<T?> openModal<T>(BuildContext context, Widget page, {double maxWidth = 560}) {
-  // A phone on its side is wide, but far too short for a dialog.
-  if (isCompact(context) || isShort(context)) {
-    return Navigator.of(
-      context,
-      rootNavigator: true,
-    ).push<T>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => page));
-  }
-  return showDialog<T>(
-    context: context,
-    useRootNavigator: true,
-    builder: (context) => Dialog(
-      clipBehavior: Clip.antiAlias,
-      insetPadding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: 820),
-        child: CallbackShortcuts(
-          bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.maybePop(context)},
-          child: page,
-        ),
-      ),
-    ),
-  );
-}
+/// Whether forms and choices open as dialogs: on tablets, unfolded foldables
+/// and desktops. A phone on its side is wide, but far too short for one.
+bool usesDialogs(BuildContext context) => !isCompact(context) && !isShort(context);
 
-/// Opens a bottom sheet that stays a comfortable width on large screens.
-Future<T?> openSheet<T>(BuildContext context, WidgetBuilder builder, {bool scrollable = true}) =>
-    showModalBottomSheet<T>(
+Future<T?> _openDialog<T>(BuildContext context, WidgetBuilder builder, double maxWidth, double maxHeight) =>
+    showDialog<T>(
       context: context,
       useRootNavigator: true,
-      isScrollControlled: scrollable,
-      useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 640),
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-        child: builder(context),
+      builder: (context) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        insetPadding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
+          child: CallbackShortcuts(
+            bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.maybePop(context)},
+            // A dialog is closed, not gone back from.
+            child: ActionIconTheme(
+              data: ActionIconThemeData(backButtonIconBuilder: (_) => const Icon(Icons.close_rounded)),
+              child: Builder(builder: builder),
+            ),
+          ),
+        ),
       ),
     );
+
+/// Opens [page] as a full-screen page on phones and as a dialog where there is
+/// room for one.
+Future<T?> openModal<T>(BuildContext context, Widget page, {double maxWidth = 560, double maxHeight = 820}) =>
+    usesDialogs(context)
+    ? _openDialog<T>(context, (_) => page, maxWidth, maxHeight)
+    : Navigator.of(
+        context,
+        rootNavigator: true,
+      ).push<T>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => page));
+
+/// Opens a short choice: a bottom sheet on phones, a dialog where there is
+/// room for one.
+Future<T?> openSheet<T>(BuildContext context, WidgetBuilder builder, {bool scrollable = true}) => usesDialogs(context)
+    ? _openDialog<T>(
+        context,
+        (context) => Padding(padding: const EdgeInsets.only(top: 22), child: builder(context)),
+        480,
+        720,
+      )
+    : showModalBottomSheet<T>(
+        context: context,
+        useRootNavigator: true,
+        isScrollControlled: scrollable,
+        useSafeArea: true,
+        constraints: const BoxConstraints(maxWidth: 640),
+        builder: (context) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+          child: builder(context),
+        ),
+      );
 
 /// Pushes [page] over the whole app, above the navigation bar.
 Future<T?> openPage<T>(BuildContext context, Widget page) =>

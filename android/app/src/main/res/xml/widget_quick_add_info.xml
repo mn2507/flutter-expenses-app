@@ -2,7 +2,7 @@
 <!-- "keyguard" lets the widget be placed on the lock screen where Android offers that.
      The hourly refresh is what resets "Spent today" after midnight.
      Four rows tall by default for the number pad. Shrunk to three it shows one-tap
-     repeats, and at two the totals and buttons. -->
+     repeats, at two the totals and buttons, and in one row a slim version of those. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_quick_add_description"
     android:initialKeyguardLayout="@layout/quick_pad"

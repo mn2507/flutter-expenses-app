@@ -6,6 +6,14 @@
     <color name="widget_accent">#FFFFC533</color>
     <color name="widget_chip">#FFF1F2F5</color>
     <color name="widget_on_accent">#FF15171C</color>
+    <color name="quick_expense_back">#FFFDE2E2</color>
+    <color name="quick_expense">#FFD64545</color>
+    <color name="quick_income_back">#FFDDF3E9</color>
+    <color name="quick_income">#FF1F9D6B</color>
+    <color name="quick_scan_back">#FFE6E5FA</color>
+    <color name="quick_scan">#FF4F4C8A</color>
+    <color name="quick_split_back">#FFD9F2F0</color>
+    <color name="quick_split">#FF17857C</color>
     <dimen name="widget_radius">24dp</dimen>
 
     <string name="widget_quick_add_name">Quick add</string>
@@ -14,6 +22,7 @@
     <string name="widget_add_button_description">One tap opens a number pad over your home screen.</string>
     <string name="widget_today">Spent today</string>
     <string name="widget_month">This month</string>
+    <string name="widget_line">Today %1$s  ·  Month %2$s</string>
     <string name="widget_placeholder">Tap to add</string>
     <string name="widget_expense">Expense</string>
     <string name="widget_income">Income</string>

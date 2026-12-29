@@ -87,8 +87,8 @@ class TxnTile extends ConsumerWidget {
     return Material(
       color: selected || checked ? context.scheme.secondaryContainer : Colors.transparent,
       borderRadius: BorderRadius.circular(18),
-      clipBehavior: Clip.antiAlias,
       child: InkWell(
+        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         onLongPress: onLongPress,
         child: Padding(

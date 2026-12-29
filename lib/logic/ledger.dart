@@ -148,7 +148,17 @@ class TxFilter {
     maxAmount: clearAmounts ? null : (maxAmount ?? this.maxAmount),
   );
 
-  bool matches(Txn t, Map<String, Category> categories, Map<String, Account> accounts) {
+  /// The entries of [txns] that pass. [text] gives an entry's [searchText] and
+  /// is asked for only during a search.
+  List<Txn> pick(Iterable<Txn> txns, Map<String, Category> categories, String Function(Txn) text) {
+    final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    return [
+      for (final t in txns)
+        if (_matches(t, categories) && (words.isEmpty || words.every(text(t).contains))) t,
+    ];
+  }
+
+  bool _matches(Txn t, Map<String, Category> categories) {
     if (types.isNotEmpty && !types.contains(t.type)) return false;
     if (accountIds.isNotEmpty &&
         !accountIds.contains(t.accountId) &&
@@ -167,25 +177,21 @@ class TxFilter {
       if (minAmount != null && written < minAmount!) return false;
       if (maxAmount != null && written > maxAmount!) return false;
     }
-    if (query.isNotEmpty) {
-      final q = query.toLowerCase();
-      final haystack = [
-        t.payee,
-        t.note,
-        categories[t.categoryId]?.name ?? '',
-        accounts[t.accountId]?.name ?? '',
-        accounts[t.toAccountId]?.name ?? '',
-        ...t.tags,
-        ...t.items.map((i) => i.name),
-        (t.amount / currencyOf(t.currency).scale).toString(),
-      ].join(' ').toLowerCase();
-      for (final word in q.split(RegExp(r'\s+'))) {
-        if (word.isNotEmpty && !haystack.contains(word)) return false;
-      }
-    }
     return true;
   }
 }
+
+/// Everything a search looks for in an entry, in lower case.
+String searchText(Txn t, Map<String, Category> categories, Map<String, Account> accounts) => [
+  t.payee,
+  t.note,
+  categories[t.categoryId]?.name ?? '',
+  accounts[t.accountId]?.name ?? '',
+  accounts[t.toAccountId]?.name ?? '',
+  ...t.tags,
+  ...t.items.map((i) => i.name),
+  (t.amount / currencyOf(t.currency).scale).toString(),
+].join(' ').toLowerCase();
 
 // ---------------------------------------------------------------------------
 // Reports

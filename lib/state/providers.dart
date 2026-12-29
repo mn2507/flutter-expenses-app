@@ -285,6 +285,14 @@ final sortedTxnsProvider = Provider<List<Txn>>((ref) {
   return list;
 });
 
+/// What a search looks through for each entry, prepared once so results keep
+/// up with typing.
+final searchTextsProvider = Provider<Map<String, String>>((ref) {
+  final categories = ref.watch(categoryMapProvider);
+  final accounts = ref.watch(accountMapProvider);
+  return {for (final t in ref.watch(transactionsProvider)) t.id: searchText(t, categories, accounts)};
+});
+
 /// Every tag in use, most used first.
 /// Purchases the add screen and the widgets offer to record again in one tap.
 final repeatSuggestionsProvider = Provider<List<Txn>>((ref) {

@@ -61,7 +61,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
 
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.8,
+      initialChildSize: usesDialogs(context) ? 0.95 : 0.8,
       maxChildSize: 0.95,
       builder: (context, controller) => Column(
         children: [

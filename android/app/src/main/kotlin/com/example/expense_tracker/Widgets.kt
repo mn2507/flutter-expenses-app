@@ -34,14 +34,16 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
     ) {
         for (id in appWidgetIds) {
             val pad = QuickPad(context, "$id")
-            val compact = views(context, widgetData, pad, id, repeats = false)
+            val slim = views(context, widgetData, pad, id, slim = true)
+            val buttons = views(context, widgetData, pad, id)
             val full = views(context, widgetData, pad, id, repeats = true)
             val keys = pad.views(click = { QuickPadReceiver.tap(context, id, it) }, open = { link(context, "expensetracker://$it") })
             val views = if (Build.VERSION.SDK_INT >= 31) {
                 // Android picks the largest layout that fits the widget's current size.
                 RemoteViews(
                     mapOf(
-                        SizeF(180f, 100f) to compact,
+                        SizeF(180f, 90f) to slim,
+                        SizeF(180f, BUTTONS_MIN_HEIGHT) to buttons,
                         SizeF(180f, REPEATS_MIN_HEIGHT) to full,
                         SizeF(220f, PAD_MIN_HEIGHT) to keys,
                     ),
@@ -51,7 +53,8 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
                 when {
                     height == 0 || height >= PAD_MIN_HEIGHT -> keys
                     height >= REPEATS_MIN_HEIGHT -> full
-                    else -> compact
+                    height >= BUTTONS_MIN_HEIGHT -> buttons
+                    else -> slim
                 }
             }
             appWidgetManager.updateAppWidget(id, views)
@@ -74,7 +77,15 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
         }
     }
 
-    private fun views(context: Context, widgetData: SharedPreferences, pad: QuickPad, id: Int, repeats: Boolean): RemoteViews {
+    /** [slim] is for a widget one row tall: the totals in one line, and buttons without names. */
+    private fun views(
+        context: Context,
+        widgetData: SharedPreferences,
+        pad: QuickPad,
+        id: Int,
+        slim: Boolean = false,
+        repeats: Boolean = false,
+    ): RemoteViews {
         val (today, month) = pad.totals()
         val saved = pad.saved
         return RemoteViews(context.packageName, R.layout.widget_quick_add).apply {
@@ -91,6 +102,14 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
                 setTextViewText(R.id.widget_month_label, saved.getString("amount"))
                 setTextViewText(R.id.widget_month_value, context.getString(R.string.pad_undo))
                 setOnClickPendingIntent(R.id.widget_month_box, QuickPadReceiver.tap(context, id, "undo"))
+            }
+            if (slim) {
+                setTextViewText(R.id.widget_line, context.getString(R.string.widget_line, today, month))
+                setViewVisibility(R.id.widget_line, View.VISIBLE)
+                for (v in listOf(R.id.widget_stats, R.id.widget_expense_name, R.id.widget_income_name, R.id.widget_scan_name, R.id.widget_split_name)) {
+                    setViewVisibility(v, View.GONE)
+                }
+                setOnClickPendingIntent(R.id.widget_line, QuickPadActivity.pending(context))
             }
             setOnClickPendingIntent(R.id.widget_stats, QuickPadActivity.pending(context))
             setOnClickPendingIntent(R.id.widget_expense, QuickPadActivity.pending(context))
@@ -120,8 +139,11 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
     private class Chip(val root: Int, val name: Int, val amount: Int)
 
     private companion object {
-        /** The widget height, in dp, from which the repeats row fits. */
-        const val REPEATS_MIN_HEIGHT = 170f
+        /** The widget height, in dp, from which the totals fit above named buttons. */
+        const val BUTTONS_MIN_HEIGHT = 146f
+
+        /** From which the repeats row fits too. */
+        const val REPEATS_MIN_HEIGHT = 196f
 
         /** And from which the number pad fits. */
         const val PAD_MIN_HEIGHT = 320f

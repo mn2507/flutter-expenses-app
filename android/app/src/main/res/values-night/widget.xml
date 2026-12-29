@@ -6,4 +6,12 @@
     <color name="widget_accent">#FFFFC533</color>
     <color name="widget_chip">#FF292C34</color>
     <color name="widget_on_accent">#FF15171C</color>
+    <color name="quick_expense_back">#FF4A2A2D</color>
+    <color name="quick_expense">#FFFF9A9D</color>
+    <color name="quick_income_back">#FF1E4034</color>
+    <color name="quick_income">#FF5FDDA6</color>
+    <color name="quick_scan_back">#FF34335A</color>
+    <color name="quick_scan">#FFB9B6FF</color>
+    <color name="quick_split_back">#FF1B4240</color>
+    <color name="quick_split">#FF66D3C8</color>
 </resources>

@@ -1,18 +1,39 @@
-// Lets the web app open without a connection. The newest version always comes
-// first: the stored copy is only used when the network cannot be reached.
+// Lets the web app open without a connection, and quickly with one. Files under
+// /v/ belong to one version and never change, so the stored copy is used. For
+// everything else the newest comes first: the stored copy is only used when the
+// network cannot be reached.
 
-const CACHE = 'app';
+const CACHE = 'app-2';
 
 const isAppFile = (url) =>
   url.origin === location.origin && !url.pathname.startsWith('/auth/') && !url.pathname.startsWith('/privacy');
+const versionOf = (url) => new URL(url).pathname.match(/^\/v\/[^/]+\//)?.[0];
 
 addEventListener('install', () => skipWaiting());
-addEventListener('activate', (event) => event.waitUntil(clients.claim()));
+addEventListener('activate', (event) =>
+  event.waitUntil(
+    (async () => {
+      for (const name of await caches.keys()) if (name !== CACHE) await caches.delete(name);
+      await clients.claim();
+    })(),
+  ),
+);
 
+// The page tells which files it loaded, once it is running.
 addEventListener('message', (event) => {
   const files = event.data.filter((f) => isAppFile(new URL(f)));
+  const version = files.map(versionOf).find(Boolean);
   event.waitUntil(
-    caches.open(CACHE).then((cache) => Promise.allSettled(files.map((f) => cache.add(f)))),
+    (async () => {
+      const cache = await caches.open(CACHE);
+      const stored = (await cache.keys()).map((r) => r.url);
+      const old = version ? stored.filter((f) => (versionOf(f) ?? version) !== version) : [];
+      await Promise.allSettled([
+        ...old.map((f) => cache.delete(f)),
+        // The first visit loaded these before this worker was there.
+        ...files.filter((f) => !stored.includes(f)).map((f) => cache.add(f)),
+      ]);
+    })(),
   );
 });
 
@@ -25,6 +46,10 @@ addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);
+      if (versionOf(request.url)) {
+        const stored = await cache.match(key);
+        if (stored) return stored;
+      }
       try {
         const response = await fetch(request);
         if (response.ok) event.waitUntil(cache.put(key, response.clone()));

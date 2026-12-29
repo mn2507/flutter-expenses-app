@@ -8,11 +8,14 @@ final messengerKey = GlobalKey<ScaffoldMessengerState>(debugLabel: 'messenger');
 
 /// Shows a short message at the bottom of the screen, whichever page is open.
 void toast(String message, {String? actionLabel, VoidCallback? onAction}) {
+  final context = messengerKey.currentContext;
+  final wide = context != null && MediaQuery.sizeOf(context).width >= 600;
   messengerKey.currentState
     ?..clearSnackBars()
     ..showSnackBar(
       SnackBar(
         content: Text(message),
+        width: wide ? 440 : null,
         action: actionLabel == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),
       ),
     );
