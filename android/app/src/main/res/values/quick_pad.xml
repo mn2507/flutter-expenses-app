@@ -17,6 +17,13 @@
     <string name="pad_today">Spent today %1$s\nThis month %2$s</string>
     <string name="pad_saved">✓ %1$s %2$s</string>
     <string name="pad_added">Added</string>
+    <string name="alerts_channel">Payments to add</string>
+    <string name="alerts_add">Add %1$s?</string>
+    <string name="alerts_add_income">Add %1$s received?</string>
+    <string name="alerts_expense">A payment to add</string>
+    <string name="alerts_income">Money received to add</string>
+    <string name="alerts_open">Open Whalespend to see it</string>
+    <string name="alerts_yes">Add</string>
     <string name="pad_setup">Open the app once to set this up</string>
 
     <style name="PadKeyRow">

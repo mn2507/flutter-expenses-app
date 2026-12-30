@@ -1,6 +1,7 @@
 import 'package:expense_tracker/data/boot.dart';
 import 'package:expense_tracker/data/db.dart';
 import 'package:expense_tracker/data/models.dart';
+import 'package:expense_tracker/services/quick_entry.dart';
 import 'package:expense_tracker/state/actions.dart';
 import 'package:expense_tracker/state/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -138,5 +139,27 @@ void main() {
 
     await app.read(settingsProvider.notifier).change((s) => s.copyWith(hideAmounts: true));
     expect(((pad()['repeats'] as List).single as Json)['show'], '');
+  });
+
+  test('a payment added from a notification gets the usual category of its shop, or the likely one', () async {
+    await bringIn([
+      {...added('1', category: 'cat_food_coffee'), 'payee': 'Corner Cafe'},
+    ]);
+    Json payment(String id, String payee) => {...added(id, category: null)..remove('accountId'), 'payee': payee};
+    await bringIn([payment('2', 'CORNER CAFE SDN BHD'), payment('3', 'Shell Station'), payment('4', 'Xyzzy')]);
+
+    final byId = {for (final t in txns()) t.id: t};
+    expect((byId['2']!.categoryId, byId['2']!.payee), ('cat_food_coffee', 'Corner Cafe'));
+    expect(app.read(categoryMapProvider)[byId['3']!.categoryId]?.name, 'Transport');
+    expect((byId['4']!.categoryId, byId['4']!.accountId), (null, 'card'));
+  });
+
+  test('a tapped payment opens filled in, and a broken link is ignored', () {
+    final found = QuickEntry.parse(
+      Uri.parse('expensetracker://add?type=income&minor=20000&currency=MYR&payee=Ali%20%26%20Co'),
+    )!.found!;
+    expect((found.type, found.amount, found.currency, found.payee), (TxType.income, 20000, 'MYR', 'Ali & Co'));
+    expect(QuickEntry.parse(Uri.parse('expensetracker://add?minor=-5&currency=MYR'))!.found, isNull);
+    expect(QuickEntry.parse(Uri.parse('expensetracker://add?minor=5&currency=NOPE'))!.found, isNull);
   });
 }

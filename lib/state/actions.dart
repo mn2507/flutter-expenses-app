@@ -10,8 +10,10 @@ import '../core/money.dart';
 import '../data/db.dart';
 import '../data/models.dart';
 import '../logic/details.dart';
+import '../logic/habits.dart';
 import '../logic/planning.dart';
 import '../logic/quick.dart';
+import '../logic/receipt_parser.dart' show paymentHint;
 import '../logic/split.dart';
 import 'providers.dart';
 
@@ -175,6 +177,24 @@ class AppActions {
         },
     ];
 
+    List<Json> repeats(Provider<List<Txn>> offered) => [
+      for (final t in ref.read(offered).take(3))
+        {
+          'source': t.id,
+          'type': t.type.name,
+          'name': repeatName(t, categories),
+          'show': settings.hideOutside ? '' : formatMoney(t.amount, t.currency),
+          'amount': t.amount,
+          'currency': t.currency,
+          'accountId': t.accountId,
+          'accountAmount': t.accountAmount,
+          'categoryId': t.categoryId,
+          'payee': t.payee,
+          'tags': t.tags,
+          'base': fx.txnBase(t, accounts),
+        },
+    ];
+
     return {
       'currency': currency,
       'accountId': account?.id,
@@ -189,23 +209,88 @@ class AppActions {
       'expense': top(CategoryKind.expense),
       'income': top(CategoryKind.income),
       'moreIcon': Icons.apps_rounded.codePoint,
-      'repeats': [
-        for (final t in ref.read(repeatSuggestionsProvider).take(3))
-          {
-            'source': t.id,
-            'name': repeatName(t, categories),
-            'show': settings.hideOutside ? '' : formatMoney(t.amount, t.currency),
-            'amount': t.amount,
-            'currency': t.currency,
-            'accountId': t.accountId,
-            'accountAmount': t.accountAmount,
-            'categoryId': t.categoryId,
-            'payee': t.payee,
-            'tags': t.tags,
-            'base': fx.txnBase(t, accounts),
-          },
-      ],
+      'repeats': repeats(widgetRepeatsProvider),
+      'incomeRepeats': repeats(incomeRepeatsProvider),
     };
+  }
+
+  /// What MoneyAlerts.kt needs to read amounts in notifications and to show them.
+  Json alertConfig() {
+    final settings = ref.read(settingsProvider);
+    final fx = ref.read(fxProvider);
+    final currency = defaultAccount()?.currency ?? fx.base;
+    Json unit(Currency c) {
+      final around = formatMoney(0, c.code).split(formatMoney(0, c.code, symbol: false));
+      return {'symbol': c.symbol, 'decimals': c.decimals, 'prefix': around.first, 'suffix': around.last};
+    }
+
+    return {
+      'currency': currency,
+      'toBase': fx.convert(1000000, currency, fx.base) / 1000000,
+      'hide': settings.hideOutside,
+      'units': {for (final c in allCurrencies) c.code: unit(c)},
+    };
+  }
+
+  /// Puts an entry read from a notification in the category its shop usually
+  /// has, or the one its name suggests.
+  Txn _sorted(Txn t) {
+    if (t.categoryId != null || t.payee.isEmpty) return t;
+    final shop = knownShop(ref.read(transactionsProvider), t.payee, t.type);
+    final id =
+        ref.read(categoryMapProvider)[shop?.categoryId]?.id ??
+        categoryNamed(
+          ref.read(categoriesProvider),
+          paymentHint(t.payee, t.type == TxType.income),
+          t.type == TxType.income ? CategoryKind.income : CategoryKind.expense,
+        )?.id;
+    return id == null ? t : t.copyWith(categoryId: id, payee: shop?.payee);
+  }
+
+  /// Saves what was said, when nothing about it is in doubt.
+  Future<Txn> saveFound(Found found, Account account) async {
+    final now = DateTime.now();
+    final currency = found.currency ?? account.currency;
+    final txn = Txn(
+      id: newId(),
+      type: found.type,
+      amount: found.amount!,
+      currency: currency,
+      accountId: account.id,
+      accountAmount: ref.read(fxProvider).convert(found.amount!, currency, account.currency),
+      categoryId: found.categoryId,
+      date: found.date ?? now,
+      payee: found.payee,
+      items: found.items,
+      createdAt: now,
+    );
+    await saveTxn(txn);
+    return txn;
+  }
+
+  /// [found] with the category its shop usually has.
+  Found completed(Found found) {
+    final now = DateTime.now();
+    final t = _sorted(
+      Txn(
+        id: '',
+        type: found.type,
+        amount: found.amount ?? 0,
+        currency: found.currency ?? '',
+        accountId: '',
+        accountAmount: 0,
+        payee: found.payee,
+        date: now,
+        createdAt: now,
+      ),
+    );
+    return Found(
+      type: found.type,
+      amount: found.amount,
+      currency: found.currency,
+      payee: t.payee,
+      categoryId: t.categoryId,
+    );
   }
 
   /// Records what was added on a widget while the app was closed, and removes
@@ -222,12 +307,14 @@ class AppActions {
       await _txns.upsertAll([
         for (final e in entries)
           if (e['op'] == 'add' && !undone.contains(e['id']) && !known.contains(e['id']))
-            txnFromWidget(
-              e,
-              accounts: ref.read(accountMapProvider),
-              categories: ref.read(categoryMapProvider),
-              fallback: fallback,
-              fx: ref.read(fxProvider),
+            _sorted(
+              txnFromWidget(
+                e,
+                accounts: ref.read(accountMapProvider),
+                categories: ref.read(categoryMapProvider),
+                fallback: fallback,
+                fx: ref.read(fxProvider),
+              ),
             ),
       ]);
     }

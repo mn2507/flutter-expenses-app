@@ -1,36 +1,91 @@
 import '../data/models.dart';
 import 'ledger.dart';
 
-/// Purchases worth offering again with one tap: expenses recorded at least
-/// twice in the last [days] days with the same amount, category and payee.
-/// The most frequent come first, then the most recent. Each entry is the
-/// latest transaction of its kind, so a repeat goes on the account that was
+/// Entries worth offering again with one tap: those of one [type] recorded at
+/// least [times] times in the last [days] days with the same amount, category
+/// and payee. The most frequent come first, then the most recent. Each entry is
+/// the latest transaction of its kind, so a repeat goes on the account that was
 /// used last.
-List<Txn> repeatSuggestions(Iterable<Txn> txns, DateTime now, {int limit = 4, int days = 90}) {
+///
+/// With [byHour], what is usually recorded around this time of day comes before
+/// everything else. With [dueOnly], only what comes in regularly and is about
+/// to come in again, such as last month's salary.
+List<Txn> repeatSuggestions(
+  Iterable<Txn> txns,
+  DateTime now, {
+  TxType type = TxType.expense,
+  int times = 2,
+  bool byHour = false,
+  bool dueOnly = false,
+  int limit = 4,
+  int days = 90,
+}) {
   final since = now.subtract(Duration(days: days));
-  final latest = <String, Txn>{};
-  final counts = <String, int>{};
+  final groups = <String, List<Txn>>{};
   for (final t in txns) {
-    if (t.type != TxType.expense || t.amount <= 0) continue;
+    if (t.type != type || t.amount <= 0) continue;
     // Shared bills, repeating bills and unconfirmed entries have their own flows.
     if (t.excludeFromReports || t.pending || t.sharedExpenseId != null || t.recurringId != null) continue;
     if (t.date.isBefore(since) || t.date.isAfter(now)) continue;
     final payee = t.payee.trim().toLowerCase();
     if (t.categoryId == null && payee.isEmpty) continue;
-    final key = '${t.categoryId}|${t.currency}|${t.amount}|$payee';
-    counts.update(key, (c) => c + 1, ifAbsent: () => 1);
-    final seen = latest[key];
-    if (seen == null || t.date.isAfter(seen.date)) latest[key] = t;
+    (groups['${t.categoryId}|${t.currency}|${t.amount}|$payee'] ??= []).add(t);
   }
-  final keys = [
-    for (final e in counts.entries)
-      if (e.value >= 2) e.key,
+  final found = [
+    for (final g in groups.values)
+      if (g.length >= times) g..sort((a, b) => b.date.compareTo(a.date)),
   ];
-  keys.sort((a, b) {
-    final byCount = counts[b]!.compareTo(counts[a]!);
-    return byCount != 0 ? byCount : latest[b]!.date.compareTo(latest[a]!.date);
+  if (dueOnly) found.removeWhere((g) => !_due(g, now));
+  final near = {for (final g in found) g: byHour ? g.where((t) => _sameHours(t.date, now)).length : 0};
+  found.sort((a, b) {
+    for (final c in [near[b]!.compareTo(near[a]!), b.length.compareTo(a.length)]) {
+      if (c != 0) return c;
+    }
+    return b.first.date.compareTo(a.first.date);
   });
-  return [for (final k in keys.take(limit)) latest[k]!];
+  return [for (final g in found.take(limit)) g.first];
+}
+
+/// Whether most of the time between the last two of [latestFirst] has passed
+/// again. What comes in more than once a week has no such rhythm.
+bool _due(List<Txn> latestFirst, DateTime now) {
+  if (latestFirst.length < 2) return false;
+  final gap = latestFirst[0].date.difference(latestFirst[1].date);
+  return gap.inDays >= 6 && now.difference(latestFirst[0].date) >= gap * 0.8;
+}
+
+/// Whether two times of day are at most two and a half hours apart.
+bool _sameHours(DateTime a, DateTime b) {
+  final apart = (a.hour * 60 + a.minute - b.hour * 60 - b.minute).abs();
+  return apart <= 150 || apart >= 24 * 60 - 150;
+}
+
+/// The amounts recorded most in a category, most frequent first, then the most
+/// recent. One use is enough: last month's salary is this month's best guess.
+List<int> usualAmounts(
+  Iterable<Txn> txns,
+  String categoryId,
+  String currency,
+  DateTime now, {
+  int limit = 6,
+  int days = 120,
+}) {
+  final since = now.subtract(Duration(days: days));
+  final latest = <int, DateTime>{};
+  final counts = <int, int>{};
+  for (final t in txns) {
+    if (t.categoryId != categoryId || t.currency != currency || t.amount <= 0) continue;
+    // My share of a bill is not an amount I would type.
+    if (t.sharedExpenseId != null || t.date.isBefore(since) || t.date.isAfter(now)) continue;
+    counts.update(t.amount, (c) => c + 1, ifAbsent: () => 1);
+    if (latest[t.amount]?.isAfter(t.date) != true) latest[t.amount] = t.date;
+  }
+  final amounts = [...counts.keys]
+    ..sort((a, b) {
+      final c = counts[b]!.compareTo(counts[a]!);
+      return c != 0 ? c : latest[b]!.compareTo(latest[a]!);
+    });
+  return amounts.take(limit).toList();
 }
 
 /// What to call a repeat suggestion: where the money went, else its category.
@@ -95,4 +150,48 @@ Txn txnFromWidget(
   });
   if (accounts.containsKey(t.accountId)) return t;
   return t.copyWith(accountId: fallback.id, accountAmount: fx.convert(t.amount, t.currency, fallback.currency));
+}
+
+/// Finds a category by the name a receipt suggests.
+Category? categoryNamed(List<Category> categories, String? hint, [CategoryKind kind = CategoryKind.expense]) {
+  if (hint == null) return null;
+  final h = hint.toLowerCase();
+  for (final c in categories) {
+    if (c.kind == kind && !c.archived && c.name.toLowerCase() == h) return c;
+  }
+  final word = h.split(' ').first;
+  for (final c in categories) {
+    if (c.kind == kind && !c.archived && c.name.toLowerCase().contains(word)) return c;
+  }
+  return null;
+}
+
+/// An entry as far as it could be made out from a notification or from
+/// something said.
+class Found {
+  const Found({
+    required this.type,
+    this.amount,
+    this.currency,
+    this.payee = '',
+    this.categoryId,
+    this.items = const [],
+    this.date,
+    this.sure = false,
+  });
+
+  final TxType type;
+  final int? amount;
+
+  /// Null for the account's own.
+  final String? currency;
+  final String payee;
+  final String? categoryId;
+  final List<LineItem> items;
+
+  /// Null for now.
+  final DateTime? date;
+
+  /// Whether nothing is missing or doubtful, so it can be saved as it is.
+  final bool sure;
 }

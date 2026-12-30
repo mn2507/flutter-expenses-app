@@ -6,7 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:quick_actions/quick_actions.dart';
 
+import '../core/currencies.dart';
 import '../core/dates.dart';
+import '../data/models.dart' show TxType;
+import '../logic/quick.dart';
 
 /// What a quick entry point can ask for.
 enum QuickKind { expense, income, transfer, scan, split, repeat, edit, shared }
@@ -14,7 +17,7 @@ enum QuickKind { expense, income, transfer, scan, split, repeat, edit, shared }
 /// What a tap on a home screen widget, lock screen widget, quick settings
 /// tile or app icon shortcut asks the app to do.
 class QuickLink {
-  const QuickLink(this.kind, {this.id, this.amount, this.category, this.items = const []});
+  const QuickLink(this.kind, {this.id, this.amount, this.category, this.items = const [], this.found});
 
   final QuickKind kind;
 
@@ -28,6 +31,9 @@ class QuickLink {
   /// The id of the category held on a widget, and the items picked there.
   final String? category;
   final List<String> items;
+
+  /// The payment read from a notification that was tapped.
+  final Found? found;
 }
 
 /// One purchase a widget offers to record again with a single tap.
@@ -74,6 +80,20 @@ abstract final class QuickEntry {
       amount: query['amount'],
       category: query['category'],
       items: uri.queryParametersAll['item'] ?? const [],
+      found: _found(query),
+    );
+  }
+
+  /// The payment in a link made by MoneyAlerts.kt.
+  static Found? _found(Map<String, String> query) {
+    final amount = int.tryParse(query['minor'] ?? '');
+    final currency = query['currency'];
+    if (amount == null || amount <= 0 || currency == null || !isKnownCurrency(currency)) return null;
+    return Found(
+      type: query['type'] == 'income' ? TxType.income : TxType.expense,
+      amount: amount,
+      currency: currency,
+      payee: query['payee'] ?? '',
     );
   }
 
@@ -81,13 +101,20 @@ abstract final class QuickEntry {
   static QuickLink? fromWebAddress(Uri address) =>
       _link(address.queryParameters['quick'], address.queryParameters['id']);
 
-  static QuickLink? _link(String? name, String? id, {String? amount, String? category, List<String> items = const []}) {
+  static QuickLink? _link(
+    String? name,
+    String? id, {
+    String? amount,
+    String? category,
+    List<String> items = const [],
+    Found? found,
+  }) {
     final kind = QuickKind.values.where((k) => k.name == name).firstOrNull;
     if (kind == null) return null;
     // Pictures come from ShareActivity, never from a link.
     if (kind == QuickKind.shared) return null;
     if (kind != QuickKind.repeat && kind != QuickKind.edit) {
-      return QuickLink(kind, amount: amount, category: category, items: items);
+      return QuickLink(kind, amount: amount, category: category, items: items, found: found);
     }
     return id == null || id.isEmpty ? null : QuickLink(kind, id: id);
   }
@@ -144,6 +171,7 @@ abstract final class QuickEntry {
     required String zero,
     required DateTime day,
     required Map<String, Object?> pad,
+    required Map<String, Object?> alerts,
     List<WidgetRepeat> repeats = const [],
   }) async {
     if (!supported) return;
@@ -153,6 +181,7 @@ abstract final class QuickEntry {
       await HomeWidget.saveWidgetData<String>('zero', zero);
       await HomeWidget.saveWidgetData<String>('day', dayKey(day));
       await HomeWidget.saveWidgetData<String>('pad', jsonEncode(pad));
+      if (_android) await HomeWidget.saveWidgetData<String>('alerts', jsonEncode(alerts));
       for (var i = 0; i < widgetRepeats; i++) {
         final repeat = i < repeats.length ? repeats[i] : null;
         await HomeWidget.saveWidgetData<String>('repeat${i}_id', repeat?.id);
@@ -172,8 +201,10 @@ abstract final class QuickEntry {
   static Future<void> clearWidgets() async {
     if (!supported) return;
     try {
+      // Whoever logs in next has to turn it on for themselves.
+      if (_android) await setAlerts(const {});
       for (final key in [
-        ...['today', 'month', 'zero', 'day', 'pad'],
+        ...['today', 'month', 'zero', 'day', 'pad', 'alerts'],
         for (var i = 0; i < widgetRepeats; i++) ...['repeat${i}_id', 'repeat${i}_name', 'repeat${i}_amount'],
       ]) {
         await HomeWidget.saveWidgetData<String>(key, null);
@@ -225,6 +256,30 @@ abstract final class QuickEntry {
       return false;
     }
   }
+
+  /// Whether payments can be read from the notifications of other apps.
+  static bool get hasAlerts => _android;
+
+  /// Whether Android allows it, and the ids of the apps that were picked.
+  static Future<({bool access, Set<String> apps})> alerts() async {
+    final state = (await _channel.invokeMapMethod<String, Object?>('alerts'))!;
+    return (access: state['access']! as bool, apps: {...(state['apps']! as List).cast<String>()});
+  }
+
+  /// The apps on this phone that can be picked, by name.
+  static Future<List<({String id, String name})>> alertApps() async => [
+    for (final a in await _channel.invokeListMethod<Map<Object?, Object?>>('alertApps') ?? const [])
+      (id: a['id']! as String, name: a['name']! as String),
+  ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  /// Reads the notifications of [apps] only. With none, it is off.
+  static Future<void> setAlerts(Set<String> apps) => _channel.invokeMethod('setAlerts', {
+    'apps': [...apps],
+  });
+
+  static Future<void> openAlertAccess() => _channel.invokeMethod('openAlertAccess');
+
+  static Future<void> openAppInfo() => _channel.invokeMethod('openAppInfo');
 
   /// Whether the quick settings panel can hold an "Add expense" tile.
   static bool get hasTile => _android;

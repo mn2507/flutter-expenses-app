@@ -12,6 +12,7 @@ import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../../logic/habits.dart';
 import '../../logic/ledger.dart';
+import '../../logic/quick.dart';
 import '../../logic/receipt_parser.dart';
 import '../../services/ocr.dart';
 import '../../services/temp_files.dart';
@@ -198,7 +199,7 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
             shop: shop,
             category: usual != null && !usual.archived && usual.kind == kind
                 ? usual
-                : matchCategory(categories, r.categoryHint, kind),
+                : categoryNamed(categories, r.categoryHint, kind),
             image: entries.length == 1 ? image : null,
           );
         }(),

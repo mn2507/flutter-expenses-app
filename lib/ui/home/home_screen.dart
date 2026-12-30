@@ -19,6 +19,7 @@ import '../sea/sea.dart';
 import '../sea/sea_look.dart';
 import '../settings/settings_screen.dart';
 import '../theme.dart';
+import '../transactions/again_row.dart';
 import '../transactions/transactions_screen.dart';
 import '../transactions/txn_detail.dart';
 import '../transactions/txn_tile.dart';
@@ -72,6 +73,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
     final summary = [
       const AccountHint(),
+      if (month.contains(DateTime.now())) const AgainRow(),
       if (month.contains(DateTime.now())) const _HeadsUp(),
       _WhereItWent(month: month, txns: txns),
     ];

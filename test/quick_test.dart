@@ -33,6 +33,42 @@ Txn tx(
 );
 
 void main() {
+  test('what is usually bought around this time of day comes first, when asked for', () {
+    Txn at(String id, String payee, int daysAgo, int hour) =>
+        tx(id, 500, daysAgo, payee: payee).copyWith(date: DateTime(2026, 6, 30 - daysAgo, hour));
+    final txns = [
+      for (var i = 1; i <= 5; i++) at('breakfast$i', 'Breakfast', i, 8),
+      for (var i = 1; i <= 2; i++) at('dinner$i', 'Dinner', i, 19),
+    ];
+    expect(repeatSuggestions(txns, now, byHour: true).map((t) => t.payee), ['Dinner', 'Breakfast']);
+    expect(repeatSuggestions(txns, now).map((t) => t.payee), ['Breakfast', 'Dinner']);
+  });
+
+  test('regular income is offered when it is about due, not right after it came in', () {
+    List<Txn> due(List<int> daysAgo) => repeatSuggestions(
+      [for (final d in daysAgo) tx('$d', 450000, d, category: 'salary', type: TxType.income)],
+      now,
+      type: TxType.income,
+      dueOnly: true,
+    );
+    expect(due([29, 60]).single.id, '29');
+    expect(due([1, 31]), isEmpty);
+    expect(due([29]), isEmpty, reason: 'once is not regular');
+    expect(due([40, 41]), isEmpty, reason: 'nor is twice in a row');
+  });
+
+  test('usual amounts are those typed in that category, most frequent first', () {
+    final txns = [
+      tx('a', 800, 1),
+      tx('b', 1200, 2),
+      tx('c', 1200, 9),
+      tx('d', 700, 3, category: 'fuel'),
+      tx('e', 333, 3, shared: 'bill'),
+    ];
+    expect(usualAmounts(txns, 'food', 'USD', now), [1200, 800]);
+    expect(usualAmounts(txns, 'food', 'EUR', now), isEmpty);
+  });
+
   group('repeat suggestions', () {
     test('offers what was bought at least twice, most frequent first', () {
       final found = repeatSuggestions([

@@ -295,15 +295,44 @@ final searchTextsProvider = Provider<Map<String, String>>((ref) {
   return {for (final t in ref.watch(transactionsProvider)) t.id: searchText(t, categories, accounts)};
 });
 
-/// Every tag in use, most used first.
-/// Purchases the add screen and the widgets offer to record again in one tap.
-final repeatSuggestionsProvider = Provider<List<Txn>>((ref) {
+/// The transactions on accounts still in use, which can be recorded again.
+final _repeatableProvider = Provider<List<Txn>>((ref) {
   final accounts = ref.watch(accountMapProvider);
-  return repeatSuggestions(
-    ref.watch(transactionsProvider).where((t) => accounts[t.accountId]?.archived == false),
-    DateTime.now(),
-  );
+  return [
+    for (final t in ref.watch(transactionsProvider))
+      if (accounts[t.accountId]?.archived == false) t,
+  ];
 });
+
+/// What Home and the add screen offer to record again in one tap: income that
+/// is about due, then what is usually bought around this time of day. Worked
+/// out again whenever the app is returned to (see HomeShell).
+final repeatSuggestionsProvider = Provider<List<Txn>>((ref) {
+  final txns = ref.watch(_repeatableProvider);
+  final now = DateTime.now();
+  return [
+    ...repeatSuggestions(txns, now, type: TxType.income, dueOnly: true, limit: 2),
+    ...repeatSuggestions(txns, now, byHour: true, limit: 6),
+  ];
+});
+
+/// The same for widgets, which stay as they are for hours, so the time of day
+/// plays no part.
+final widgetRepeatsProvider = Provider<List<Txn>>((ref) {
+  final txns = ref.watch(_repeatableProvider);
+  final now = DateTime.now();
+  return [
+    ...repeatSuggestions(txns, now, type: TxType.income, dueOnly: true, limit: 1),
+    ...repeatSuggestions(txns, now),
+  ];
+});
+
+/// Income to record again. Recorded once is enough, as most comes monthly.
+final incomeRepeatsProvider = Provider<List<Txn>>(
+  (ref) => repeatSuggestions(ref.watch(_repeatableProvider), DateTime.now(), type: TxType.income, times: 1, limit: 6),
+);
+
+/// Every tag in use, most used first.
 
 final tagsProvider = Provider<List<String>>((ref) {
   final counts = <String, int>{};

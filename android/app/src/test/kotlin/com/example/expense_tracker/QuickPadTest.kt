@@ -50,14 +50,19 @@ class QuickPadTest {
             "hide":false,"day":"$day","today":1000,"month":5000,"monthEnd":"$monthEnd","moreIcon":57946,
             "expense":[$food,${category("bus", "Bus")}],"income":[${category("pay", "Salary")}],
             "repeats":[{"source":"t1","name":"Coffee","show":"$4.50","amount":450,"currency":"USD","accountId":"acc",
-              "accountAmount":450,"categoryId":"food","payee":"Coffee","tags":["work"],"base":450}]}"""
+              "accountAmount":450,"categoryId":"food","payee":"Coffee","tags":["work"],"base":450}],
+            "incomeRepeats":[{"source":"s1","type":"income","name":"Salary","show":"$4,500.00","amount":450000,"currency":"USD",
+              "accountId":"acc","accountAmount":450000,"categoryId":"pay","payee":"","tags":[],"base":450000}]}"""
         HomeWidgetPlugin.getData(context).edit().putString("pad", json).commit()
     }
 
     private fun today() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     @Before
-    fun prepare() = setUpPad()
+    fun prepare() {
+        QuickInbox.sealer = FakeSealer
+        setUpPad()
+    }
 
     @Test
     fun `typing an amount and tapping a category saves it`() {
@@ -81,6 +86,17 @@ class QuickPadTest {
         press("cat:pay")
         assertEquals("income", inbox.single().getString("type"))
         assertFalse(pad.income)
+    }
+
+    @Test
+    fun `usual income is added again as income, with one tap`() {
+        press("type")
+        assertEquals("s1", pad.repeatAt(0))
+
+        press("repeat:s1")
+        assertEquals("income", inbox.single().getString("type"))
+        assertEquals(450000, inbox.single().getInt("amount"))
+        assertEquals("$10.00" to "$50.00", pad.totals())
     }
 
     @Test
