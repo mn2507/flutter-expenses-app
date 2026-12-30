@@ -80,6 +80,17 @@ iOS needs a Mac with Xcode. The widgets and receipt scanning need a few manual s
 - Exchange rates come from the free [ExchangeRate-API](https://www.exchangerate-api.com) open endpoint, which asks
   for the attribution shown on the exchange rates screen.
 
+## Releasing
+
+Android versions go on the [releases page](https://github.com/mn2507/flutter-expenses-app/releases). Every release gets a
+new version number:
+
+- Raise `version` in `pubspec.yaml` and `appVersion` in `lib/ui/settings/settings_screen.dart`: the last number for fixes
+  only (1.1.1), the middle one for new features (1.2.0). The number after the `+` goes up by one every time.
+- The tag and the title are both `v1.1.0`, and the file is `whalespend-1.1.0.apk`.
+- It is a normal release, marked as the latest. Only a version meant for trying out early is a pre-release, named
+  `v1.2.0-beta.1`.
+
 ## How the code is laid out
 
 | Folder | What is in it |
