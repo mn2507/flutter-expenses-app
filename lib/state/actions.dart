@@ -9,6 +9,7 @@ import '../core/dates.dart';
 import '../core/money.dart';
 import '../data/db.dart';
 import '../data/models.dart';
+import '../logic/details.dart';
 import '../logic/planning.dart';
 import '../logic/quick.dart';
 import '../logic/split.dart';
@@ -34,6 +35,9 @@ class AppActions {
       await ref.read(settingsProvider.notifier).touchCurrency(t.currency);
     }
   }
+
+  /// Records several transactions at once.
+  Future<void> addTxns(List<Txn> txns) => _txns.upsertAll(txns);
 
   /// Records [source] again as of now: same amount, account, category, payee
   /// and tags, without its note, photos or line items.
@@ -138,7 +142,7 @@ class AppActions {
     final settings = ref.read(settingsProvider);
     final accounts = ref.read(accountMapProvider);
     final categories = ref.read(categoryMapProvider);
-    final account = _defaultAccount();
+    final account = defaultAccount();
     final currency = account?.currency ?? fx.base;
     final recent = ref.read(sortedTxnsProvider).take(recentForCategories);
 
@@ -148,9 +152,27 @@ class AppActions {
       return {'decimals': currencyOf(code).decimals, 'prefix': around.first, 'suffix': around.last};
     }
 
+    // Paying off a card kept as an account is a transfer, which the pad can't make.
+    final hasCard = ref.read(activeAccountsProvider).any((a) => a.type == AccountType.card);
+    final offered = [
+      for (final c in categories.values)
+        if (!hasCard || c.id != cardPaymentCategory) c,
+    ];
+    Json tile(Category c) => {
+      'id': c.id,
+      'name': c.name.split(' & ').first,
+      'icon': iconFor(c.icon).codePoint,
+      'color': c.color,
+    };
     List<Json> top(CategoryKind kind) => [
-      for (final c in categoriesByUse(categories.values, kind, recent).take(padCategories))
-        {'id': c.id, 'name': c.name.split(' & ').first, 'icon': iconFor(c.icon).codePoint, 'color': c.color},
+      for (final c in categoriesByUse(offered, kind, recent).take(padCategories))
+        {
+          ...tile(c),
+          'subs': [for (final s in suboptions(offered, c).take(padCategories)) tile(s)],
+          'items': itemChoices(c, offered, settings.hideOutside ? const [] : recent).take(padItems).toList(),
+          // For when the phone is locked: nothing that was recorded before.
+          'builtInItems': itemChoices(c, offered, const []).take(padItems).toList(),
+        },
     ];
 
     return {
@@ -194,7 +216,7 @@ class AppActions {
       for (final e in entries)
         if (e['op'] == 'undo') e['id'],
     };
-    final fallback = _defaultAccount();
+    final fallback = defaultAccount();
     if (fallback != null) {
       final known = {for (final t in ref.read(transactionsProvider)) t.id};
       await _txns.upsertAll([
@@ -213,7 +235,7 @@ class AppActions {
   }
 
   /// The account a new entry goes on.
-  Account? _defaultAccount() =>
+  Account? defaultAccount() =>
       ref.read(accountMapProvider)[ref.read(settingsProvider).defaultAccountId] ??
       ref.read(activeAccountsProvider).firstOrNull;
 

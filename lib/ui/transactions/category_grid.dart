@@ -3,14 +3,165 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/catalog.dart';
 import '../../data/models.dart';
+import '../../logic/details.dart';
+import '../../logic/habits.dart';
 import '../../logic/quick.dart';
 import '../../state/providers.dart';
+import '../more/categories.dart';
 import '../theme.dart';
+import '../widgets/adaptive.dart';
+import 'item_chips.dart';
 
 /// The middle of the widget [context] belongs to, in screen coordinates.
 Offset centerOf(BuildContext context) {
   final box = context.findRenderObject()! as RenderBox;
   return box.localToGlobal(box.size.center(Offset.zero));
+}
+
+/// What was chosen by holding a category: where the entry goes, what was bought
+/// and, for one of the usual shops, where.
+typedef Held = ({Category category, List<LineItem> items, String? payee});
+
+/// Opens what [category] can be narrowed down to, such as Coffee inside Food,
+/// and what can be bought there, both with a way to add another one.
+Future<Held?> pickSuboption(
+  BuildContext context,
+  Category category, {
+  String? selected,
+  List<LineItem> items = const [],
+  bool saves = false,
+}) => openSheet<Held>(context, (_) => _Suboptions(category: category, selected: selected, items: items, saves: saves));
+
+class _Suboptions extends ConsumerStatefulWidget {
+  const _Suboptions({required this.category, required this.items, required this.saves, this.selected});
+
+  final Category category;
+  final List<LineItem> items;
+  final String? selected;
+
+  /// Whether choosing saves the entry right away.
+  final bool saves;
+
+  @override
+  ConsumerState<_Suboptions> createState() => _SuboptionsState();
+}
+
+class _SuboptionsState extends ConsumerState<_Suboptions> {
+  late List<LineItem> _items = widget.items;
+
+  // Kept as they were when the sheet opened, so nothing moves under a finger.
+  late final _choices = itemChoices(
+    widget.category,
+    ref.read(categoriesProvider),
+    ref.read(sortedTxnsProvider).take(recentForCategories),
+  );
+
+  late final _shops = usualShops(ref.read(transactionsProvider), {
+    for (final c in suboptions(ref.read(categoriesProvider), widget.category)) c.id,
+  }, DateTime.now());
+
+  void _done(Category c, {String? payee}) => Navigator.pop(context, (category: c, items: _items, payee: payee));
+
+  @override
+  Widget build(BuildContext context) {
+    final options = suboptions(ref.watch(categoriesProvider), widget.category);
+    final top = ref.watch(categoryMapProvider)[widget.category.parentId] ?? widget.category;
+    final target = options.firstWhere((c) => c.id == widget.selected, orElse: () => widget.category);
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.82),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+            child: Text(top.name, style: context.text.titleLarge),
+          ),
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.only(bottom: 20),
+              children: [
+                if (_shops.isNotEmpty)
+                  SizedBox(
+                    height: 48,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      itemCount: _shops.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, i) {
+                        final shop = _shops[i];
+                        return Center(
+                          child: ActionChip(
+                            avatar: const Icon(Icons.storefront_rounded, size: 18),
+                            label: Text(shop.payee),
+                            tooltip: 'You go here often',
+                            onPressed: () =>
+                                _done(ref.read(categoryMapProvider)[shop.categoryId] ?? target, payee: shop.payee),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                GridView.extent(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  maxCrossAxisExtent: 110,
+                  mainAxisExtent: CategoryGrid.rowHeight,
+                  children: [
+                    for (final c in options)
+                      CategoryTile(
+                        icon: iconFor(c.icon),
+                        label: c.name,
+                        color: Color(c.color),
+                        lit: true,
+                        selected: c.id == widget.selected,
+                        delay: 0,
+                        onTap: (_) => _done(c),
+                      ),
+                    CategoryTile(
+                      icon: Icons.add_rounded,
+                      label: 'New',
+                      color: context.scheme.onSurfaceVariant,
+                      lit: false,
+                      selected: false,
+                      delay: 0,
+                      onTap: (_) => openCategoryForm(context, kind: top.kind, parentId: top.id),
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Add details, if you like', style: context.text.titleSmall),
+                      const SizedBox(height: 10),
+                      ItemChips(choices: _choices, items: _items, onChanged: (items) => setState(() => _items = items)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Always here, so the chips stay put. Tapping a category above does the
+          // same, for that category.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: SizedBox(
+              height: 54,
+              child: FilledButton(
+                onPressed: () => _done(target),
+                child: Text('${widget.saves ? 'Save in' : 'Use'} ${target.name}'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The categories used most, for one-tap choice. They start out pale and
@@ -23,6 +174,7 @@ class CategoryGrid extends ConsumerWidget {
     required this.rows,
     required this.lit,
     required this.onSelected,
+    required this.onHold,
     required this.onMore,
   });
 
@@ -35,6 +187,9 @@ class CategoryGrid extends ConsumerWidget {
 
   /// Called with the category and where on the screen it was tapped.
   final void Function(Category category, Offset from) onSelected;
+
+  /// Called in the same way when it was pressed and held.
+  final void Function(Category category, Offset from) onHold;
   final VoidCallback onMore;
 
   @override
@@ -56,7 +211,7 @@ class CategoryGrid extends ConsumerWidget {
         }
         final cells = [
           for (final (i, c) in shown.indexed)
-            _Tile(
+            CategoryTile(
               key: ValueKey(c.id),
               icon: iconFor(c.icon),
               label: c.name,
@@ -65,8 +220,9 @@ class CategoryGrid extends ConsumerWidget {
               selected: c.id == selected?.id,
               delay: i,
               onTap: (from) => onSelected(c, from),
+              onHold: (from) => onHold(c, from),
             ),
-          _Tile(
+          CategoryTile(
             icon: Icons.apps_rounded,
             label: 'All',
             color: context.scheme.onSurfaceVariant,
@@ -95,8 +251,8 @@ class CategoryGrid extends ConsumerWidget {
   }
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile({
+class CategoryTile extends StatelessWidget {
+  const CategoryTile({
     super.key,
     required this.icon,
     required this.label,
@@ -105,6 +261,7 @@ class _Tile extends StatelessWidget {
     required this.selected,
     required this.delay,
     required this.onTap,
+    this.onHold,
   });
 
   final IconData icon;
@@ -116,6 +273,7 @@ class _Tile extends StatelessWidget {
   /// Tiles further along light up slightly later, so the color runs across.
   final int delay;
   final ValueChanged<Offset> onTap;
+  final ValueChanged<Offset>? onHold;
 
   @override
   Widget build(BuildContext context) {
@@ -125,9 +283,11 @@ class _Tile extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
+      onLongPressHint: onHold == null ? null : 'choose inside it',
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: () => onTap(centerOf(context)),
+        onLongPress: onHold == null ? null : () => onHold!(centerOf(context)),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [

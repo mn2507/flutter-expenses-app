@@ -125,6 +125,14 @@ void main() {
     expect(pad()['money'], {'decimals': 2, 'prefix': r'$', 'suffix': ''});
     expect(((pad()['expense'] as List).first as Json)['name'], 'Food');
     expect(pad()['monthEnd'], '2027-01-05');
+    final salary = (pad()['income'] as List).cast<Json>().firstWhere((c) => c['id'] == 'cat_salary');
+    expect((salary['subs'] as List).map((c) => (c as Json)['name']), [
+      'Salary',
+      'Monthly Pay',
+      'Bonus',
+      'Overtime',
+      'Allowance',
+    ]);
     final repeat = (pad()['repeats'] as List).single as Json;
     expect((repeat['name'], repeat['show'], repeat['amount']), ('Coffee', r'$12.50', 1250));
 

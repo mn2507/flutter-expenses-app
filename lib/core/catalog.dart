@@ -34,6 +34,11 @@ const Map<String, IconData> appIcons = {
   'parking': Icons.local_parking_rounded,
   'boat': Icons.directions_boat_rounded,
   'ev': Icons.ev_station_rounded,
+  'repair': Icons.car_repair_rounded,
+  'tire': Icons.tire_repair_rounded,
+  'carwash': Icons.local_car_wash_rounded,
+  'windscreen': Icons.airport_shuttle_rounded,
+  'battery': Icons.battery_charging_full_rounded,
   // Home
   'home': Icons.home_rounded,
   'rent': Icons.apartment_rounded,
@@ -53,6 +58,7 @@ const Map<String, IconData> appIcons = {
   'fitness': Icons.fitness_center_rounded,
   'spa': Icons.spa_rounded,
   'haircut': Icons.content_cut_rounded,
+  'soap': Icons.soap_rounded,
   'dentist': Icons.mood_rounded,
   // Fun
   'movie': Icons.movie_rounded,
@@ -104,6 +110,7 @@ const Map<String, IconData> appIcons = {
   'bills': Icons.receipt_rounded,
   'mail': Icons.mail_rounded,
   'cloud': Icons.cloud_rounded,
+  'ai': Icons.auto_awesome_rounded,
   'build': Icons.build_rounded,
   'key': Icons.key_rounded,
   'smoking': Icons.smoking_rooms_rounded,

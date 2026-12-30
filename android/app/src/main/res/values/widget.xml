@@ -30,4 +30,5 @@
     <string name="widget_split">Split</string>
     <string name="widget_repeats_hint">Things you buy often show up here. One tap adds one again.</string>
     <string name="tile_add_expense">Add expense</string>
+    <string name="share_failed">The picture could not be opened</string>
 </resources>

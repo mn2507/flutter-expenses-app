@@ -2,6 +2,7 @@ package com.example.expense_tracker
 
 import android.app.StatusBarManager
 import android.content.ComponentName
+import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.view.WindowManager
@@ -12,6 +13,13 @@ import io.flutter.plugin.common.MethodChannel
 
 // A fragment activity, because the fingerprint and face unlock prompt needs one.
 class MainActivity : FlutterFragmentActivity() {
+    private var channel: MethodChannel? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == SharedPictures.ACTION) channel?.invokeMethod("shared", null)
+    }
+
     override fun onResume() {
         super.onResume()
         useFullRefreshRate()
@@ -31,7 +39,9 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // The Dart side is lib/services/quick_entry.dart.
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "expense_tracker/quick").setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "expense_tracker/quick")
+        this.channel = channel
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 // A quick entry was saved: confirm it and get out of the way.
                 "leave" -> {
@@ -50,6 +60,9 @@ class MainActivity : FlutterFragmentActivity() {
                     QuickInbox.clear(this, call.argument<Int>("count") ?: 0)
                     result.success(null)
                 }
+                // Pictures shared from another app, see ShareActivity.
+                "hasShared" -> result.success(SharedPictures.waiting.isNotEmpty())
+                "takeShared" -> result.success(SharedPictures.take(this))
                 // Offers to put the "Add expense" tile in the quick settings panel.
                 "addTile" -> {
                     if (Build.VERSION.SDK_INT >= 33) {
