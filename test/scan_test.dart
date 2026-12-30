@@ -93,6 +93,11 @@ void main() {
     final t = container.read(sortedTxnsProvider).first;
     expect((t.payee, t.categoryId, t.amount, t.type), ('Warung Pak Ali', 'cat_food_restaurants', 1250, TxType.expense));
     expect(t.date, DateTime(2026, 3, 5, 13, 5));
+    // The message goes away by itself, or it would cover the buttons below.
+    expect(find.text('Edit'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsNothing);
   });
 
   testWidgets('a history is ticked and saved together, without repeats and top-ups', (tester) async {
