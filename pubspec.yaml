@@ -2,7 +2,7 @@ name: expense_tracker
 description: "All-in-one expense tracker and bill splitter"
 publish_to: 'none'
 
-version: 1.6.0+7
+version: 1.8.0+9
 
 environment:
   sdk: ^3.14.4

@@ -23,6 +23,7 @@ import '../widgets/attachments.dart';
 import '../widgets/common.dart';
 import '../widgets/keypad.dart';
 import '../widgets/pickers.dart';
+import 'again_row.dart';
 import 'category_grid.dart';
 import 'item_chips.dart';
 
@@ -41,6 +42,7 @@ Future<String?> openTxnForm(
   String? amount,
   Category? hold,
   List<LineItem> items = const [],
+  Found? found,
 }) => openModal<String>(
   context,
   TxnForm(
@@ -55,6 +57,7 @@ Future<String?> openTxnForm(
     amount: amount,
     hold: hold,
     items: items,
+    found: found,
   ),
 );
 
@@ -72,6 +75,7 @@ class TxnForm extends ConsumerStatefulWidget {
     this.amount,
     this.hold,
     this.items = const [],
+    this.found,
     this.onSubmit,
   });
 
@@ -103,6 +107,9 @@ class TxnForm extends ConsumerStatefulWidget {
 
   /// What was already picked, on a widget.
   final List<LineItem> items;
+
+  /// What was understood of a notification or of something said.
+  final Found? found;
 
   /// When set, the finished transaction is handed here instead of being
   /// saved. Used to edit what a repeating transaction records.
@@ -170,11 +177,12 @@ class _TxnFormState extends ConsumerState<TxnForm> {
         accounts[settings.defaultAccountId] ??
         active.firstOrNull;
     _toAccount = accounts[src?.toAccountId];
-    _currency = src?.currency ?? _account?.currency ?? settings.baseCurrency;
-    _currencyChosen = src != null;
-    _category = ref.read(categoryMapProvider)[src?.categoryId];
-    _date = src?.date ?? widget.date ?? DateTime.now();
-    _payee.text = src?.payee ?? '';
+    final found = widget.found;
+    _currency = src?.currency ?? found?.currency ?? _account?.currency ?? settings.baseCurrency;
+    _currencyChosen = src != null || found?.currency != null;
+    _category = ref.read(categoryMapProvider)[src?.categoryId ?? found?.categoryId];
+    _date = src?.date ?? widget.date ?? found?.date ?? DateTime.now();
+    _payee.text = src?.payee ?? found?.payee ?? '';
     _note.text = src?.note ?? '';
     _tags = [...?src?.tags];
     _items = [...?src?.items, ...widget.items];
@@ -190,7 +198,10 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     }
     _calc = CalcController(
       decimals: currencyOf(_currency).decimals,
-      initial: src == null || src.amount == 0 ? widget.amount ?? '' : plainAmount(src.amount, _currency),
+      initial: switch (src?.amount ?? found?.amount ?? 0) {
+        0 => widget.amount ?? '',
+        final amount => plainAmount(amount, _currency),
+      },
     )..addListener(_onAmount);
     if (_sharing.groupId != null) _useGroupCurrency();
     final hold = widget.hold;
@@ -799,46 +810,61 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     ),
   );
 
-  /// The line above the categories. Before an amount is typed it offers the
-  /// purchases made most often, one tap each. After, it asks the one question
-  /// that is left.
+  /// Fills in an amount that is usual for the chosen category, which is all a
+  /// quick entry was still missing.
+  void _chooseAmount(int amount, Offset from) {
+    _tapSaved = _quickSave;
+    _calc.setText(plainAmount(amount, _currency));
+    if (_tapSaved) _save(from: from);
+  }
+
+  /// The line above the categories. Before an amount is typed it offers what
+  /// is recorded most often, one tap each, and once a category is chosen the
+  /// amounts usual there. After, it asks the one question that is left.
   Widget _guide() {
-    final repeats = _isNew && widget.template == null && _type == TxType.expense && !_isShared
-        ? ref.watch(repeatSuggestionsProvider)
-        : const <Txn>[];
+    final offers = _isNew && widget.template == null && _type != TxType.transfer;
     final typed = _amount > 0;
+    final category = _category;
+    final repeats = offers && !typed && category == null && !_isShared
+        ? ref.watch(_type == TxType.income ? incomeRepeatsProvider : repeatSuggestionsProvider)
+        : const <Txn>[];
+    final amounts = offers && !typed && category != null
+        ? usualAmounts(ref.watch(transactionsProvider), category.id, _currency, DateTime.now())
+        : const <int>[];
     final Widget child;
-    if (!typed && repeats.isNotEmpty) {
-      final categories = ref.watch(categoryMapProvider);
+    if (amounts.isNotEmpty) {
       child = ListView.separated(
-        key: const ValueKey('again'),
+        key: ValueKey('amounts ${category!.id}'),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: amounts.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, i) => Center(
+          child: Builder(
+            builder: (context) => ActionChip(
+              label: Text(formatMoney(amounts[i], _currency)),
+              tooltip: 'Usual for ${category.name}',
+              onPressed: () => _chooseAmount(amounts[i], centerOf(context)),
+            ),
+          ),
+        ),
+      );
+    } else if (repeats.isNotEmpty) {
+      child = ListView.separated(
+        key: ValueKey('again $_type'),
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         itemCount: repeats.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, i) {
           final t = repeats[i];
-          final category = categories[t.categoryId];
-          return Center(
-            child: Builder(
-              builder: (context) => ActionChip(
-                avatar: Icon(
-                  category == null ? Icons.replay_rounded : iconFor(category.icon),
-                  size: 18,
-                  color: category == null ? null : Color(category.color),
-                ),
-                label: Text('${repeatName(t, categories)} ${formatMoney(t.amount, t.currency)}'),
-                tooltip: 'Add this again',
-                onPressed: () => _addAgain(t, centerOf(context)),
-              ),
-            ),
-          );
+          return Center(child: AgainChip(t, onTap: (from) => _addAgain(t, from)));
         },
       );
     } else {
       final text = switch (_type) {
         TxType.transfer => 'Between which accounts?',
-        _ when !typed => 'Type the amount first',
+        _ when !typed => category == null ? 'Type the amount, or tap a category' : 'Now type the amount',
         TxType.income => _quickSave ? 'Tap to save, hold for more' : 'What is it? Hold for more',
         TxType.expense => _quickSave ? 'Tap to save, hold for more' : 'What was it for? Hold for more',
       };
@@ -1470,18 +1496,4 @@ String savedMessage(WidgetRef ref, Txn txn) {
     if (s.isNearLimit) return '$saved. ${b.name} budget is ${(s.ratio * 100).round()}% used.';
   }
   return saved;
-}
-
-/// Finds a category by the name a receipt suggests.
-Category? matchCategory(List<Category> categories, String? hint, [CategoryKind kind = CategoryKind.expense]) {
-  if (hint == null) return null;
-  final h = hint.toLowerCase();
-  for (final c in categories) {
-    if (c.kind == kind && !c.archived && c.name.toLowerCase() == h) return c;
-  }
-  final word = h.split(' ').first;
-  for (final c in categories) {
-    if (c.kind == kind && !c.archived && c.name.toLowerCase().contains(word)) return c;
-  }
-  return null;
 }

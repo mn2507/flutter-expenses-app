@@ -32,17 +32,38 @@ import org.json.JSONObject
  * The app's database has one writer, the app itself. So nothing here touches
  * it: entries are added to this list, and the app moves them into the database
  * when it is next opened (importWidgetEntries in lib/state/actions.dart).
+ * Until then they are kept encrypted, as they are in the app.
  */
 object QuickInbox {
     private fun prefs(context: Context) = context.getSharedPreferences("quick_inbox", Context.MODE_PRIVATE)
 
+    /** Replaced in tests, which have no Android Keystore. */
+    var sealer: Sealer = KeystoreSealer
+
+    /** What was last read or written, as the widgets ask for it at every tap. */
+    private var known: Pair<String, String>? = null
+
     @Synchronized
-    fun read(context: Context) = JSONArray(prefs(context).getString("ops", null) ?: "[]")
+    fun read(context: Context): JSONArray {
+        val kept = prefs(context).getString("ops", null) ?: return JSONArray()
+        // Versions before 1.8.0 did not encrypt it.
+        if (kept.startsWith("[")) return JSONArray(kept)
+        val text = known?.takeIf { it.first == kept }?.second ?: sealer.open(kept) ?: return JSONArray()
+        known = kept to text
+        return JSONArray(text)
+    }
+
+    private fun write(context: Context, ops: JSONArray) {
+        val text = ops.toString()
+        val kept = sealer.seal(text)
+        prefs(context).edit().putString("ops", kept).commit()
+        known = kept to text
+    }
 
     @Synchronized
     fun append(context: Context, op: JSONObject) {
         // Written to disk before the tap is answered, so nothing shown as saved can be lost.
-        prefs(context).edit().putString("ops", read(context).put(op).toString()).commit()
+        write(context, read(context).put(op))
     }
 
     /** Drops the first [count] entries, which the app now has. */
@@ -51,7 +72,7 @@ object QuickInbox {
         val ops = read(context)
         val rest = JSONArray()
         for (i in count until ops.length()) rest.put(ops.get(i))
-        prefs(context).edit().putString("ops", rest.toString()).commit()
+        write(context, rest)
     }
 
     /** The entries still waiting, without the ones that were undone. */
@@ -67,7 +88,7 @@ private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() e
 private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
 
 /** How money looks in one currency, as the app would write it. */
-private class Money(json: JSONObject) {
+internal class Money(json: JSONObject) {
     val decimals = json.getInt("decimals")
     val prefix: String = json.getString("prefix")
     val suffix: String = json.getString("suffix")
@@ -113,7 +134,8 @@ class QuickPad(private val context: Context, private val surface: String) {
     val savedFor get() = saved?.optLong("for", SAVED_MS) ?: 0
 
     private val categories get() = config?.optJSONArray(if (income) "income" else "expense").objects()
-    private val repeats get() = config?.optJSONArray("repeats").objects()
+    private val repeats get() = config?.optJSONArray(if (income) "incomeRepeats" else "repeats").objects()
+    private val allRepeats get() = listOf("repeats", "incomeRepeats").flatMap { config?.optJSONArray(it).objects() }
 
     /** The category that is open, showing what is inside it in place of all categories. */
     private val opened get() = categories.find { it.getString("id") == state.optString("open") }
@@ -247,12 +269,12 @@ class QuickPad(private val context: Context, private val surface: String) {
                 }
             }
             key.startsWith("repeat:") -> {
-                val repeat = repeats.find { it.getString("source") == key.removePrefix("repeat:") }
+                val repeat = allRepeats.find { it.getString("source") == key.removePrefix("repeat:") }
                 // A double tap adds it once.
                 val again = before?.optString("source") == repeat?.optString("source") &&
                     before != null && System.currentTimeMillis() - before.getLong("at") < 1500
                 if (repeat != null && !again) {
-                    save(repeat.getString("name"), JSONObject(repeat.toString()).put("type", "expense"), repeat.getString("show"))
+                    save(repeat.getString("name"), JSONObject(repeat.toString()).put("type", repeat.optString("type", "expense")), repeat.getString("show"))
                     added = true
                 }
             }

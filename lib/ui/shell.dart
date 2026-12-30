@@ -109,7 +109,11 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh();
+    if (state == AppLifecycleState.resumed) {
+      // Another time of day has other usual purchases.
+      ref.invalidate(repeatSuggestionsProvider);
+      _refresh();
+    }
     if (state == AppLifecycleState.hidden && (_widgetsTimer?.isActive ?? false)) _updateWidgets();
     if (state == AppLifecycleState.resumed || state == AppLifecycleState.hidden) {
       ref.read(syncProvider.notifier).setActive(state == AppLifecycleState.resumed);
@@ -163,8 +167,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       zero: show(0),
       day: now,
       pad: ref.read(actionsProvider).quickPad(now: now, today: day, month: month, monthEnd: thisMonth.end),
+      alerts: ref.read(actionsProvider).alertConfig(),
       repeats: [
-        for (final t in ref.read(repeatSuggestionsProvider).take(QuickEntry.widgetRepeats))
+        for (final t in ref.read(widgetRepeatsProvider).take(QuickEntry.widgetRepeats))
           (
             id: t.id,
             name: repeatName(t, categories),
@@ -245,6 +250,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       type: type,
       split: split,
       amount: link?.amount,
+      found: link?.found == null ? null : ref.read(actionsProvider).completed(link!.found!),
       hold: ref.read(categoryMapProvider)[link?.category],
       items: [for (final name in link?.items ?? const <String>[]) LineItem(name: name, amount: 0)],
     );
