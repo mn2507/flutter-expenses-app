@@ -1,0 +1,59 @@
+name: Publish website
+
+# Puts whalespend.mutwo.dev online from what is in main. The Cloudflare key is
+# kept in the "website" environment, which only main may use.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "android/**", "ios/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, so an older version never lands on top of a newer one.
+concurrency:
+  group: website
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: website
+      url: https://whalespend.mutwo.dev
+    env:
+      CF_SEND_TELEMETRY: "false"
+      FLUTTER_VERSION: 3.50.4
+      FLUTTER_SHA256: 42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install Flutter
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLo flutter.tar.xz "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_$FLUTTER_VERSION-stable.tar.xz"
+          echo "$FLUTTER_SHA256  flutter.tar.xz" | sha256sum -c
+          tar xf flutter.tar.xz
+          echo "$PWD/flutter/bin" >> "$GITHUB_PATH"
+      - name: Test the app
+        run: flutter test
+      - run: npm ci
+        working-directory: server
+      - name: Test the server
+        run: npm test
+        working-directory: server
+      - name: Build the website
+        run: npm run web
+        working-directory: server
+      - name: Publish
+        run: npx cf deploy
+        working-directory: server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

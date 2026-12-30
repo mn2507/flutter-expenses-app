@@ -74,6 +74,21 @@ Needs Node.js 22.19 or newer, Flutter and the Cloudflare account that has `mutwo
 Every address under `mutwo.dev` asks for a Cloudflare Access login. Before other people can use the app, add an Access
 application for `whalespend.mutwo.dev` with a **Bypass** policy for **Everyone**.
 
+The website updates by itself when something is merged into `main` (`.github/workflows/publish-website.yml`). Changes
+that only touch notes or the phone projects are skipped; **Run workflow** on the
+[Publish website page](https://github.com/mn2507/flutter-expenses-app/actions/workflows/publish-website.yml) publishes
+`main` as it is.
+
+It needs two secrets in the repository's `website`
+[environment](https://github.com/mn2507/flutter-expenses-app/settings/environments), which only the `main` branch may
+use. Keep them there and not in the repository's own secrets, which every branch can read:
+
+- `CLOUDFLARE_API_TOKEN`: an account API token with **Specified Workers**, `whalespend`, **Editor**, and nothing else.
+  If the web address ever changes, it also needs **Workers Routes** write access to that domain for that one deploy.
+- `CLOUDFLARE_ACCOUNT_ID`: the account that has `mutwo.dev`.
+
+By hand:
+
 ```sh
 cd server
 npm install
