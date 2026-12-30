@@ -36,6 +36,88 @@ Future<Account> addAccount(ProviderContainer app, {String currency = 'USD'}) asy
 
 void main() {
   group('backup', () {
+    test('a protected backup hides everything and needs its password', () async {
+      final source = await freshApp();
+      await source.read(demoDataProvider).load();
+      final bytes = await source.read(backupProvider).exportJson(password: 'whale song 7');
+      expect(Backup.isProtected(bytes), isTrue);
+      expect(utf8.decode(bytes), isNot(contains('transactions')));
+
+      final target = await freshApp();
+      final before = target.read(categoriesProvider);
+      for (final wrong in ['', 'whale song 8']) {
+        await expectLater(target.read(backupProvider).restoreJson(bytes, password: wrong), throwsFormatException);
+      }
+      expect(target.read(categoriesProvider), before);
+      await target.read(backupProvider).restoreJson(bytes, password: 'whale song 7');
+      expect(target.read(transactionsProvider).length, source.read(transactionsProvider).length);
+    });
+
+    test('a damaged backup changes nothing', () async {
+      final source = await freshApp();
+      await source.read(demoDataProvider).load();
+      final doc = jsonDecode(utf8.decode(await source.read(backupProvider).exportJson())) as Map<String, Object?>;
+
+      final target = await freshApp();
+      await addAccount(target);
+      for (final damage in [
+        {
+          'files': {'photo-1': 'not base64!'},
+        },
+        {
+          'stores': {...doc['stores']! as Map, 'activity': 5},
+        },
+      ]) {
+        await expectLater(
+          target.read(backupProvider).restoreJson(utf8.encode(jsonEncode({...doc, ...damage}))),
+          throwsFormatException,
+        );
+        expect(target.read(accountsProvider).single.id, 'acc');
+      }
+    });
+
+    test('a backup cannot write outside the photos', () async {
+      final source = await freshApp();
+      final doc = jsonDecode(utf8.decode(await source.read(backupProvider).exportJson())) as Map<String, Object?>;
+      final target = await freshApp();
+      await target
+          .read(backupProvider)
+          .restoreJson(
+            utf8.encode(
+              jsonEncode({
+                ...doc,
+                'files': {'../expense_tracker.db': 'AAAA', 'ok': 'AAAA'},
+              }),
+            ),
+          );
+      expect(await target.read(dbProvider).readFile('ok'), isNotNull);
+      expect(await target.read(dbProvider).readFile('../expense_tracker.db'), isNull);
+    });
+
+    test('names that look like formulas are exported as text, and come back as they were', () async {
+      final app = await freshApp();
+      final account = await addAccount(app);
+      await app
+          .read(transactionsProvider.notifier)
+          .upsert(
+            Txn(
+              id: 't',
+              type: TxType.expense,
+              amount: 500,
+              currency: 'USD',
+              accountId: 'acc',
+              accountAmount: 500,
+              date: DateTime(2026),
+              payee: '=HYPERLINK("http://x")',
+              createdAt: DateTime(2026),
+            ),
+          );
+      final csv = utf8.decode(app.read(backupProvider).transactionsCsv(app.read(transactionsProvider)));
+      expect(csv, contains("'=HYPERLINK"));
+      await app.read(backupProvider).importTransactionsCsv(csv, accountId: account.id);
+      expect(app.read(transactionsProvider).map((t) => t.payee).toSet(), {'=HYPERLINK("http://x")'});
+    });
+
     test('a backup restores everything on a fresh install', () async {
       final source = await freshApp();
       await source.read(demoDataProvider).load();

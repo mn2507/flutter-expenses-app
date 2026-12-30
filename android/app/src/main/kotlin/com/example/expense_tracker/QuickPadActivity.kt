@@ -57,6 +57,12 @@ class QuickPadActivity : Activity() {
         draw()
     }
 
+    override fun onStart() {
+        super.onStart()
+        // The phone may have been locked since, and then the totals must go.
+        if (::frame.isInitialized) draw()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         pad.reset(intent.getBooleanExtra("income", false))

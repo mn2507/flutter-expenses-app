@@ -155,7 +155,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     final day = totalsFor(txns, rangeFor(Period.day, now), fx, accounts).expense;
     final thisMonth = rangeFor(Period.month, now, monthStartDay: settings.monthStartDay);
     final month = totalsFor(txns, thisMonth, fx, accounts).expense;
-    String show(int v) => settings.hideAmounts ? hiddenAmount : formatMoney(v, fx.base);
+    String show(int v) => settings.hideOutside ? hiddenAmount : formatMoney(v, fx.base);
     final categories = ref.read(categoryMapProvider);
     QuickEntry.updateWidgets(
       today: show(day),
@@ -168,7 +168,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
           (
             id: t.id,
             name: repeatName(t, categories),
-            amount: settings.hideAmounts ? hiddenAmount : formatMoney(t.amount, t.currency),
+            amount: settings.hideOutside ? hiddenAmount : formatMoney(t.amount, t.currency),
           ),
       ],
     );
@@ -247,7 +247,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     ref.listen(categoriesProvider, (_, _) => _updateWidgetsSoon());
     ref.listen(accountsProvider, (_, _) => _updateWidgetsSoon());
     ref.listen(
-      settingsProvider.select((s) => (s.hideAmounts, s.defaultAccountId, s.baseCurrency, s.monthStartDay)),
+      settingsProvider.select((s) => (s.hideOutside, s.defaultAccountId, s.baseCurrency, s.monthStartDay)),
       (_, _) => _updateWidgetsSoon(),
     );
 

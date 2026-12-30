@@ -1,7 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/dart.dart';
 import 'package:csv/csv.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -10,11 +13,49 @@ import '../core/money.dart';
 import '../data/boot.dart';
 import '../data/db.dart';
 import '../data/models.dart';
+import '../data/vault.dart';
 import '../state/providers.dart';
 import 'demo_data.dart';
 
 const _appId = 'expense_tracker';
 const _backupVersion = 1;
+
+/// How the password of a protected backup becomes its key: Argon2id with
+/// OWASP's recommended cost, which makes guessing passwords slow.
+const _protection = 'argon2id-19456-2-1-chacha20poly1305';
+
+Future<Vault> _vaultFor(String password, List<int> salt) async {
+  final key = await DartArgon2id(
+    memory: 19456,
+    iterations: 2,
+    parallelism: 1,
+    hashLength: 32,
+  ).deriveKey(secretKey: SecretKeyData(utf8.encode(password)), nonce: salt);
+  return Vault(await key.extractBytes());
+}
+
+// Outside the class, because they run apart from the app's own thread.
+
+Future<Uint8List> _protect((Uint8List, String) input) async {
+  final salt = SecretKeyData.random(length: 16).bytes;
+  final sealed = await (await _vaultFor(input.$2, salt)).seal(input.$1, context: _protection);
+  return utf8.encode(
+    jsonEncode({'app': _appId, 'protection': _protection, 'salt': base64Encode(salt), 'data': base64Encode(sealed)}),
+  );
+}
+
+Future<Uint8List> _unprotect((Uint8List, String) input) async {
+  final file = jsonDecode(utf8.decode(input.$1)) as Map;
+  if (file['protection'] != _protection) {
+    throw const FormatException('This backup was made by a newer version of the app.');
+  }
+  final vault = await _vaultFor(input.$2, base64Decode(file['salt'] as String));
+  try {
+    return await vault.open(base64Decode(file['data'] as String), context: _protection);
+  } on SecretBoxAuthenticationError {
+    throw const FormatException('That password does not open this backup.');
+  }
+}
 
 final backupProvider = Provider<Backup>(Backup.new);
 
@@ -40,8 +81,9 @@ class Backup {
   // -------------------------------------------------------------------------
 
   /// Everything the app stores, as one JSON document. Receipt photos are
-  /// included so a backup restores completely on another device.
-  Future<Uint8List> exportJson() async {
+  /// included so a backup restores completely on another device. With a
+  /// [password] the file can only be read by someone who knows it.
+  Future<Uint8List> exportJson({String password = ''}) async {
     final attachmentIds = <String>{
       for (final t in ref.read(transactionsProvider)) ...t.attachmentIds,
       for (final e in ref.read(sharedExpensesProvider)) ...e.attachmentIds,
@@ -72,12 +114,19 @@ class Backup {
       'files': files,
     };
     await ref.read(settingsProvider.notifier).change((s) => s.copyWith(lastBackupAt: DateTime.now()));
-    return utf8.encode(jsonEncode(doc));
+    final bytes = utf8.encode(jsonEncode(doc));
+    return password.isEmpty ? bytes : await compute(_protect, (bytes, password));
   }
 
+  /// Whether [bytes] is a backup that needs a password.
+  static bool isProtected(Uint8List bytes) =>
+      utf8.decode(bytes.take(200).toList(), allowMalformed: true).startsWith('{"app":"$_appId","protection":');
+
   /// Replaces everything in the app with the content of a backup made by
-  /// [exportJson]. Throws a [FormatException] when the file is not a backup.
-  Future<void> restoreJson(Uint8List bytes) async {
+  /// [exportJson]. Throws a [FormatException] when the file is not a backup,
+  /// or the [password] is not its own. Nothing has changed then.
+  Future<void> restoreJson(Uint8List bytes, {String password = ''}) async {
+    if (isProtected(bytes)) bytes = await compute(_unprotect, (bytes, password));
     final Object? decoded;
     try {
       decoded = jsonDecode(utf8.decode(bytes));
@@ -91,49 +140,41 @@ class Backup {
     if (version is! int || version > _backupVersion) {
       throw const FormatException('This backup was made by a newer version of the app.');
     }
-    final stores = decoded['stores'] as Map;
-    final records = withFixedOwner({
-      for (final store in Stores.collections)
-        store: [
-          for (final r in (stores[store] as List? ?? const []))
-            if (r is Map) r.cast<String, Object?>(),
-        ],
-    });
-    List<Json> rows(String store) => records[store]!;
-
-    final people = [for (final j in rows(Stores.people)) Person.fromJson(j)];
-    if (!people.any((p) => p.isMe)) {
+    // Read all of it before replacing anything, so that a damaged file leaves
+    // the app as it was.
+    final Map<Collection, List<Entity>> content;
+    final photos = <String, Uint8List>{};
+    try {
+      final stores = decoded['stores'] as Map;
+      final records = withFixedOwner({
+        for (final store in Stores.collections)
+          store: [
+            for (final r in (stores[store] as List? ?? const []))
+              if (r is Map) r.cast<String, Object?>(),
+          ],
+      });
+      content = {for (final e in ref.read(collectionsProvider).entries) e.value: e.value.read(records[e.key]!)};
+      final files = decoded['files'];
+      if (files is Map) {
+        for (final e in files.entries) {
+          final id = e.key;
+          if (id is String && AppDb.isFileId(id)) photos[id] = base64Decode(e.value as String);
+        }
+      }
+    } catch (_) {
+      throw const FormatException('This backup is damaged and cannot be restored.');
+    }
+    if (!content.values.expand((e) => e).any((e) => e is Person && e.isMe)) {
       throw const FormatException('This backup is missing its owner profile.');
     }
 
     await _db.removeDocument(DemoData.marker);
-    final files = decoded['files'];
-    if (files is Map) {
-      for (final e in files.entries) {
-        if (e.key is String && e.value is String) {
-          await _db.writeFile(e.key as String, base64Decode(e.value as String));
-        }
-      }
+    for (final e in photos.entries) {
+      await _db.writeFile(e.key, e.value);
     }
-
-    await ref.read(accountsProvider.notifier).replaceAll([for (final j in rows(Stores.accounts)) Account.fromJson(j)]);
-    await ref.read(categoriesProvider.notifier).replaceAll([
-      for (final j in rows(Stores.categories)) Category.fromJson(j),
-    ]);
-    await ref.read(transactionsProvider.notifier).replaceAll([
-      for (final j in rows(Stores.transactions)) Txn.fromJson(j),
-    ]);
-    await ref.read(budgetsProvider.notifier).replaceAll([for (final j in rows(Stores.budgets)) Budget.fromJson(j)]);
-    await ref.read(recurringProvider.notifier).replaceAll([
-      for (final j in rows(Stores.recurring)) Recurring.fromJson(j),
-    ]);
-    await ref.read(goalsProvider.notifier).replaceAll([for (final j in rows(Stores.goals)) Goal.fromJson(j)]);
-    await ref.read(peopleProvider.notifier).replaceAll(people);
-    await ref.read(groupsProvider.notifier).replaceAll([for (final j in rows(Stores.groups)) Group.fromJson(j)]);
-    await ref.read(sharedExpensesProvider.notifier).replaceAll([
-      for (final j in rows(Stores.sharedExpenses)) SharedExpense.fromJson(j),
-    ]);
-    await ref.read(activityProvider.notifier).replaceAll([for (final j in rows(Stores.activity)) Activity.fromJson(j)]);
+    for (final e in content.entries) {
+      await e.key.replaceAll(e.value);
+    }
 
     final settings = decoded['settings'];
     if (settings is Map) {
@@ -193,6 +234,7 @@ class Backup {
     await ref
         .read(settingsProvider.notifier)
         .change((s) => AppSettings.fromJson({...s.toJson(), 'defaultAccountId': null}));
+    await _db.compact();
   }
 
   // -------------------------------------------------------------------------
@@ -201,6 +243,14 @@ class Backup {
 
   static final _day = DateFormat('yyyy-MM-dd');
   static final _time = DateFormat('HH:mm');
+
+  /// Spreadsheets run a cell that starts like a formula, which a name on a
+  /// receipt or in an imported file could abuse. A quote makes it plain text.
+  static final _formula = RegExp(r'^[=+\-@\t\r]');
+
+  static String _text(String s) => _formula.hasMatch(s) ? "'$s" : s;
+
+  static String _plain(String s) => s.startsWith("'") && _formula.hasMatch(s.substring(1)) ? s.substring(1) : s;
 
   static const _txnHeader = [
     'Date',
@@ -229,12 +279,12 @@ class Backup {
           t.type.name,
           plainAmount(t.amount, t.currency),
           t.currency,
-          categories[t.categoryId]?.name ?? '',
-          accounts[t.accountId]?.name ?? '',
-          accounts[t.toAccountId]?.name ?? '',
-          t.payee,
-          t.note,
-          t.tags.join(' '),
+          _text(categories[t.categoryId]?.name ?? ''),
+          _text(accounts[t.accountId]?.name ?? ''),
+          _text(accounts[t.toAccountId]?.name ?? ''),
+          _text(t.payee),
+          _text(t.note),
+          _text(t.tags.join(' ')),
         ],
     ];
     return utf8.encode(excel.encode(rows));
@@ -255,14 +305,14 @@ class Backup {
         'Category',
         'Cost',
         'Currency',
-        for (final id in ids) people[id]?.name ?? 'Someone',
+        for (final id in ids) _text(people[id]?.name ?? 'Someone'),
       ],
       for (final b in bills)
         [
           _day.format(b.date),
-          b.isPayment ? 'Payment' : b.description,
-          groups[b.groupId]?.name ?? '',
-          categories[b.categoryId]?.name ?? '',
+          _text(b.isPayment ? 'Payment' : b.description),
+          _text(groups[b.groupId]?.name ?? ''),
+          _text(categories[b.categoryId]?.name ?? ''),
           plainAmount(b.amount, b.currency),
           b.currency,
           for (final id in ids) plainAmount(b.shareOf(id)?.net ?? 0, b.currency),
@@ -336,7 +386,7 @@ class Backup {
       final amount = fromMajor(parsed.abs(), currency);
 
       String? categoryId;
-      final categoryName = cell(row, iCategory);
+      final categoryName = _plain(cell(row, iCategory));
       if (categoryName.isNotEmpty) {
         final kind = type == TxType.income ? CategoryKind.income : CategoryKind.expense;
         var match = categories
@@ -367,10 +417,10 @@ class Backup {
           accountAmount: fx.convert(amount, currency, account.currency),
           categoryId: categoryId,
           date: date,
-          payee: cell(row, iPayee),
-          note: cell(row, iNote),
+          payee: _plain(cell(row, iPayee)),
+          note: _plain(cell(row, iNote)),
           tags: [
-            for (final t in cell(row, iTags).split(RegExp(r'[\s,;]+')))
+            for (final t in _plain(cell(row, iTags)).split(RegExp(r'[\s,;]+')))
               if (t.isNotEmpty) t.replaceFirst('#', ''),
           ],
           createdAt: now,
