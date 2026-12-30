@@ -20,12 +20,14 @@ import 'home/home_screen.dart';
 import 'lock_gate.dart';
 import 'nav.dart';
 import 'scan/scan_receipt.dart';
+import 'sea/whale.dart';
 import 'split/split_screen.dart';
 import 'theme.dart';
 import 'transactions/transactions_screen.dart';
 import 'transactions/txn_form.dart';
 import 'wallet/wallet_screen.dart';
 import 'widgets/adaptive.dart';
+import 'widgets/arrival.dart';
 import 'widgets/common.dart';
 import 'widgets/routes.dart';
 
@@ -280,7 +282,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       ref.read(tabProvider.notifier).go(_destinations[i].$1);
     }
 
-    final body = _FadeIndexedStack(
+    final body = _TabStack(
       index: tab.index,
       children: [
         for (final t in AppTab.values)
@@ -317,27 +319,33 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
               right: false,
               child: NavigationRail(
                 extended: extended,
-                minExtendedWidth: 200,
+                minExtendedWidth: 220,
                 minWidth: 88,
                 selectedIndex: tab.index,
                 onDestinationSelected: select,
                 labelType: extended ? NavigationRailLabelType.none : NavigationRailLabelType.all,
                 leading: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: extended
-                      ? FloatingActionButton.extended(
-                          heroTag: 'rail-add',
-                          onPressed: add,
-                          tooltip: 'Add (N)',
-                          icon: const Icon(Icons.add_rounded),
-                          label: const Text('Add'),
-                        )
-                      : FloatingActionButton(
-                          heroTag: 'rail-add',
-                          tooltip: 'Add',
-                          onPressed: add,
-                          child: const Icon(Icons.add_rounded, size: 28),
-                        ),
+                  child: Column(
+                    children: [
+                      _Logo(name: extended),
+                      const SizedBox(height: 20),
+                      extended
+                          ? FloatingActionButton.extended(
+                              heroTag: 'rail-add',
+                              onPressed: add,
+                              tooltip: 'Add (N)',
+                              icon: const Icon(Icons.add_rounded),
+                              label: const Text('Add'),
+                            )
+                          : FloatingActionButton(
+                              heroTag: 'rail-add',
+                              tooltip: 'Add',
+                              onPressed: add,
+                              child: const Icon(Icons.add_rounded, size: 28),
+                            ),
+                    ],
+                  ),
                 ),
                 destinations: [
                   for (final (_, icon, selected, label) in _destinations)
@@ -392,15 +400,48 @@ class _BottomBar extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
             child: Row(
               children: [
-                for (final (i, (_, icon, selectedIcon, label)) in _destinations.indexed)
-                  Expanded(
-                    child: _BarItem(
-                      icon: i == selected ? selectedIcon : icon,
-                      label: label,
-                      selected: i == selected,
-                      onTap: () => onSelect(i),
-                    ),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      // One mark that swims from tab to tab.
+                      Positioned.fill(
+                        child: AnimatedAlign(
+                          duration: const Duration(milliseconds: 420),
+                          curve: Curves.easeOutBack,
+                          alignment: Alignment(selected * 2 / (_destinations.length - 1) - 1, -1),
+                          child: FractionallySizedBox(
+                            widthFactor: 1 / _destinations.length,
+                            child: Center(
+                              heightFactor: 1,
+                              child: Container(
+                                margin: const EdgeInsets.only(top: 3),
+                                width: 54,
+                                height: 30,
+                                decoration: ShapeDecoration(
+                                  color: context.scheme.primaryContainer,
+                                  shape: const StadiumBorder(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          for (final (i, (_, icon, selectedIcon, label)) in _destinations.indexed)
+                            Expanded(
+                              child: _BarItem(
+                                icon: i == selected ? selectedIcon : icon,
+                                label: label,
+                                selected: i == selected,
+                                onTap: () => onSelect(i),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
+                ),
                 const SizedBox(width: 8),
                 // The button grows into the screen it opens.
                 GrowButton(
@@ -430,6 +471,28 @@ class _BottomBar extends StatelessWidget {
   }
 }
 
+/// The whale, with the app's name where there is room for it.
+class _Logo extends StatelessWidget {
+  const _Logo({required this.name});
+
+  final bool name;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = context.theme.brightness == Brightness.dark;
+    final whale = Whale(width: 44, color: dark ? Colors.white : null, belly: dark ? const Color(0xFF15171C) : null);
+    if (!name) return whale;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        whale,
+        const SizedBox(width: 10),
+        Text('Whalespend', style: context.text.titleLarge?.copyWith(fontSize: 20)),
+      ],
+    );
+  }
+}
+
 class _BarItem extends StatelessWidget {
   const _BarItem({required this.icon, required this.label, required this.selected, required this.onTap});
 
@@ -452,12 +515,7 @@ class _BarItem extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              AnimatedScale(
-                scale: selected ? 1.08 : 1,
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutBack,
-                child: Icon(icon, color: color, size: 25),
-              ),
+              SizedBox(height: 28, child: Icon(icon, color: color, size: 24)),
               const SizedBox(height: 3),
               Text(
                 label,
@@ -474,23 +532,23 @@ class _BarItem extends StatelessWidget {
   }
 }
 
-/// Keeps every tab alive and fades the newly chosen one in.
-class _FadeIndexedStack extends StatefulWidget {
-  const _FadeIndexedStack({required this.index, required this.children});
+/// Keeps every tab alive and tells the newly chosen one to come in.
+class _TabStack extends StatefulWidget {
+  const _TabStack({required this.index, required this.children});
 
   final int index;
   final List<Widget> children;
 
   @override
-  State<_FadeIndexedStack> createState() => _FadeIndexedStackState();
+  State<_TabStack> createState() => _TabStackState();
 }
 
-class _FadeIndexedStackState extends State<_FadeIndexedStack> with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 260), value: 1);
+class _TabStackState extends State<_TabStack> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 320), value: 1);
   late final _curve = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
 
   @override
-  void didUpdateWidget(_FadeIndexedStack old) {
+  void didUpdateWidget(_TabStack old) {
     super.didUpdateWidget(old);
     if (old.index != widget.index) _controller.forward(from: 0);
   }
@@ -503,11 +561,8 @@ class _FadeIndexedStackState extends State<_FadeIndexedStack> with SingleTickerP
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: _curve,
-    child: ScaleTransition(
-      scale: Tween(begin: 0.985, end: 1.0).animate(_curve),
-      child: IndexedStack(index: widget.index, children: widget.children),
-    ),
+  Widget build(BuildContext context) => TabArrival(
+    animation: _curve,
+    child: IndexedStack(index: widget.index, children: widget.children),
   );
 }

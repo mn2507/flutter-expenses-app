@@ -261,7 +261,7 @@ class AccountHint extends ConsumerWidget {
       ),
     };
     return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 6),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Panel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

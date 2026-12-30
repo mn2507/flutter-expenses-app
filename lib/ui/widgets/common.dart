@@ -9,6 +9,8 @@ import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../theme.dart';
+import '../sea/whale.dart';
+import 'rolling.dart';
 
 const tabularFigures = [FontFeature.tabularFigures()];
 
@@ -83,8 +85,8 @@ class MoneyText extends ConsumerWidget {
 }
 
 /// The one large amount on a screen, with its currency symbol and decimals set
-/// smaller so the whole number stands out. Counts smoothly to new values.
-class BigMoney extends ConsumerWidget {
+/// smaller so the whole number stands out. Its digits roll to new values.
+class BigMoney extends ConsumerStatefulWidget {
   const BigMoney(this.amount, this.currency, {super.key, this.size = 52, this.color});
 
   final int amount;
@@ -93,42 +95,42 @@ class BigMoney extends ConsumerWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final style = context.text.displayMedium!.copyWith(fontSize: size, height: 1.1, color: color);
+  ConsumerState<BigMoney> createState() => _BigMoneyState();
+}
+
+class _BigMoneyState extends ConsumerState<BigMoney> {
+  bool _up = true;
+
+  @override
+  void didUpdateWidget(BigMoney old) {
+    super.didUpdateWidget(old);
+    if (widget.amount != old.amount) _up = widget.amount > old.amount;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = widget.size;
+    final style = context.text.displayMedium!.copyWith(fontSize: size, height: 1.1, color: widget.color);
     if (ref.watch(settingsProvider.select((s) => s.hideAmounts))) return Text(hiddenAmount, style: style);
-    final decimals = currencyOf(currency).decimals;
-    final small = TextStyle(
+    final decimals = currencyOf(widget.currency).decimals;
+    final small = style.copyWith(
       fontSize: size * 0.54,
       letterSpacing: 0,
-      color: (color ?? context.scheme.onSurface).withValues(alpha: 0.62),
+      color: (widget.color ?? context.scheme.onSurface).withValues(alpha: 0.62),
     );
+    final text = formatMoney(widget.amount, widget.currency);
+    final first = text.indexOf(RegExp(r'\d'));
+    final last = text.lastIndexOf(RegExp(r'\d')) + 1;
+    final whole = decimals == 0 ? last : last - decimals - 1;
+    final before = text.substring(0, first);
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(end: amount.toDouble()),
-        duration: const Duration(milliseconds: 700),
-        curve: Curves.easeOutCubic,
-        builder: (context, value, _) {
-          final text = formatMoney(value.round(), currency);
-          final first = text.indexOf(RegExp(r'\d'));
-          final last = text.lastIndexOf(RegExp(r'\d')) + 1;
-          final whole = decimals == 0 ? last : last - decimals - 1;
-          final before = text.substring(0, first);
-          return Text.rich(
-            TextSpan(
-              style: style,
-              children: [
-                TextSpan(text: before.length > 1 ? '$before ' : before, style: small),
-                TextSpan(text: text.substring(first, whole)),
-                TextSpan(text: text.substring(whole), style: small),
-              ],
-            ),
-            maxLines: 1,
-            softWrap: false,
-          );
-        },
-      ),
+      child: RollingNumber([
+        (before.length > 1 ? '$before ' : before, small),
+        (text.substring(first, whole), style),
+        (text.substring(whole), small),
+      ], up: _up),
     );
   }
 }
@@ -421,9 +423,10 @@ class SectionTitle extends StatelessWidget {
 }
 
 class EmptyState extends StatelessWidget {
-  const EmptyState({super.key, required this.icon, required this.title, this.message, this.actionLabel, this.onAction});
+  const EmptyState({super.key, this.icon, required this.title, this.message, this.actionLabel, this.onAction});
 
-  final IconData icon;
+  /// Shown beside the whale. Null where a whale is already in view.
+  final IconData? icon;
   final String title;
   final String? message;
   final String? actionLabel;
@@ -436,15 +439,8 @@ class EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 88,
-            height: 88,
-            decoration: BoxDecoration(
-              color: context.scheme.primaryContainer.withValues(alpha: 0.6),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, size: 40, color: context.scheme.onPrimaryContainer),
-          ).animate().scale(begin: const Offset(0.7, 0.7), duration: 450.ms, curve: Curves.easeOutBack),
+          if (icon != null)
+            Porthole(icon!).animate().scale(begin: const Offset(0.7, 0.7), duration: 450.ms, curve: Curves.easeOutBack),
           const SizedBox(height: 20),
           Text(title, style: context.text.titleLarge, textAlign: TextAlign.center),
           if (message != null) ...[

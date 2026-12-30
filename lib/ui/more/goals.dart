@@ -9,6 +9,7 @@ import '../../data/models.dart';
 import '../../state/actions.dart';
 import '../../state/providers.dart';
 import '../app_keys.dart';
+import '../sea/tank.dart';
 import '../theme.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
@@ -83,30 +84,7 @@ class GoalCard extends StatelessWidget {
         onTap: tappable ? () => openPage<void>(context, _GoalDetail(goalId: goal.id)) : null,
         child: Row(
           children: [
-            SizedBox(
-              width: 68,
-              height: 68,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: goal.progress),
-                    duration: const Duration(milliseconds: 900),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, v, _) => SizedBox.expand(
-                      child: CircularProgressIndicator(
-                        value: v,
-                        strokeWidth: 7,
-                        strokeCap: StrokeCap.round,
-                        color: color,
-                        backgroundColor: context.scheme.surfaceContainerHighest,
-                      ),
-                    ),
-                  ),
-                  Icon(done ? Icons.check_rounded : iconFor(goal.icon), color: color),
-                ],
-              ),
-            ),
+            Tank(value: goal.progress, color: color, icon: done ? Icons.check_rounded : iconFor(goal.icon)),
             const SizedBox(width: 16),
             Expanded(
               child: Column(

@@ -270,6 +270,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
         ),
     ];
+    // A wide screen has room for everything at once.
+    final showMore = _more || hasTwoPanes(context);
     final more = <Widget>[
       if (hasActivity)
         card(
@@ -358,10 +360,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   ColumnsLayout(
                     minColumnWidth: 380,
                     children: [
-                      for (final (i, c) in [...cards, if (_more) ...more].indexed) c.entrance(i),
+                      for (final (i, c) in [...cards, if (showMore) ...more].indexed) c.entrance(i),
                     ],
                   ),
-                  if (more.isNotEmpty && !_more)
+                  if (more.isNotEmpty && !showMore)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
                       child: TextButton.icon(

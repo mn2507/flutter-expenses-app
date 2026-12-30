@@ -6,8 +6,11 @@ import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../../logic/split.dart';
 import '../../state/providers.dart';
+import '../sea/sea.dart';
+import '../sea/sea_look.dart';
 import '../theme.dart';
 import '../widgets/adaptive.dart';
+import '../widgets/arrival.dart';
 import '../widgets/common.dart';
 import 'expense_detail.dart';
 import 'friend_detail.dart';
@@ -72,7 +75,7 @@ class _SplitScreenState extends ConsumerState<SplitScreen> {
     } else {
       detail = const Scaffold(
         body: EmptyState(
-          icon: Icons.call_split_rounded,
+          icon: Icons.people_rounded,
           title: 'Choose a friend or group',
           message: 'Their bills and balances show here.',
         ),
@@ -133,134 +136,173 @@ class _SplitLists extends ConsumerWidget {
       onTap: onTap,
     );
 
+    final overall = overallBalance(balances);
+    final wide = MediaQuery.sizeOf(context).width >= 600;
+    // Who owes me rides high on the water; who I owe lies low.
+    final afloat = friends.take(wide ? 5 : 4).toList();
+    final look = SeaLook.now(context);
+    final level = seaLevelUnder(context, 94);
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Friends'),
-        titleSpacing: 24,
-        actions: [
-          IconButton(
-            tooltip: 'History',
-            icon: const Icon(Icons.history_rounded),
-            onPressed: () => openPage<void>(context, const _HistoryPage()),
-          ),
-          PopupMenuButton<VoidCallback>(
-            tooltip: 'Add a friend or group',
-            icon: const Icon(Icons.person_add_alt_1_rounded),
-            onSelected: (run) => run(),
-            itemBuilder: (_) => [
-              PopupMenuItem(value: () => openPersonForm(context), child: const Text('Add a friend')),
-              PopupMenuItem(value: addGroup, child: const Text('Start a group')),
-            ],
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: friends.isEmpty && groups.isEmpty
-          ? Center(
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    EmptyState(
-                      icon: Icons.people_rounded,
-                      title: 'Share costs with friends',
-                      message: 'Add who you share with. The app keeps count of who owes whom.',
-                      actionLabel: 'Add a friend',
-                      onAction: () => openPersonForm(context),
-                    ),
-                    TextButton(onPressed: addGroup, child: const Text('Start a group for a trip or home')),
-                  ],
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 28),
+        children: [
+          Sea(
+            look: look,
+            view: SeaView.flat(level, back: level + 0.05, whaleX: afloat.isEmpty ? 0.5 : 0.16, swell: 5),
+            floaters: [
+              for (final (i, p) in afloat.indexed)
+                SeaFloater(
+                  x: 0.4 + (afloat.length == 1 ? 0.2 : 0.5 * i / (afloat.length - 1)),
+                  size: 46,
+                  sink: switch (sumByCurrency(balances[p.id] ?? const []).values.fold(0, (a, b) => a + b.sign)) {
+                    > 0 => -13,
+                    < 0 => 15,
+                    _ => 1,
+                  },
+                  child: PersonAvatar(p, size: 46),
                 ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 6, 8, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('Friends', style: context.text.titleLarge?.copyWith(color: look.ink)),
+                      ),
+                      IconButton(
+                        tooltip: 'History',
+                        icon: const Icon(Icons.history_rounded),
+                        onPressed: () => openPage<void>(context, const _HistoryPage()),
+                      ),
+                      PopupMenuButton<VoidCallback>(
+                        tooltip: 'Add a friend or group',
+                        iconColor: look.ink,
+                        icon: const Icon(Icons.person_add_alt_1_rounded),
+                        onSelected: (run) => run(),
+                        itemBuilder: (_) => [
+                          PopupMenuItem(value: () => openPersonForm(context), child: const Text('Add a friend')),
+                          PopupMenuItem(value: addGroup, child: const Text('Start a group')),
+                        ],
+                      ),
+                    ],
+                  ),
+                  if (friends.isNotEmpty || groups.isNotEmpty) _Overall(overall, look.ink),
+                ],
               ),
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-              children: [
-                _Overall(overallBalance(balances)),
-                if (groups.isNotEmpty) ...[
-                  const SectionTitle('Groups', padding: EdgeInsets.fromLTRB(8, 0, 8, 8)),
-                  Panel(
-                    padding: const EdgeInsets.all(6),
+            ),
+          ),
+          Arrive(
+            child: friends.isEmpty && groups.isEmpty
+                ? Column(
+                    children: [
+                      EmptyState(
+                        title: 'Share costs with friends',
+                        message: 'Add who you share with. The app keeps count of who owes whom.',
+                        actionLabel: 'Add a friend',
+                        onAction: () => openPersonForm(context),
+                      ),
+                      TextButton(onPressed: addGroup, child: const Text('Start a group for a trip or home')),
+                    ],
+                  )
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final g in groups)
-                          Opacity(
-                            opacity: g.archived ? 0.55 : 1,
-                            child: row(
-                              leading: IconBadge(icon: iconFor(g.type.icon), color: Color(g.color), size: 46),
-                              title: g.name,
-                              subtitle: Align(
-                                alignment: Alignment.centerLeft,
-                                child: g.archived
-                                    ? Text('Archived', style: TextStyle(color: muted))
-                                    : AvatarStack([for (final id in g.memberIds) ?people[id]], size: 22),
-                              ),
-                              balance: netFor(me, ref.watch(groupExpensesProvider(g.id))),
-                              selected: g.id == selectedGroup,
-                              onTap: () => onGroup(g.id),
+                        if (groups.isNotEmpty) ...[
+                          const SectionTitle('Groups', padding: EdgeInsets.fromLTRB(8, 0, 8, 8)),
+                          Panel(
+                            padding: const EdgeInsets.all(6),
+                            child: Column(
+                              children: [
+                                for (final g in groups)
+                                  Opacity(
+                                    opacity: g.archived ? 0.55 : 1,
+                                    child: row(
+                                      leading: IconBadge(icon: iconFor(g.type.icon), color: Color(g.color), size: 46),
+                                      title: g.name,
+                                      subtitle: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: g.archived
+                                            ? Text('Archived', style: TextStyle(color: muted))
+                                            : AvatarStack([for (final id in g.memberIds) ?people[id]], size: 22),
+                                      ),
+                                      balance: netFor(me, ref.watch(groupExpensesProvider(g.id))),
+                                      selected: g.id == selectedGroup,
+                                      onTap: () => onGroup(g.id),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                ],
-                if (friends.isNotEmpty) ...[
-                  const SectionTitle('People', padding: EdgeInsets.fromLTRB(8, 0, 8, 8)),
-                  Panel(
-                    padding: const EdgeInsets.all(6),
-                    child: Column(
-                      children: [
-                        for (final p in friends)
-                          row(
-                            leading: PersonAvatar(p, size: 46),
-                            title: p.name,
-                            balance: sumByCurrency(balances[p.id] ?? const []),
-                            selected: p.id == selectedFriend,
-                            onTap: () => onFriend(p.id),
+                          const SizedBox(height: 24),
+                        ],
+                        if (friends.isNotEmpty) ...[
+                          const SectionTitle('People', padding: EdgeInsets.fromLTRB(8, 0, 8, 8)),
+                          Panel(
+                            padding: const EdgeInsets.all(6),
+                            child: Column(
+                              children: [
+                                for (final p in friends)
+                                  row(
+                                    leading: PersonAvatar(p, size: 46),
+                                    title: p.name,
+                                    balance: sumByCurrency(balances[p.id] ?? const []),
+                                    selected: p.id == selectedFriend,
+                                    onTap: () => onFriend(p.id),
+                                  ),
+                              ],
+                            ),
                           ),
+                        ],
                       ],
                     ),
                   ),
-                ],
-              ],
-            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
 /// Everything I am owed or owe, one big line for each currency.
 class _Overall extends StatelessWidget {
-  const _Overall(this.overall);
+  const _Overall(this.overall, this.ink);
 
   final Map<String, int> overall;
+  final Color ink;
 
   @override
   Widget build(BuildContext context) {
-    final muted = context.scheme.onSurfaceVariant;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (overall.isEmpty)
-            Row(
-              children: [
-                Icon(Icons.check_circle_rounded, color: context.colors.income, size: 30),
-                const SizedBox(width: 10),
-                Text('All settled up', style: context.text.headlineSmall),
-              ],
-            ),
-          for (final e in overall.entries) ...[
-            Text(e.value > 0 ? 'You get back' : 'You owe', style: context.text.titleSmall?.copyWith(color: muted)),
-            const SizedBox(height: 4),
-            BigMoney(
-              e.value.abs(),
-              e.key,
-              size: overall.length > 1 ? 34 : 48,
-              color: e.value > 0 ? context.colors.income : context.colors.expense,
-            ),
+    final quiet = context.text.titleSmall?.copyWith(color: ink.withValues(alpha: 0.74));
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 112),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.topLeft,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 10),
+            if (overall.isEmpty)
+              Row(
+                children: [
+                  Icon(Icons.check_circle_rounded, color: ink, size: 30),
+                  const SizedBox(width: 10),
+                  Text('All settled up', style: context.text.headlineSmall?.copyWith(color: ink)),
+                ],
+              ),
+            for (final e in overall.entries) ...[
+              Text(e.value > 0 ? 'You get back' : 'You owe', style: quiet),
+              const SizedBox(height: 4),
+              BigMoney(e.value.abs(), e.key, size: overall.length > 1 ? 34 : 52, color: ink),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
