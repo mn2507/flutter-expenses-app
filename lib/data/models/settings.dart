@@ -23,6 +23,7 @@ class AppSettings {
     this.quickSave = true,
     this.calculatorKeys = false,
     this.lastBackupAt,
+    this.dismissed = const [],
   });
 
   /// Everything is totalled and reported in this currency.
@@ -62,6 +63,9 @@ class AppSettings {
   final bool calculatorKeys;
   final DateTime? lastBackupAt;
 
+  /// The suggestions on Home that were answered or closed on this device.
+  final List<String> dismissed;
+
   AppSettings copyWith({
     String? baseCurrency,
     AppThemeMode? themeMode,
@@ -82,6 +86,7 @@ class AppSettings {
     bool? quickSave,
     bool? calculatorKeys,
     DateTime? lastBackupAt,
+    List<String>? dismissed,
   }) => AppSettings(
     baseCurrency: baseCurrency ?? this.baseCurrency,
     themeMode: themeMode ?? this.themeMode,
@@ -102,6 +107,7 @@ class AppSettings {
     quickSave: quickSave ?? this.quickSave,
     calculatorKeys: calculatorKeys ?? this.calculatorKeys,
     lastBackupAt: lastBackupAt ?? this.lastBackupAt,
+    dismissed: dismissed ?? this.dismissed,
   );
 
   factory AppSettings.fromJson(Json j) => AppSettings(
@@ -124,6 +130,7 @@ class AppSettings {
     quickSave: boolean(j, 'quickSave', true),
     calculatorKeys: boolean(j, 'calculatorKeys', false),
     lastBackupAt: dtOrNull(j, 'lastBackupAt'),
+    dismissed: strings(j, 'dismissed'),
   );
 
   /// The settings that follow the user to other devices. The rest belong to
@@ -159,6 +166,7 @@ class AppSettings {
     'quickSave': quickSave,
     'calculatorKeys': calculatorKeys,
     'lastBackupAt': lastBackupAt == null ? null : iso(lastBackupAt!),
+    'dismissed': dismissed,
   };
 }
 

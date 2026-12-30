@@ -9,12 +9,13 @@ import '../services/demo_data.dart';
 import '../services/sync/sync.dart';
 import '../state/actions.dart';
 import '../state/providers.dart';
-import 'sync_tile.dart';
+import 'account.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
 import 'widgets/pickers.dart';
 
-/// First launch: one screen. Only the currency matters now, and it is guessed;
+/// First launch: log in, and whoever used the app before is straight back with
+/// their entries. Only someone new is asked for a currency, which is guessed;
 /// a name, balances and more accounts can wait until they are wanted.
 class Onboarding extends ConsumerStatefulWidget {
   const Onboarding({super.key});
@@ -24,14 +25,16 @@ class Onboarding extends ConsumerStatefulWidget {
 }
 
 class _OnboardingState extends ConsumerState<Onboarding> {
-  late String _currency = ref.read(settingsProvider).baseCurrency;
+  /// What the user picked in place of the guess.
+  String? _picked;
+  bool _withoutAccount = !Sync.available;
   bool _working = false;
 
   Future<void> _start({bool sample = false}) async {
     if (_working) return;
     setState(() => _working = true);
     final settings = ref.read(settingsProvider.notifier);
-    await settings.change((s) => s.copyWith(baseCurrency: _currency));
+    if (_picked != null) await settings.change((s) => s.copyWith(baseCurrency: _picked));
     if (sample) {
       await ref.read(demoDataProvider).load();
     } else {
@@ -40,18 +43,22 @@ class _OnboardingState extends ConsumerState<Onboarding> {
     await settings.change((s) => s.copyWith(onboarded: true));
   }
 
-  Future<void> _signIn() async {
-    await ref.read(settingsProvider.notifier).change((s) => s.copyWith(baseCurrency: _currency));
-    await signInWithGoogle(ref);
+  Future<void> _otherAccount() async {
+    setState(() => _working = true);
+    await logOut(context);
+    if (mounted) setState(() => _working = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    final fetching = ref.watch(syncProvider).status == SyncStatus.working;
-    final busy = _working || fetching;
-    final currency = currencyOf(_currency);
-    final muted = context.scheme.onSurfaceVariant;
-
+    final account = ref.watch(syncProvider);
+    final (step, content) = switch (account) {
+      SyncState(isOn: true, lastSync: _?) => ('new', _newUser(account.email)),
+      SyncState(isOn: true, status: != SyncStatus.working) => ('problem', _problem(account)),
+      SyncState(isOn: true) || SyncState(loggingIn: true) => ('fetching', _fetching()),
+      _ when _withoutAccount => ('new', _newUser(null)),
+      _ => ('login', _login()),
+    };
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -64,53 +71,13 @@ class _OnboardingState extends ConsumerState<Onboarding> {
                 children: [
                   const _Tiles(),
                   const SizedBox(height: 36),
-                  Text(
-                    'Type the amount.\nTap what it was for.',
-                    style: context.text.headlineMedium?.copyWith(fontSize: 32),
-                    textAlign: TextAlign.center,
-                  ).animate().fadeIn(delay: 250.ms, duration: 400.ms),
-                  const SizedBox(height: 12),
-                  Text(
-                    'That is all it takes to keep track, alone or shared with friends.',
-                    style: context.text.bodyLarge?.copyWith(color: muted),
-                    textAlign: TextAlign.center,
-                  ).animate().fadeIn(delay: 350.ms, duration: 400.ms),
-                  const SizedBox(height: 36),
-                  FieldTile(
-                    icon: Icons.payments_rounded,
-                    label: 'Your currency',
-                    value: '${currency.flag}  ${currency.name}',
-                    onTap: () async {
-                      final c = await pickCurrency(context, ref, selected: _currency);
-                      if (c != null) setState(() => _currency = c);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 58,
-                    child: FilledButton(onPressed: busy ? null : _start, child: const Text('Start')),
-                  ),
-                  const SizedBox(height: 8),
-                  if (Sync.available) ...[
-                    SizedBox(
-                      height: 58,
-                      child: OutlinedButton(
-                        onPressed: busy ? null : _signIn,
-                        child: Text(fetching ? 'Getting your data…' : 'Sign in with Google'),
-                      ),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: Column(
+                      key: ValueKey(step),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: content,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-                      child: Text(
-                        'Keeps your phone and the web the same, through your own Google Drive.',
-                        style: context.text.bodySmall?.copyWith(color: muted),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ],
-                  TextButton(
-                    onPressed: busy ? null : () => _start(sample: true),
-                    child: const Text('Look around with sample data'),
                   ),
                 ],
               ),
@@ -119,6 +86,97 @@ class _OnboardingState extends ConsumerState<Onboarding> {
         ),
       ),
     );
+  }
+
+  List<Widget> _heading(String title, String text) => [
+    Text(title, style: context.text.headlineMedium?.copyWith(fontSize: 32), textAlign: TextAlign.center),
+    const SizedBox(height: 12),
+    Text(
+      text,
+      style: context.text.bodyLarge?.copyWith(color: context.scheme.onSurfaceVariant),
+      textAlign: TextAlign.center,
+    ),
+    const SizedBox(height: 36),
+  ];
+
+  Widget _mainButton(String label, VoidCallback onPressed, {Widget? icon}) => SizedBox(
+    height: 58,
+    child: FilledButton.icon(onPressed: _working ? null : onPressed, icon: icon, label: Text(label)),
+  );
+
+  Widget _quietButton(String label, VoidCallback onPressed) =>
+      TextButton(onPressed: _working ? null : onPressed, child: Text(label));
+
+  List<Widget> _login() => [
+    ..._heading('Welcome to Whalespend', 'Log in to see your entries here, or to start if you are new.'),
+    _mainButton(
+      'Continue with Google',
+      () => logIn(context, ref),
+      icon: const DecoratedBox(
+        decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+        child: Padding(padding: EdgeInsets.all(5), child: GoogleLogo()),
+      ),
+    ),
+    Padding(
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 16),
+      child: Text(
+        'Your entries are kept in your own Google account. Whalespend cannot see your other files.',
+        style: context.text.bodySmall?.copyWith(color: context.scheme.onSurfaceVariant),
+        textAlign: TextAlign.center,
+      ),
+    ),
+    _quietButton('Use without an account', () => setState(() => _withoutAccount = true)),
+    _quietButton('Look around with sample data', () => _start(sample: true)),
+  ];
+
+  List<Widget> _fetching() => [
+    ..._heading('Getting your entries', 'This takes a moment.'),
+    const Center(child: CircularProgressIndicator()),
+  ];
+
+  List<Widget> _problem(SyncState account) => [
+    ..._heading('Almost there', switch (account.status) {
+      SyncStatus.signIn => 'Google did not allow access for ${account.email}. Please log in again.',
+      SyncStatus.updateNeeded => 'Another device has a newer version of Whalespend. Update this one to log in.',
+      _ => 'You are logged in as ${account.email}, but your entries could not be fetched. Check your connection.',
+    }),
+    _mainButton(
+      'Try again',
+      () => account.status == SyncStatus.signIn ? logIn(context, ref) : ref.read(syncProvider.notifier).sync(),
+    ),
+    const SizedBox(height: 8),
+    _quietButton('Use another account', _otherAccount),
+  ];
+
+  /// [email] is null without an account.
+  List<Widget> _newUser(String? email) {
+    final currency = currencyOf(_picked ?? ref.watch(settingsProvider.select((s) => s.baseCurrency)));
+    return [
+      ..._heading(
+        'Type the amount.\nTap what it was for.',
+        email == null
+            ? 'That is all it takes. Your entries stay on this device only.'
+            : 'That is all it takes. You are logged in as $email, and there are no entries in this account yet.',
+      ),
+      FieldTile(
+        icon: Icons.payments_rounded,
+        label: 'Your currency',
+        value: '${currency.flag}  ${currency.name}',
+        onTap: () async {
+          final c = await pickCurrency(context, ref, selected: currency.code);
+          if (c != null && mounted) setState(() => _picked = c);
+        },
+      ),
+      const SizedBox(height: 12),
+      _mainButton('Start', _start),
+      const SizedBox(height: 8),
+      if (email != null)
+        _quietButton('Use another account', _otherAccount)
+      else if (Sync.available)
+        _quietButton('Back', () => setState(() => _withoutAccount = false))
+      else
+        _quietButton('Look around with sample data', () => _start(sample: true)),
+    ];
   }
 }
 
