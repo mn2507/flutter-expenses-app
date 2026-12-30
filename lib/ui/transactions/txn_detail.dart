@@ -211,7 +211,7 @@ class TxnDetail extends ConsumerWidget {
                             Expanded(
                               child: Text(item.quantity == 1 ? item.name : '${_qty(item.quantity)} × ${item.name}'),
                             ),
-                            MoneyText(item.amount, txn.currency, style: context.text.labelLarge),
+                            if (item.amount != 0) MoneyText(item.amount, txn.currency, style: context.text.labelLarge),
                           ],
                         ),
                       ),

@@ -9,20 +9,25 @@ import 'package:quick_actions/quick_actions.dart';
 import '../core/dates.dart';
 
 /// What a quick entry point can ask for.
-enum QuickKind { expense, income, transfer, scan, split, repeat }
+enum QuickKind { expense, income, transfer, scan, split, repeat, edit, shared }
 
 /// What a tap on a home screen widget, lock screen widget, quick settings
 /// tile or app icon shortcut asks the app to do.
 class QuickLink {
-  const QuickLink(this.kind, {this.id, this.amount});
+  const QuickLink(this.kind, {this.id, this.amount, this.category, this.items = const []});
 
   final QuickKind kind;
 
-  /// For [QuickKind.repeat]: the transaction to record again.
+  /// For [QuickKind.repeat] the transaction to record again, for
+  /// [QuickKind.edit] the one to add details to.
   final String? id;
 
   /// What was already typed on a widget before the app was asked for, if anything.
   final String? amount;
+
+  /// The id of the category held on a widget, and the items picked there.
+  final String? category;
+  final List<String> items;
 }
 
 /// One purchase a widget offers to record again with a single tap.
@@ -63,17 +68,27 @@ abstract final class QuickEntry {
   static QuickLink? parse(Uri? uri) {
     if (uri == null) return null;
     final query = uri.queryParameters;
-    return _link(uri.host == 'add' ? (query['type'] ?? 'expense') : uri.host, query['id'], amount: query['amount']);
+    return _link(
+      uri.host == 'add' ? (query['type'] ?? 'expense') : uri.host,
+      query['id'],
+      amount: query['amount'],
+      category: query['category'],
+      items: uri.queryParametersAll['item'] ?? const [],
+    );
   }
 
   /// Reads `?quick=expense` from the address the web app was opened with.
   static QuickLink? fromWebAddress(Uri address) =>
       _link(address.queryParameters['quick'], address.queryParameters['id']);
 
-  static QuickLink? _link(String? name, String? id, {String? amount}) {
+  static QuickLink? _link(String? name, String? id, {String? amount, String? category, List<String> items = const []}) {
     final kind = QuickKind.values.where((k) => k.name == name).firstOrNull;
     if (kind == null) return null;
-    if (kind != QuickKind.repeat) return QuickLink(kind, amount: amount);
+    // Pictures come from ShareActivity, never from a link.
+    if (kind == QuickKind.shared) return null;
+    if (kind != QuickKind.repeat && kind != QuickKind.edit) {
+      return QuickLink(kind, amount: amount, category: category, items: items);
+    }
     return id == null || id.isEmpty ? null : QuickLink(kind, id: id);
   }
 
@@ -85,9 +100,17 @@ abstract final class QuickEntry {
       return;
     }
     if (!supported) return;
+    if (_android) {
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == 'shared') pending.value = const QuickLink(QuickKind.shared);
+      });
+    }
     try {
       await HomeWidget.setAppGroupId(iosAppGroup);
       pending.value = parse(await HomeWidget.initiallyLaunchedFromHomeWidget()) ?? pending.value;
+      if (_android && (await _channel.invokeMethod<bool>('hasShared') ?? false)) {
+        pending.value = const QuickLink(QuickKind.shared);
+      }
       _clicks ??= HomeWidget.widgetClicked.listen((uri) {
         final link = parse(uri);
         if (link != null) pending.value = link;
@@ -143,6 +166,28 @@ abstract final class QuickEntry {
       debugPrint('Could not update widgets: $e');
     }
   }
+
+  /// Removes everything the widgets show and work with, once the user logged
+  /// out. They then say to open the app.
+  static Future<void> clearWidgets() async {
+    if (!supported) return;
+    try {
+      for (final key in [
+        ...['today', 'month', 'zero', 'day', 'pad'],
+        for (var i = 0; i < widgetRepeats; i++) ...['repeat${i}_id', 'repeat${i}_name', 'repeat${i}_amount'],
+      ]) {
+        await HomeWidget.saveWidgetData<String>(key, null);
+      }
+      for (final name in _androidWidgets) {
+        await HomeWidget.updateWidget(qualifiedAndroidName: androidClass(name), iOSName: _iosWidget);
+      }
+    } catch (e) {
+      debugPrint('Could not clear the widgets: $e');
+    }
+  }
+
+  /// The paths of pictures shared from another app, each handed out once.
+  static Future<List<String>> takeShared() async => await _channel.invokeListMethod<String>('takeShared') ?? const [];
 
   static Future<void>? _taking;
 

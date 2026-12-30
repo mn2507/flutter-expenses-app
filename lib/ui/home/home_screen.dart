@@ -11,6 +11,7 @@ import '../../data/models.dart';
 import '../../logic/ledger.dart';
 import '../../services/sync/sync.dart';
 import '../../state/providers.dart';
+import '../account.dart';
 import '../more/budgets.dart';
 import '../more/recurring.dart';
 import '../reports/reports_screen.dart';
@@ -69,7 +70,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ? null
           : () => setState(() => _anchor = shiftAnchor(Period.month, month.start, 1)),
     );
-    final summary = [if (month.contains(DateTime.now())) const _HeadsUp(), _WhereItWent(month: month, txns: txns)];
+    final summary = [
+      const AccountHint(),
+      if (month.contains(DateTime.now())) const _HeadsUp(),
+      _WhereItWent(month: month, txns: txns),
+    ];
 
     Widget timeline(BuildContext context, int i) {
       final day = dayCards[i];

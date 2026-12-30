@@ -6,6 +6,11 @@
     <string name="pad_income">Income</string>
     <string name="pad_type_hint">Switch between expense and income</string>
     <string name="pad_more">More</string>
+    <string name="pad_all">All</string>
+    <string name="pad_narrow">Saved. Tap to be more exact:</string>
+    <string name="pad_pick">Saved. Tap what you got:</string>
+    <string name="pad_new">New</string>
+    <string name="pad_done">Done</string>
     <string name="pad_back">Delete the last digit</string>
     <string name="pad_undo">Undo</string>
     <string name="pad_hint">Type an amount, then tap what it was for</string>

@@ -194,15 +194,26 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   Future<void> _open(QuickLink link) async {
     switch (link.kind) {
       case QuickKind.expense:
-        _addThenLeave(TxType.expense, amount: link.amount);
+        _addThenLeave(TxType.expense, link: link);
       case QuickKind.income:
-        _addThenLeave(TxType.income, amount: link.amount);
+        _addThenLeave(TxType.income, link: link);
       case QuickKind.transfer:
         _addThenLeave(TxType.transfer);
       case QuickKind.scan:
         startScanFlow(context, ref);
+      case QuickKind.shared:
+        final pictures = await QuickEntry.takeShared();
+        if (pictures.isEmpty || !mounted) return;
+        final saved = await startScanFlow(context, ref, pictures: pictures);
+        if (saved != null) await QuickEntry.leave(saved);
       case QuickKind.split:
         _addThenLeave(TxType.expense, split: true);
+      case QuickKind.edit:
+        // It may only just have been saved on the widget.
+        await QuickEntry.takeEntries(ref.read(actionsProvider).importWidgetEntries);
+        final txn = ref.read(transactionsProvider).where((t) => t.id == link.id).firstOrNull;
+        if (txn == null || !mounted) return;
+        openTxnForm(context, existing: txn, hold: ref.read(categoryMapProvider)[txn.categoryId]);
       case QuickKind.repeat:
         final source = ref.read(transactionsProvider).where((t) => t.id == link.id).firstOrNull;
         if (source == null) {
@@ -230,8 +241,15 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   /// Opens the add screen for a quick entry. Once the entry is saved the app
   /// steps aside, where the device allows it, so the user is back where they
   /// came from.
-  Future<void> _addThenLeave(TxType type, {bool split = false, String? amount}) async {
-    final saved = await openTxnForm(context, type: type, split: split, amount: amount);
+  Future<void> _addThenLeave(TxType type, {bool split = false, QuickLink? link}) async {
+    final saved = await openTxnForm(
+      context,
+      type: type,
+      split: split,
+      amount: link?.amount,
+      hold: ref.read(categoryMapProvider)[link?.category],
+      items: [for (final name in link?.items ?? const <String>[]) LineItem(name: name, amount: 0)],
+    );
     if (saved != null) await QuickEntry.leave(saved);
   }
 
