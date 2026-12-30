@@ -6,80 +6,146 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/catalog.dart';
 import '../../core/currencies.dart';
 import '../../core/dates.dart';
 import '../../data/models.dart';
+import '../../logic/habits.dart';
+import '../../logic/ledger.dart';
 import '../../logic/receipt_parser.dart';
 import '../../services/ocr.dart';
 import '../../services/temp_files.dart';
+import '../../state/actions.dart';
 import '../../state/providers.dart';
+import '../app_keys.dart';
 import '../split/shared_expense_form.dart';
 import '../theme.dart';
 import '../transactions/txn_form.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/attachments.dart';
 import '../widgets/common.dart';
+import '../widgets/pickers.dart';
 
-class ScanResult {
-  const ScanResult({required this.receipt, this.image, this.split = false});
+/// What the user wants to do with what was read.
+enum ScanChoice { save, edit, split }
 
-  final ParsedReceipt receipt;
+/// One payment read from a picture, together with what is known from before.
+class Scanned {
+  Scanned(this.read, {this.shop, this.category, this.image});
+
+  final ParsedReceipt read;
+
+  /// The shop it was recognised as, if the user has been there before.
+  final Habit? shop;
+  Category? category;
+
+  /// The picture, unless it shows more than this payment.
   final Uint8List? image;
 
-  /// The user chose to split this bill with friends.
-  final bool split;
+  /// Whether it looks like something that was added earlier.
+  bool added = false;
+  bool ticked = true;
+
+  String get payee => shop?.payee ?? read.merchant ?? '';
+
+  Txn txn(Account account, Fx fx, {List<String> attachmentIds = const []}) {
+    final now = DateTime.now();
+    final amount = read.total ?? 0;
+    return Txn(
+      id: newId(),
+      type: read.type,
+      amount: amount,
+      currency: read.currency,
+      accountId: account.id,
+      accountAmount: fx.convert(amount, read.currency, account.currency),
+      categoryId: category?.id,
+      date: read.date ?? now,
+      payee: payee,
+      items: read.items,
+      attachmentIds: attachmentIds,
+      createdAt: now,
+    );
+  }
 }
 
-/// Captures a receipt, reads it and lets the user check what was found.
-Future<ScanResult?> scanReceipt(BuildContext context, WidgetRef ref, {bool offerSplit = false}) =>
-    openModal<ScanResult>(context, ScanReceiptPage(offerSplit: offerSplit));
+class ScanResult {
+  const ScanResult(this.scanned, this.choice) : message = null;
 
-/// Scans a receipt and then opens the right form with everything filled in.
-Future<void> startScanFlow(BuildContext context, WidgetRef ref) async {
-  final result = await scanReceipt(context, ref, offerSplit: true);
-  if (result == null || !context.mounted) return;
-  final r = result.receipt;
-  if (result.split) {
+  /// Several payments were found and saved on the spot.
+  const ScanResult.saved(this.message) : scanned = null, choice = ScanChoice.save;
+
+  final Scanned? scanned;
+  final ScanChoice choice;
+  final String? message;
+}
+
+/// Reads receipts and screenshots and lets the user check what was found.
+/// [pictures] were already chosen, in another app. [standalone] is for when no
+/// entry is being filled in behind it.
+Future<ScanResult?> scanReceipt(BuildContext context, {bool standalone = false, List<String> pictures = const []}) =>
+    openModal<ScanResult>(context, ScanReceiptPage(standalone: standalone, pictures: pictures));
+
+/// Scans, then saves or opens the right form with everything filled in.
+/// Completes with a line saying what was saved, or null when nothing was.
+Future<String?> startScanFlow(BuildContext context, WidgetRef ref, {List<String> pictures = const []}) async {
+  final result = await scanReceipt(context, standalone: true, pictures: pictures);
+  final found = result?.scanned;
+  if (found == null || !context.mounted) return result?.message;
+  final r = found.read;
+  if (result!.choice == ScanChoice.split) {
     await openSharedExpenseForm(
       context,
       draft: SharedExpenseDraft(
-        description: r.merchant ?? '',
+        description: found.payee,
         amount: r.total ?? 0,
         currency: r.currency,
         date: r.date,
-        categoryId: matchCategory(ref.read(categoriesProvider), r.categoryHint)?.id,
+        categoryId: found.category?.id,
         items: r.items,
-        receiptImage: result.image,
+        receiptImage: found.image,
       ),
     );
-    return;
+    return null;
   }
-  final settings = ref.read(settingsProvider);
-  final account =
-      ref.read(accountMapProvider)[settings.defaultAccountId] ?? ref.read(activeAccountsProvider).firstOrNull;
-  await openTxnForm(
+  final account = ref.read(actionsProvider).defaultAccount();
+  if (result.choice == ScanChoice.save && account != null) {
+    final actions = ref.read(actionsProvider);
+    final photo = found.image == null ? null : await actions.saveAttachment(found.image!);
+    final txn = found.txn(account, ref.read(fxProvider), attachmentIds: [?photo]);
+    await actions.saveTxn(txn);
+    final message = savedMessage(ref, txn);
+    toast(
+      message,
+      actionLabel: 'Edit',
+      onAction: () {
+        final context = rootNavigatorKey.currentContext;
+        if (context != null) openTxnForm(context, existing: txn);
+      },
+    );
+    return message;
+  }
+  return openTxnForm(
     context,
-    receiptImage: result.image,
-    template: Txn(
-      id: '',
-      type: TxType.expense,
-      amount: r.total ?? 0,
-      currency: r.currency,
-      accountId: account?.id ?? '',
-      accountAmount: r.total ?? 0,
-      categoryId: matchCategory(ref.read(categoriesProvider), r.categoryHint)?.id,
-      date: r.date ?? DateTime.now(),
-      payee: r.merchant ?? '',
-      items: r.items,
-      createdAt: DateTime.now(),
-    ),
+    receiptImage: found.image,
+    template: Txn.fromJson({
+      ...found
+          .txn(
+            account ?? const Account(id: '', name: '', type: AccountType.other, currency: 'USD', color: 0, icon: ''),
+            ref.read(fxProvider),
+          )
+          .toJson(),
+      'id': '',
+    }),
   );
 }
 
 class ScanReceiptPage extends ConsumerStatefulWidget {
-  const ScanReceiptPage({super.key, this.offerSplit = false});
+  const ScanReceiptPage({super.key, this.standalone = false, this.pictures = const []});
 
-  final bool offerSplit;
+  final bool standalone;
+
+  /// Paths of pictures to read right away.
+  final List<String> pictures;
 
   @override
   ConsumerState<ScanReceiptPage> createState() => _ScanReceiptPageState();
@@ -87,11 +153,22 @@ class ScanReceiptPage extends ConsumerStatefulWidget {
 
 class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
   Uint8List? _image;
-  ParsedReceipt? _receipt;
+  List<Scanned>? _found;
+  Account? _account;
   bool _busy = false;
   bool _pasting = false;
+  bool _saving = false;
+  String _progress = '';
   String? _message;
   final _text = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.pictures.isEmpty) return;
+    _busy = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _read([for (final p in widget.pictures) XFile(p)]));
+  }
 
   @override
   void dispose() {
@@ -101,60 +178,147 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
 
   bool get _monthFirst => (Intl.defaultLocale ?? '').endsWith('US');
 
-  ParsedReceipt _parse(String text) =>
-      parseReceipt(text, defaultCurrency: ref.read(settingsProvider).baseCurrency, monthFirst: _monthFirst);
+  /// What [text] says, completed with what is known from earlier entries.
+  List<Scanned> _parse(String text, {Uint8List? image}) {
+    final entries = parseEntries(
+      text,
+      defaultCurrency: ref.read(settingsProvider).baseCurrency,
+      monthFirst: _monthFirst,
+    );
+    final txns = ref.read(transactionsProvider);
+    final categories = ref.read(categoriesProvider);
+    return [
+      for (final r in entries)
+        () {
+          final kind = r.type == TxType.income ? CategoryKind.income : CategoryKind.expense;
+          final shop = knownShop(txns, r.merchant, r.type);
+          final usual = ref.read(categoryMapProvider)[shop?.categoryId];
+          return Scanned(
+            r,
+            shop: shop,
+            category: usual != null && !usual.archived && usual.kind == kind
+                ? usual
+                : matchCategory(categories, r.categoryHint, kind),
+            image: entries.length == 1 ? image : null,
+          );
+        }(),
+    ];
+  }
 
   Future<void> _capture(ImageSource source) async {
-    XFile? file;
+    final List<XFile> files;
     try {
-      file = await ImagePicker().pickImage(source: source, maxWidth: 2200, imageQuality: 85);
+      files = source == ImageSource.camera
+          ? [?await ImagePicker().pickImage(source: source, maxWidth: 2200, imageQuality: 85)]
+          : await ImagePicker().pickMultiImage(maxWidth: 2200, imageQuality: 85);
     } catch (_) {
       setState(() => _message = 'The camera or photo library could not be opened.');
       return;
     }
-    if (file == null) return;
-    setState(() {
-      _busy = true;
-      _message = null;
-    });
-    final bytes = await file.readAsBytes();
-    setState(() => _image = bytes);
+    if (files.isNotEmpty && mounted) await _read(files);
+  }
 
-    var text = '';
-    if (ocrAvailable) {
+  Future<void> _read(List<XFile> files) async {
+    final found = <Scanned>[];
+    final earlier = [...ref.read(transactionsProvider)];
+    for (final (i, file) in files.indexed) {
+      final Uint8List bytes;
+      var text = '';
+      try {
+        bytes = await file.readAsBytes();
+      } catch (_) {
+        continue;
+      }
+      if (!mounted) return;
+      setState(() {
+        _busy = true;
+        _message = null;
+        _image = bytes;
+        _progress = files.length == 1 ? 'Reading the picture…' : 'Reading ${i + 1} of ${files.length}…';
+      });
       try {
         text = await recognizeReceiptText(file.path);
-      } catch (_) {
-        text = '';
+      } catch (_) {}
+      if (!mounted) return;
+      final here = _parse(text, image: bytes);
+      // Two screenshots of one history often overlap.
+      final seen = [for (final s in here) _asTxn(s)];
+      for (final (n, s) in here.indexed) {
+        s.added = s.read.total != null && alreadyAdded(earlier, seen[n]);
+        s.ticked = !s.added && !s.read.isTopUp;
       }
+      earlier.addAll(seen);
+      found.addAll(here);
     }
     await clearTempFiles();
-    if (!mounted) return;
+    if (mounted) _show(found);
+  }
+
+  Txn _asTxn(Scanned s) => s.txn(
+    const Account(id: '', name: '', type: AccountType.other, currency: 'USD', color: 0, icon: ''),
+    ref.read(fxProvider),
+  );
+
+  void _show(List<Scanned> found) {
+    // With several, the ones without an amount are nothing to save.
+    final useful = found.length == 1 ? found : [...found.where((s) => (s.read.total ?? 0) > 0)];
     setState(() {
       _busy = false;
-      _receipt = _parse(text);
-      if (!ocrAvailable) {
-        _message =
-            'Reading text from photos works in the Android and iOS apps. '
-            'The photo is attached, so you can fill in the details yourself.';
-      } else if (_receipt!.isEmpty) {
-        _message = 'No text could be read. Try again with more light and the receipt flat.';
-      }
+      _pasting = false;
+      _found = useful.isEmpty ? null : useful;
+      _account ??= ref.read(actionsProvider).defaultAccount();
+      _message = useful.isEmpty || useful.first.read.isEmpty
+          ? 'No payment could be read. Try a sharper picture, or a receipt lying flat in good light.'
+          : null;
     });
   }
 
   void _parsePasted() {
     final text = _text.text.trim();
     if (text.isEmpty) return;
+    final found = _parse(text);
+    final earlier = ref.read(transactionsProvider);
+    for (final s in found) {
+      s.added = s.read.total != null && alreadyAdded(earlier, _asTxn(s));
+      s.ticked = !s.added && !s.read.isTopUp;
+    }
+    _show(found);
+  }
+
+  void _finish(ScanChoice choice) => Navigator.pop(context, ScanResult(_found!.single, choice));
+
+  Future<void> _chooseCategory(Scanned s) async {
+    final kind = s.read.type == TxType.income ? CategoryKind.income : CategoryKind.expense;
+    final c = await pickCategory(context, ref, kind, selected: s.category?.id);
+    if (c == null || !mounted) return;
     setState(() {
-      _receipt = _parse(text);
-      _pasting = false;
-      _message = _receipt!.isEmpty ? 'No amount was found in that text.' : null;
+      // The same shop further down the list goes along.
+      for (final other in _found!) {
+        final same = other.read.type == s.read.type && shopKey(other.payee) == shopKey(s.payee);
+        if (identical(other, s) || (same && s.payee.isNotEmpty)) other.category = c;
+      }
     });
   }
 
-  void _finish({required bool split}) =>
-      Navigator.pop(context, ScanResult(receipt: _receipt!, image: _image, split: split));
+  Future<void> _saveAll() async {
+    final account = _account;
+    if (_saving) return;
+    if (account == null) return toast('Choose an account.');
+    setState(() => _saving = true);
+    final actions = ref.read(actionsProvider);
+    final fx = ref.read(fxProvider);
+    final txns = <Txn>[];
+    for (final s in _found!.where((s) => s.ticked)) {
+      final photo = s.image == null ? null : await actions.saveAttachment(s.image!);
+      txns.add(s.txn(account, fx, attachmentIds: [?photo]));
+    }
+    await actions.addTxns(txns);
+    tapFeedback(ref);
+    if (!mounted) return;
+    final message = txns.length == 1 ? '1 entry added' : '${txns.length} entries added';
+    Navigator.pop(context, ScanResult.saved(message));
+    toast(message, actionLabel: 'Undo', onAction: () => actions.deleteTxns(txns));
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -164,12 +328,12 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
         tooltip: 'Close',
         onPressed: () => Navigator.pop(context),
       ),
-      title: const Text('Scan a receipt'),
+      title: const Text('Receipt or screenshot'),
       actions: [
-        if (_receipt != null)
+        if (_found != null)
           TextButton(
             onPressed: () => setState(() {
-              _receipt = null;
+              _found = null;
               _image = null;
               _message = null;
             }),
@@ -182,8 +346,8 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
         duration: const Duration(milliseconds: 300),
         child: _busy
             ? _scanning(context)
-            : _receipt != null
-            ? _review(context, _receipt!)
+            : _found != null
+            ? (_found!.length == 1 ? _review(context, _found!.single) : _list(context, _found!))
             : _pasting
             ? _pasteView(context)
             : _start(context),
@@ -208,7 +372,7 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
       Text('Snap it, and it is logged', style: context.text.headlineSmall, textAlign: TextAlign.center),
       const SizedBox(height: 8),
       Text(
-        'The shop, date, total, tax and each item are read from the receipt on your device. '
+        'Use a receipt, a payment screenshot or a list of past transactions. It is read on your device. '
         'Nothing is uploaded.',
         style: context.text.bodyMedium?.copyWith(color: context.scheme.onSurfaceVariant),
         textAlign: TextAlign.center,
@@ -223,8 +387,8 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
         ),
       _SourceTile(
         icon: Icons.photo_library_rounded,
-        title: 'Choose a photo',
-        subtitle: 'From your gallery or files',
+        title: 'Choose pictures',
+        subtitle: 'Screenshots or photos, one or several',
         onTap: () => _capture(ImageSource.gallery),
       ),
       _SourceTile(
@@ -319,12 +483,14 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
         else
           const CircularProgressIndicator(),
         const SizedBox(height: 20),
-        Text('Reading the receipt…', style: context.text.titleMedium),
+        Text(_progress, style: context.text.titleMedium),
       ],
     ),
   );
 
-  Widget _review(BuildContext context, ParsedReceipt r) {
+  Widget _review(BuildContext context, Scanned found) {
+    final r = found.read;
+    final category = found.category;
     final muted = context.scheme.onSurfaceVariant;
     Widget row(IconData icon, String label, Widget value) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -368,6 +534,18 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
                     child: Text(_message!, style: TextStyle(color: context.scheme.onSecondaryContainer)),
                   ),
                 ),
+              if (found.added)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Panel(
+                    color: context.scheme.secondaryContainer,
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      'You already have an entry like this on that day.',
+                      style: TextStyle(color: context.scheme.onSecondaryContainer),
+                    ),
+                  ),
+                ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -385,18 +563,37 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Total', style: context.text.labelLarge?.copyWith(color: muted)),
+                        Text(
+                          r.type == TxType.income ? 'Money in' : 'Total',
+                          style: context.text.labelLarge?.copyWith(color: muted),
+                        ),
                         if (r.total == null)
                           Text('Not found', style: context.text.headlineMedium?.copyWith(color: context.scheme.outline))
                         else
-                          MoneyText(r.total!, r.currency, style: context.text.headlineMedium),
-                        const SizedBox(height: 6),
-                        Text(r.merchant ?? 'Unknown shop', style: context.text.titleMedium),
-                        if (r.categoryHint != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Pill(r.categoryHint!, icon: Icons.auto_awesome_rounded),
+                          MoneyText(
+                            r.total!,
+                            r.currency,
+                            style: context.text.headlineMedium,
+                            sign: r.type == TxType.income,
+                            color: r.type == TxType.income ? context.colors.income : null,
                           ),
+                        const SizedBox(height: 6),
+                        Text(
+                          found.payee.isNotEmpty
+                              ? found.payee
+                              : r.type == TxType.income
+                              ? 'Unknown sender'
+                              : 'Unknown shop',
+                          style: context.text.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        OptionPill(
+                          icon: category == null ? Icons.category_rounded : iconFor(category.icon),
+                          iconColor: category == null ? null : Color(category.color),
+                          label: category?.name ?? 'Choose category',
+                          tooltip: 'Category',
+                          onTap: () => _chooseCategory(found),
+                        ),
                       ],
                     ),
                   ),
@@ -481,12 +678,129 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
           child: Row(
             children: [
-              if (widget.offerSplit) ...[
+              if (widget.standalone && r.type == TxType.expense) ...[
                 Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _finish(split: true),
-                    icon: const Icon(Icons.call_split_rounded),
-                    label: const Text('Split it'),
+                  child: OutlinedButton(onPressed: () => _finish(ScanChoice.split), child: const Text('Split')),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: OutlinedButton(onPressed: () => _finish(ScanChoice.edit), child: const Text('Edit')),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: FilledButton.icon(
+                  onPressed: (r.total ?? 0) > 0 ? () => _finish(ScanChoice.save) : null,
+                  icon: const Icon(Icons.check_rounded),
+                  label: const Text('Save'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Several payments, to tick and save together.
+  Widget _list(BuildContext context, List<Scanned> found) {
+    final muted = context.scheme.onSurfaceVariant;
+    final count = found.where((s) => s.ticked).length;
+    final account = _account;
+    return Column(
+      key: const ValueKey('list'),
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
+            children: [
+              for (final (i, s) in found.indexed)
+                Opacity(
+                  opacity: s.ticked ? 1 : 0.55,
+                  child: Row(
+                    children: [
+                      Checkbox(value: s.ticked, onChanged: (v) => setState(() => s.ticked = v!)),
+                      IconButton(
+                        tooltip: s.category?.name ?? 'Choose category',
+                        padding: EdgeInsets.zero,
+                        onPressed: () => _chooseCategory(s),
+                        icon: IconBadge(
+                          icon: s.category == null ? Icons.category_rounded : iconFor(s.category!.icon),
+                          color: s.category == null ? context.scheme.outline : Color(s.category!.color),
+                          size: 40,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => setState(() => s.ticked = !s.ticked),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        s.payee.isEmpty ? s.read.type.label : s.payee,
+                                        style: context.text.titleSmall,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Text(
+                                        [
+                                          s.added
+                                              ? 'Already added'
+                                              : s.read.isTopUp
+                                              ? 'Top-up, not income'
+                                              : (s.category?.name ?? 'No category'),
+                                          friendlyDay(s.read.date ?? DateTime.now()),
+                                        ].join(' · '),
+                                        style: context.text.bodySmall?.copyWith(color: muted),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                MoneyText(
+                                  s.read.total!,
+                                  s.read.currency,
+                                  sign: s.read.type == TxType.income,
+                                  style: context.text.titleSmall,
+                                  color: s.read.type == TxType.income ? context.colors.income : null,
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ).entrance(i),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+          child: Row(
+            children: [
+              if (ref.watch(activeAccountsProvider).length > 1 || account == null) ...[
+                Flexible(
+                  child: OptionPill(
+                    icon: account == null ? Icons.account_balance_wallet_rounded : iconFor(account.icon),
+                    iconColor: account == null ? null : Color(account.color),
+                    label: account?.name ?? 'Choose account',
+                    tooltip: 'Account for all of them',
+                    onTap: () async {
+                      final a = await pickAccount(context, ref, selected: account?.id);
+                      if (a != null && mounted) setState(() => _account = a);
+                    },
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -494,9 +808,9 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
               Expanded(
                 flex: 2,
                 child: FilledButton.icon(
-                  onPressed: () => _finish(split: false),
+                  onPressed: count == 0 || _saving ? null : _saveAll,
                   icon: const Icon(Icons.check_rounded),
-                  label: const Text('Use these details'),
+                  label: Text(count == 0 ? 'Nothing ticked' : 'Add $count'),
                 ),
               ),
             ],

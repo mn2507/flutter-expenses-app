@@ -16,6 +16,8 @@ void toast(String message, {String? actionLabel, VoidCallback? onAction}) {
       SnackBar(
         content: Text(message),
         width: wide ? 440 : null,
+        // One with a button would otherwise stay, in front of what is below it.
+        persist: false,
         action: actionLabel == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),
       ),
     );

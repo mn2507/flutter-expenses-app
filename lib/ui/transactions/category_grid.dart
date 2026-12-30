@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/catalog.dart';
 import '../../data/models.dart';
 import '../../logic/details.dart';
+import '../../logic/habits.dart';
 import '../../logic/quick.dart';
 import '../../state/providers.dart';
 import '../more/categories.dart';
@@ -17,9 +18,9 @@ Offset centerOf(BuildContext context) {
   return box.localToGlobal(box.size.center(Offset.zero));
 }
 
-/// What was chosen by holding a category: where the entry goes and what was
-/// bought.
-typedef Held = ({Category category, List<LineItem> items});
+/// What was chosen by holding a category: where the entry goes, what was bought
+/// and, for one of the usual shops, where.
+typedef Held = ({Category category, List<LineItem> items, String? payee});
 
 /// Opens what [category] can be narrowed down to, such as Coffee inside Food,
 /// and what can be bought there, both with a way to add another one.
@@ -55,7 +56,11 @@ class _SuboptionsState extends ConsumerState<_Suboptions> {
     ref.read(sortedTxnsProvider).take(recentForCategories),
   );
 
-  void _done(Category c) => Navigator.pop(context, (category: c, items: _items));
+  late final _shops = usualShops(ref.read(transactionsProvider), {
+    for (final c in suboptions(ref.read(categoriesProvider), widget.category)) c.id,
+  }, DateTime.now());
+
+  void _done(Category c, {String? payee}) => Navigator.pop(context, (category: c, items: _items, payee: payee));
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +82,28 @@ class _SuboptionsState extends ConsumerState<_Suboptions> {
               shrinkWrap: true,
               padding: const EdgeInsets.only(bottom: 20),
               children: [
+                if (_shops.isNotEmpty)
+                  SizedBox(
+                    height: 48,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      itemCount: _shops.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, i) {
+                        final shop = _shops[i];
+                        return Center(
+                          child: ActionChip(
+                            avatar: const Icon(Icons.storefront_rounded, size: 18),
+                            label: Text(shop.payee),
+                            tooltip: 'You go here often',
+                            onPressed: () =>
+                                _done(ref.read(categoryMapProvider)[shop.categoryId] ?? target, payee: shop.payee),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 GridView.extent(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),

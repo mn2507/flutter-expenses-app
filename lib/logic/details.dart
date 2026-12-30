@@ -1,4 +1,5 @@
 import '../data/models.dart';
+import 'habits.dart';
 import 'quick.dart';
 
 /// Things often bought in the built-in categories, by category id, offered as
@@ -32,19 +33,7 @@ const defaultItems = <String, List<String>>{
 /// built-in ones alone, where others can see the screen.
 List<String> itemChoices(Category category, Iterable<Category> categories, Iterable<Txn> txns) {
   final family = {category.id, for (final c in suboptions(categories, category)) c.id};
-  final counts = <String, int>{};
-  final names = <String, String>{};
-  for (final t in txns) {
-    if (!family.contains(t.categoryId)) continue;
-    // A line with a price came from a receipt, where names are often cryptic.
-    for (final i in t.items.where((i) => i.amount == 0)) {
-      final key = i.name.toLowerCase();
-      counts.update(key, (n) => n + 1, ifAbsent: () => 1);
-      names.putIfAbsent(key, () => i.name);
-    }
-  }
-  final used = names.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
-  final result = {for (final k in used) k: names[k]!};
+  final result = {for (final name in usualItems(txns, family)) name.toLowerCase(): name};
   for (final id in {category.id, ?category.parentId}) {
     for (final name in defaultItems[id] ?? const <String>[]) {
       result.putIfAbsent(name.toLowerCase(), () => name);

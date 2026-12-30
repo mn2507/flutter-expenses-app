@@ -311,6 +311,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     );
     if (picked == null || !mounted) return;
     _items = picked.items;
+    if (picked.payee != null) _payee.text = picked.payee!;
     _chooseCategory(picked.category, from);
   }
 
@@ -414,19 +415,23 @@ class _TxnFormState extends ConsumerState<TxnForm> {
   }
 
   Future<void> _scan() async {
-    final result = await scanReceipt(context, ref);
+    final result = await scanReceipt(context);
     if (result == null || !mounted) return;
-    final r = result.receipt;
+    final found = result.scanned;
+    if (found == null) return Navigator.pop(context, result.message);
+    final r = found.read;
     setState(() {
-      _type = TxType.expense;
+      _type = r.type;
       _setCurrency(r.currency);
       if (r.total != null) _calc.setText(plainAmount(r.total!, r.currency));
-      if (r.merchant != null) _payee.text = r.merchant!;
+      if (found.payee.isNotEmpty) _payee.text = found.payee;
       if (r.date != null) _date = r.date!;
       _items = r.items;
-      _category = matchCategory(ref.read(categoriesProvider), r.categoryHint) ?? _category;
-      _pendingPhoto = result.image;
+      if (_category?.kind != _kind) _category = null;
+      _category = found.category ?? _category;
+      _pendingPhoto = found.image;
     });
+    if (result.choice == ScanChoice.save) await _save();
   }
 
   String? _problem() {
@@ -782,8 +787,12 @@ class _TxnFormState extends ConsumerState<TxnForm> {
         const SizedBox(width: 4),
         if (_isEdit)
           IconButton(icon: const Icon(Icons.delete_outline_rounded), tooltip: 'Delete', onPressed: _delete)
-        else if (_isNew && _type == TxType.expense)
-          IconButton(icon: const Icon(Icons.document_scanner_rounded), tooltip: 'Scan a receipt', onPressed: _scan)
+        else if (_isNew && _type != TxType.transfer)
+          IconButton(
+            icon: const Icon(Icons.document_scanner_rounded),
+            tooltip: 'Receipt or screenshot',
+            onPressed: _scan,
+          )
         else
           const SizedBox(width: 48),
       ],
@@ -1464,15 +1473,15 @@ String savedMessage(WidgetRef ref, Txn txn) {
 }
 
 /// Finds a category by the name a receipt suggests.
-Category? matchCategory(List<Category> categories, String? hint) {
+Category? matchCategory(List<Category> categories, String? hint, [CategoryKind kind = CategoryKind.expense]) {
   if (hint == null) return null;
   final h = hint.toLowerCase();
   for (final c in categories) {
-    if (c.kind == CategoryKind.expense && !c.archived && c.name.toLowerCase() == h) return c;
+    if (c.kind == kind && !c.archived && c.name.toLowerCase() == h) return c;
   }
   final word = h.split(' ').first;
   for (final c in categories) {
-    if (c.kind == CategoryKind.expense && !c.archived && c.name.toLowerCase().contains(word)) return c;
+    if (c.kind == kind && !c.archived && c.name.toLowerCase().contains(word)) return c;
   }
   return null;
 }

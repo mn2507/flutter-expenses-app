@@ -40,6 +40,22 @@
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
 
+        <!-- "Share" in the gallery, a bank app or right after a screenshot. -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/ShareTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="image/*"/>
+            </intent-filter>
+        </activity>
+
         <!-- The number pad over the home screen. It may also show over the lock
              screen: it only adds entries and shows none. -->
         <activity

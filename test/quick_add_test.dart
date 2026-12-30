@@ -171,6 +171,37 @@ void main() {
     expect(again.take(4), ['Milk Powder', 'Eggs', 'Durian', 'Milk']);
   });
 
+  testWidgets('a shop used often is offered in its category', (tester) async {
+    final app = await openAddScreen(tester);
+    final now = DateTime.now();
+    await tester.runAsync(
+      () => app.read(transactionsProvider.notifier).upsertAll([
+        for (var i = 1; i <= 2; i++)
+          Txn(
+            id: '$i',
+            type: TxType.expense,
+            amount: 100 * i,
+            currency: 'USD',
+            accountId: 'acc',
+            accountAmount: 100 * i,
+            categoryId: 'cat_food_coffee',
+            date: now.subtract(Duration(days: i)),
+            payee: 'Corner Cafe',
+            createdAt: now,
+          ),
+      ]),
+    );
+    await tester.pump();
+    await tester.tap(find.text('5'));
+    await tester.pump();
+    await tester.longPress(find.text('Food'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Corner Cafe'));
+    await settle(tester);
+    final saved = app.read(sortedTxnsProvider).first;
+    expect((saved.payee, saved.categoryId, saved.amount), ('Corner Cafe', 'cat_food_coffee', 500));
+  });
+
   for (final hasCard in [true, false]) {
     testWidgets('paying a credit card ${hasCard ? 'kept here is a transfer' : 'not kept here is an expense'}', (
       tester,
