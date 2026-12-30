@@ -105,6 +105,9 @@ class Sync extends Notifier<SyncState> {
   /// The content last read of each device file, by file id.
   Map<String, String> _seen = {};
 
+  /// Whether Google access was seen to be for the account in [state].
+  bool _sameAccount = false;
+
   /// The last change made here that has reached Google Drive.
   String _uploaded = '';
 
@@ -118,6 +121,7 @@ class Sync extends Notifier<SyncState> {
     // Copied, because what the database returns cannot be changed.
     _seen = {...(saved['seen']! as Map).cast<String, String>()};
     _uploaded = str(saved, 'uploaded');
+    _sameAccount = false;
     _purge = saved['purge'] == true;
     _turnOn(str(saved, 'email'), dtOrNull(saved, 'lastSync'));
     await sync();
@@ -203,6 +207,7 @@ class Sync extends Notifier<SyncState> {
     }
     _seen = {};
     _uploaded = '';
+    _sameAccount = true;
     _purge = false;
     _turnOn(email);
     await _save();
@@ -226,10 +231,16 @@ class Sync extends Notifier<SyncState> {
   /// Google Drive and on other devices always stays. In a browser this throws
   /// [DriveUnavailable] without a connection.
   Future<void> logOut() async {
-    await ref.read(googleAuthProvider).signOut();
-    await _running;
     _soon?.cancel();
     _regular?.cancel();
+    // A sync under way could otherwise renew the access that ends here.
+    await _running;
+    try {
+      await ref.read(googleAuthProvider).signOut();
+    } catch (_) {
+      setActive(true);
+      rethrow;
+    }
     _db.onLocalChange = null;
     _db.fetchFile = null;
     state = const SyncState(SyncStatus.off);
@@ -247,6 +258,7 @@ class Sync extends Notifier<SyncState> {
     }
     ref.read(ratesProvider.notifier).show(fresh.rates);
     ref.read(settingsProvider.notifier).show(fresh.settings);
+    _db.restartOtherTabs();
   }
 
   /// Brings this device and Google Drive up to date with each other.
@@ -293,6 +305,11 @@ class Sync extends Notifier<SyncState> {
   }
 
   Future<void> _exchange() async {
+    // A login that was not finished here can leave access to another account.
+    // Syncing would mix the two.
+    if (!_sameAccount && await _drive.email() != state.email) throw SignInExpired();
+    _sameAccount = true;
+
     final files = await _drive.list();
     final devices = [
       for (final f in files)

@@ -310,6 +310,12 @@ class AppDb {
   /// in it for a while.
   Future<void> compact() => _db.compact();
 
+  /// Makes the app's other open browser tabs start again. They still show, and
+  /// could save, what was erased here.
+  void restartOtherTabs() {
+    if (!inMemory) platform.restartOtherTabs();
+  }
+
   Future<void> close() => _db.close();
 
   // Attachments (receipt photos).

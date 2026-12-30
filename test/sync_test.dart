@@ -361,6 +361,27 @@ void main() {
     expect(phone.read(categoriesProvider), isNotEmpty);
   });
 
+  test('nothing syncs while access is to another account than the one logged in here', () async {
+    final google = FakeGoogle();
+    final db = await AppDb.memory();
+    final before = await device(google, db: db);
+    await before.read(syncProvider.notifier).connect();
+    final writes = google.writes;
+
+    // Someone chose another account at Google, and the app did not see it.
+    google.email = 'someone@example.com';
+    final after = await device(google, db: db);
+    await after.read(actionsProvider).createFirstAccount();
+    await after.read(syncProvider.notifier).start();
+    expect(after.read(syncProvider).status, SyncStatus.signIn);
+    expect(google.writes, writes);
+
+    google.email = 'john@example.com';
+    await after.read(syncProvider.notifier).sync();
+    expect(after.read(syncProvider).status, SyncStatus.upToDate);
+    expect(google.writes, greaterThan(writes));
+  });
+
   test('erasing everything also empties Google Drive, once it can be reached', () async {
     final phone = await device(google);
     await phone.startHere('MYR');

@@ -11,3 +11,5 @@ Future<Uint8List?> readAttachment(String id) => throw UnsupportedError('No file 
 Future<void> removeAttachment(String id) => throw UnsupportedError('No file storage on this platform');
 
 Future<void> keepAttachments(Set<String> ids) => throw UnsupportedError('No file storage on this platform');
+
+void restartOtherTabs() {}

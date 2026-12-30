@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:js_interop';
 
 import 'package:http/http.dart' as http;
 import 'package:web/web.dart' as web;
@@ -44,9 +45,7 @@ class GoogleAuth {
     _token = null;
     final http.Response r;
     try {
-      r = await http
-          .post(Uri.base.resolve('/auth/token'), headers: {'X-Lock': ?WebStorage.session})
-          .timeout(const Duration(seconds: 30));
+      r = await _post('/auth/token', {'X-Lock': ?WebStorage.session});
     } catch (_) {
       throw DriveUnavailable();
     }
@@ -57,10 +56,22 @@ class GoogleAuth {
     return _token = body['access_token']! as String;
   }
 
+  /// Asks the server, one request at a time across all open tabs. An answer to
+  /// an earlier request could otherwise bring the cookie back after signing out.
+  Future<http.Response> _post(String path, [Map<String, String>? headers]) async {
+    late http.Response response;
+    Future<void> send() async {
+      response = await http.post(Uri.base.resolve(path), headers: headers).timeout(const Duration(seconds: 30));
+    }
+
+    await web.window.navigator.locks.request('auth', ((web.Lock? _) => send().toJS).toJS).toDart;
+    return response;
+  }
+
   Future<void> signOut() async {
     _token = null;
     try {
-      final r = await http.post(Uri.base.resolve('/auth/logout'));
+      final r = await _post('/auth/logout');
       if (r.statusCode == 204) return;
     } catch (_) {}
     throw DriveUnavailable();

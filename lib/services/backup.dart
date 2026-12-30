@@ -232,6 +232,7 @@ class Backup {
         .change((s) => AppSettings.fromJson({...s.toJson(), 'defaultAccountId': null}));
     await _db.compact();
     await ref.read(syncProvider.notifier).purge();
+    _db.restartOtherTabs();
   }
 
   // -------------------------------------------------------------------------

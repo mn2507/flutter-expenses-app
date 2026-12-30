@@ -36,3 +36,5 @@ Future<void> keepAttachments(Set<String> ids) async {
   ];
   await _store.records(gone).delete(db);
 }
+
+void restartOtherTabs() => WebStorage.restartOtherTabs();

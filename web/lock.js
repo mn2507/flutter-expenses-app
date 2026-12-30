@@ -62,6 +62,12 @@
     };
   }
 
+  // The app covers itself after this long out of view. From then on, only
+  // unlocking counts as use, or moving the mouse would keep the keys here.
+  const AWAY = 30 * 1000;
+  let away = false;
+  let restartIdleTimer = () => {};
+
   /** Shows the lock screen until the user unlocks. */
   function askOnScreen() {
     const element = (id) => document.getElementById(id);
@@ -118,10 +124,16 @@
   // Opening the page anew is what forgets the keys and the data in memory.
   function startIdleTimer() {
     let timer;
-    const restart = () => {
+    const restart = (restartIdleTimer = () => {
+      if (away) return;
       clearTimeout(timer);
       timer = setTimeout(() => location.reload(), IDLE);
-    };
+    });
+    let left = 0;
+    addEventListener('visibilitychange', () => {
+      if (document.hidden) left = Date.now();
+      else if (Date.now() - left > AWAY) away = true;
+    });
     for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchmove']) {
       addEventListener(type, restart, { capture: true, passive: true });
     }
@@ -177,7 +189,12 @@
 
     /** Asks again and tells whether it is the same passkey. */
     async check(session) {
-      return (await ask()).session === session;
+      const same = (await ask()).session === session;
+      if (same) {
+        away = false;
+        restartIdleTimer();
+      }
+      return same;
     },
 
     state: () => lock()?.state ?? '',
@@ -186,6 +203,7 @@
       localStorage.removeItem(STORED);
       tabs.postMessage('');
     },
+    restartOtherTabs: () => tabs.postMessage(''),
     restart() {
       tabs.postMessage('');
       location.reload();

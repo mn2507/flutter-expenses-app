@@ -20,6 +20,7 @@ extension type _Lock(JSObject _) implements JSObject {
   external void encrypted();
   external void remove();
   external void restart();
+  external void restartOtherTabs();
 }
 
 extension type _Keys(JSObject _) implements JSObject {
@@ -111,6 +112,8 @@ abstract final class WebStorage {
 
   /// What the server wants to see before it gives access to Google Drive.
   static String? get session => AppLock._keys?.session;
+
+  static void restartOtherTabs() => _lock?.restartOtherTabs();
 
   static void _forget() {
     AppLock._keys = null;

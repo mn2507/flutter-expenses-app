@@ -19,6 +19,8 @@ Logging in and out:
   reminders and the lock from the device. The copy in Google Drive stays. In a browser it needs a connection, because
   only the server can remove the cookie.
 - It does not take back the app's access at Google, which would log out the user's other devices too.
+- In the browser, the app's other open tabs start again, so none of them keeps showing or saving what was removed.
+- Nothing syncs while the access belongs to another Google account than the one logged in here. The app asks to log in again instead.
 
 In a browser, Google gives a page access for one hour at a time. `server/` hosts the web app on Cloudflare Workers and
 renews that access. It has no database: the permission is in an encrypted cookie in the user's browser, and entries go

@@ -170,3 +170,6 @@ Future<void> keepAttachments(Set<String> ids) async {
     }
   }
 }
+
+/// There is only one of the app on a phone.
+void restartOtherTabs() {}
