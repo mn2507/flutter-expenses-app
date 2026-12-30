@@ -4,6 +4,7 @@ import android.app.StatusBarManager
 import android.content.ComponentName
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.view.WindowManager
 import android.widget.Toast
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -36,6 +37,12 @@ class MainActivity : FlutterFragmentActivity() {
                 "leave" -> {
                     Toast.makeText(applicationContext, call.argument<String>("message"), Toast.LENGTH_SHORT).show()
                     result.success(moveTaskToBack(true))
+                }
+                // With the app lock on, nothing of the app is in screenshots, recordings or recent apps.
+                "setPrivate" -> {
+                    val secure = WindowManager.LayoutParams.FLAG_SECURE
+                    window.setFlags(if (call.argument<Boolean>("on") == true) secure else 0, secure)
+                    result.success(null)
                 }
                 // Entries made on a widget or the panel, for the app to take over.
                 "inbox" -> result.success(QuickInbox.read(this).toString())

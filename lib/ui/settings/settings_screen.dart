@@ -145,11 +145,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _toggleLock(bool on) async {
-    if (on) {
-      final ok = await AppLock.unlock(reason: 'Confirm to turn on the app lock');
-      if (!ok) return;
+    final note = AppLock.turnOnNote;
+    if (on && note != null) {
+      final go = await confirm(
+        context,
+        title: 'Turn on the app lock?',
+        message: note,
+        confirmLabel: 'Turn on',
+        destructive: false,
+      );
+      if (!go) return;
     }
+    // Turning it off asks too, or anyone handed the open app could do it.
+    if (!await (on ? AppLock.turnOn() : AppLock.unlock(reason: 'Confirm to turn off the app lock'))) return;
     await _change((s) => s.copyWith(lockEnabled: on));
+    await AppLock.apply();
   }
 
   Future<void> _toggleReminder(bool on) async {

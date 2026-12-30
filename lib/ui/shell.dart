@@ -17,6 +17,7 @@ import '../state/actions.dart';
 import '../state/providers.dart';
 import 'app_keys.dart';
 import 'home/home_screen.dart';
+import 'lock_gate.dart';
 import 'nav.dart';
 import 'scan/scan_receipt.dart';
 import 'split/split_screen.dart';
@@ -89,7 +90,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
 
   /// With a keyboard, N adds and / searches, when no page or text field is open.
   bool _onKey(KeyEvent event) {
-    if (event is! KeyDownEvent || !(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    if (appLocked || event is! KeyDownEvent || !(ModalRoute.of(context)?.isCurrent ?? false)) return false;
     if (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null) {
       return false;
     }
