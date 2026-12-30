@@ -86,7 +86,9 @@ abstract final class Reminders {
         final day = dayOf(r.nextDate).subtract(Duration(days: days));
         final when = DateTime(day.year, day.month, day.day, 9);
         if (!when.isAfter(now)) continue;
-        final name = r.template.title(r.template.type == TxType.income ? 'Income' : 'Payment');
+        final kind = r.template.type == TxType.income ? 'Income' : 'Payment';
+        // Notifications can show while the phone is locked.
+        final name = settings.lockEnabled ? kind : r.template.title(kind);
         await _plugin.zonedSchedule(
           id: id++,
           title: days == 0 ? '$name is due today' : '$name is due ${relativeDays(r.nextDate)}',

@@ -11,6 +11,7 @@ import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../../logic/receipt_parser.dart';
 import '../../services/ocr.dart';
+import '../../services/temp_files.dart';
 import '../../state/providers.dart';
 import '../split/shared_expense_form.dart';
 import '../theme.dart';
@@ -127,6 +128,7 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
         text = '';
       }
     }
+    await clearTempFiles();
     if (!mounted) return;
     setState(() {
       _busy = false;

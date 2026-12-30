@@ -10,6 +10,7 @@ import 'data/boot.dart';
 import 'data/db.dart';
 import 'services/quick_entry.dart';
 import 'services/sync/sync.dart';
+import 'services/temp_files.dart';
 import 'state/providers.dart';
 import 'ui/start_problem.dart';
 import 'ui/sync_tile.dart';
@@ -47,6 +48,7 @@ Future<void> _start() async {
   QuickEntry.init();
 
   final app = ProviderContainer(overrides: [dbProvider.overrideWithValue(db), bootProvider.overrideWithValue(boot)]);
+  clearTempFiles();
   runApp(UncontrolledProviderScope(container: app, child: const ExpenseApp()));
   if (Sync.available) resumeSync(app);
 }

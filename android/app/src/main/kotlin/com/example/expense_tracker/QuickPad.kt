@@ -190,9 +190,9 @@ class QuickPad(private val context: Context, private val surface: String) {
     fun forget() = prefs.edit().remove(surface).apply()
 
     /** Today's and this month's spending: what the app last knew, plus what is still waiting for it. */
-    fun totals(): Pair<String, String> {
+    fun totals(discreet: Boolean = false): Pair<String, String> {
         val config = config ?: return "–" to "–"
-        if (config.getBoolean("hide")) return HIDDEN to HIDDEN
+        if (discreet || config.getBoolean("hide")) return HIDDEN to HIDDEN
         val day = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val now = day.format(Date())
         val known = config.getString("day")

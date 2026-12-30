@@ -81,7 +81,8 @@ private struct Stat: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
       Text(label).font(.caption).foregroundStyle(.secondary)
-      Text(value).font(.headline).minimumScaleFactor(0.6).lineLimit(1)
+      // Hidden by iOS while the phone is locked.
+      Text(value).privacySensitive().font(.headline).minimumScaleFactor(0.6).lineLimit(1)
     }
   }
 }
@@ -115,9 +116,9 @@ private struct RepeatRow: View {
     Link(destination: link("repeat?id=\(id)")) {
       HStack {
         Image(systemName: "arrow.clockwise.circle.fill").foregroundStyle(.indigo)
-        Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+        Text(item.name).privacySensitive().font(.subheadline.weight(.semibold)).lineLimit(1)
         Spacer(minLength: 4)
-        Text(item.amount).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+        Text(item.amount).privacySensitive().font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
       }
       .padding(.horizontal, 12)
       .padding(.vertical, 9)
@@ -142,13 +143,14 @@ struct ExpenseWidgetsView: View {
     case .accessoryRectangular:
       VStack(alignment: .leading, spacing: 2) {
         Label("Add expense", systemImage: "plus.circle.fill").font(.headline)
-        Text("Today \(entry.today)")
-        Text("Month \(entry.month)").foregroundStyle(.secondary)
+        Text("Today \(entry.today)").privacySensitive()
+        Text("Month \(entry.month)").privacySensitive().foregroundStyle(.secondary)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .widgetURL(addExpense)
     case .accessoryInline:
       Label("Spent today \(entry.today)", systemImage: "plus.circle")
+        .privacySensitive()
         .widgetURL(addExpense)
 
     // Home Screen

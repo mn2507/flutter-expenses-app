@@ -2,6 +2,7 @@ package com.example.expense_tracker
 
 import android.app.KeyguardManager
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -200,6 +201,33 @@ class QuickPadTest {
         assertFalse(panel.isFinishing)
         shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
         assertTrue(panel.isFinishing)
+    }
+
+    @Test
+    fun `the panel left open hides the totals once the phone is locked`() {
+        val controller = Robolectric.buildActivity(QuickPadActivity::class.java, QuickPadActivity.intent(context)).setup()
+        val content = controller.get().findViewById<View>(android.R.id.content)
+        assertTrue(content.texts().any { it.contains("$10.00") })
+
+        controller.pause().stop()
+        shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+        controller.restart().start().resume()
+        assertFalse(content.texts().any { it.contains("$10.00") || it == "Coffee" })
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun `a widget on the lock screen shows no totals`() {
+        val manager = AppWidgetManager.getInstance(context)
+        val id = shadowOf(manager).createWidget(QuickAddWidgetProvider::class.java, R.layout.quick_pad)
+        for (height in listOf(100, 160, 200, 400)) {
+            manager.updateAppWidgetOptions(id, Bundle().apply {
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD)
+            })
+            redrawWidgets(context)
+            assertFalse(shadowOf(manager).getViewFor(id).texts().any { it.contains("$10.00") || it == "Coffee" })
+        }
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.example.expense_tracker
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
@@ -34,10 +35,17 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
     ) {
         for (id in appWidgetIds) {
             val pad = QuickPad(context, "$id")
-            val slim = views(context, widgetData, pad, id, slim = true)
-            val buttons = views(context, widgetData, pad, id)
-            val full = views(context, widgetData, pad, id, repeats = true)
-            val keys = pad.views(click = { QuickPadReceiver.tap(context, id, it) }, open = { link(context, "expensetracker://$it") })
+            // On the lock screen anyone can read it.
+            val discreet = appWidgetManager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY) ==
+                AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD
+            val slim = views(context, widgetData, pad, id, slim = true, discreet = discreet)
+            val buttons = views(context, widgetData, pad, id, discreet = discreet)
+            val full = views(context, widgetData, pad, id, repeats = !discreet, discreet = discreet)
+            val keys = pad.views(
+                click = { QuickPadReceiver.tap(context, id, it) },
+                open = { link(context, "expensetracker://$it") },
+                discreet = discreet,
+            )
             val views = if (Build.VERSION.SDK_INT >= 31) {
                 // Android picks the largest layout that fits the widget's current size.
                 RemoteViews(
@@ -85,8 +93,9 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
         id: Int,
         slim: Boolean = false,
         repeats: Boolean = false,
+        discreet: Boolean = false,
     ): RemoteViews {
-        val (today, month) = pad.totals()
+        val (today, month) = pad.totals(discreet)
         val saved = pad.saved
         return RemoteViews(context.packageName, R.layout.widget_quick_add).apply {
             if (saved == null) {
