@@ -169,7 +169,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (!go) return;
     }
     // Turning it off asks too, or anyone handed the open app could do it.
-    if (!await (on ? AppLock.turnOn() : AppLock.unlock(reason: 'Confirm to turn off the app lock'))) return;
+    if (!await (on ? AppLock.turnOn() : AppLock.unlock(reason: 'Confirm to turn off the app lock'))) {
+      return toast('The app lock was not turned ${on ? 'on' : 'off'}.');
+    }
     await _change((s) => s.copyWith(lockEnabled: on));
     await _syncReminders();
     await AppLock.apply();
