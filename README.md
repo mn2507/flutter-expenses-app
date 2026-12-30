@@ -47,13 +47,16 @@ phase.
 **Understand**
 
 - Home shows the month so far and every day in it. Insights has the category breakdown, cash flow, spending pace, net worth over time and plain-language insights.
-- Export to CSV, import from CSV, and a full backup file that includes receipt photos.
+- Export to CSV, import from CSV, and a full backup file that includes receipt photos, with a password if you like.
 
 **Feel**
 
 - Light, dark and true black themes, accent colors, and Material You colors on Android.
 - Layouts for phones, tablets, foldables and desktop browsers: bottom bar or side rail, and list-detail panes.
-- App lock with fingerprint or face.
+- App lock with fingerprint, face or screen lock. It also keeps the app out of screenshots and recent apps on Android,
+  and hides amounts on widgets and in reminders.
+- On phones, entries and receipt photos are encrypted with a key kept by the phone (Android Keystore, iOS Keychain).
+  Phone backups don't include them on Android; use Google Drive sync or a saved backup to move to another phone.
 
 ## Run it
 
@@ -95,7 +98,7 @@ new version number:
 | Folder | What is in it |
 | --- | --- |
 | `lib/core` | Currencies, money maths, dates and the built-in categories |
-| `lib/data` | Models and the on-device database |
+| `lib/data` | Models, the on-device database and its encryption |
 | `lib/logic` | Pure rules: balances, budgets, repeating schedules, bill splitting, receipt reading |
 | `lib/state` | Riverpod providers and the actions screens call |
 | `lib/services/sync` | Keeping devices the same through Google Drive |
