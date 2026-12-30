@@ -87,7 +87,8 @@ object MoneyAlerts {
         val body = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))
             ?.toString().orEmpty()
         val decimals = units.keys().asSequence().associateWith { units.getJSONObject(it).getInt("decimals") }
-        val symbols = units.keys().asSequence().associateBy { units.getJSONObject(it).getString("symbol").uppercase() }
+        // Some signs, such as £, have several currencies. The first is the most common one.
+        val symbols = units.keys().asSequence().toList().asReversed().associateBy { units.getJSONObject(it).getString("symbol").uppercase() }
         return PaymentText.read("$title\n$body", config.getString("currency"), decimals, symbols)
     }
 

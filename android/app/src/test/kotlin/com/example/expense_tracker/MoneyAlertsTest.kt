@@ -42,7 +42,8 @@ class MoneyAlertsTest {
 
     private fun config(hide: Boolean = false) = HomeWidgetPlugin.getData(context).edit().putString(
         "alerts",
-        """{"currency":"MYR","toBase":1.0,"hide":$hide,"units":{"MYR":{"symbol":"RM","decimals":2,"prefix":"RM","suffix":""}}}""",
+        """{"currency":"MYR","toBase":1.0,"hide":$hide,"units":{"MYR":{"symbol":"RM","decimals":2,"prefix":"RM","suffix":""},
+            "GBP":{"symbol":"£","decimals":2,"prefix":"£","suffix":""},"EGP":{"symbol":"£","decimals":2,"prefix":"E£","suffix":""}}}""",
     ).commit()
 
     private fun post(text: String, app: String = "my.bank", at: Long = 1_000_000, flags: Int = 0) {
@@ -72,6 +73,12 @@ class MoneyAlertsTest {
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, context.packageManager.getComponentEnabledSetting(name))
         post("You paid RM12.50 to Cafe")
         assertTrue(shown.isEmpty())
+    }
+
+    @Test
+    fun `a sign that several currencies share means the most common one`() {
+        post("You paid £3.00 to Cafe")
+        assertEquals("Add £3.00?", shown.single().title())
     }
 
     @Test

@@ -26,6 +26,9 @@ class Speech(private val activity: Activity, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "expense_tracker/speech")
     private var recognizer: SpeechRecognizer? = null
 
+    /** Asking for the microphone. Closing the sheet takes that back, so an answer after it starts nothing. */
+    private var asking = false
+
     init {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -50,18 +53,23 @@ class Speech(private val activity: Activity, messenger: BinaryMessenger) {
         when {
             Build.VERSION.SDK_INT < 31 || !available -> channel.invokeMethod("error", "unavailable")
             activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> listen()
-            else -> ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST)
+            else -> {
+                asking = true
+                ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST)
+            }
         }
     }
 
     fun onPermission(request: Int, results: IntArray) {
-        if (request != REQUEST) return
+        if (request != REQUEST || !asking) return
+        asking = false
         if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED && Build.VERSION.SDK_INT >= 31) listen()
         else channel.invokeMethod("error", "permission")
     }
 
     /** Lets go of the microphone at once. */
     fun stop() {
+        asking = false
         recognizer?.destroy()
         recognizer = null
     }
@@ -98,11 +106,13 @@ class Speech(private val activity: Activity, messenger: BinaryMessenger) {
 
         override fun onError(error: Int) {
             val language = error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE || error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED
-            // Android fetches the language and keeps it on the phone.
+            // Android fetches the language and keeps it on the phone. It no longer listens
+            // by then, and is let go when the sheet closes, so that the request gets through.
             if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE && Build.VERSION.SDK_INT >= 33) {
                 recognizer?.triggerModelDownload(intent)
+            } else {
+                stop()
             }
-            stop()
             channel.invokeMethod(
                 "error",
                 when {
