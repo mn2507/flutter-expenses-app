@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/boot.dart';
 import '../../data/db.dart';
 import '../../data/models.dart';
-import '../../state/actions.dart';
 import '../../state/providers.dart';
 import '../demo_data.dart';
 import 'drive.dart';
@@ -31,16 +30,25 @@ enum SyncStatus {
 }
 
 class SyncState {
-  const SyncState(this.status, {this.email = '', this.lastSync});
+  const SyncState(this.status, {this.email = '', this.lastSync, this.loggingIn = false});
 
   final SyncStatus status;
   final String email;
+
+  /// Null until everything in the account has arrived here once.
   final DateTime? lastSync;
+
+  /// Google said yes, and the account is being looked up.
+  final bool loggingIn;
 
   bool get isOn => status != SyncStatus.off;
 
-  SyncState copyWith({SyncStatus? status, String? email, DateTime? lastSync}) =>
-      SyncState(status ?? this.status, email: email ?? this.email, lastSync: lastSync ?? this.lastSync);
+  SyncState copyWith({SyncStatus? status, String? email, DateTime? lastSync, bool? loggingIn}) => SyncState(
+    status ?? this.status,
+    email: email ?? this.email,
+    lastSync: lastSync ?? this.lastSync,
+    loggingIn: loggingIn ?? this.loggingIn,
+  );
 }
 
 class _NewerVersion implements Exception {}
@@ -67,7 +75,7 @@ final driveProvider = Provider<DriveFolder>((ref) => DriveFolder(ref.watch(googl
 class Sync extends Notifier<SyncState> {
   /// Set when the app is built with Google sign-in set up, see
   /// docs/google-drive-sync.md.
-  static final available = const bool.fromEnvironment('GOOGLE_SYNC') && GoogleAuth.supported;
+  static bool available = const bool.fromEnvironment('GOOGLE_SYNC') && GoogleAuth.supported;
 
   static const _version = 1;
   static const _receipt = 'receipt-';
@@ -154,18 +162,24 @@ class Sync extends Notifier<SyncState> {
     if (await ref.read(googleAuthProvider).signIn()) await finishSignIn();
   }
 
-  /// Turns the sync on, and on a new device goes straight to the user's data.
+  /// Turns the sync on, and on a new device brings in the user's data.
   /// Sample data is cleared first, so it never mixes with real entries.
   Future<void> finishSignIn() async {
+    state = state.copyWith(loggingIn: true);
+    try {
+      await _finishSignIn();
+    } finally {
+      state = state.copyWith(loggingIn: false);
+    }
+  }
+
+  Future<void> _finishSignIn() async {
     if (await _db.get(Stores.kv, DemoData.marker) != null) {
       final currency = ref.read(settingsProvider).baseCurrency;
       await _eraseHere();
       await ref.read(settingsProvider.notifier).change((s) => s.copyWith(baseCurrency: currency));
     }
     await connect();
-    if (state.status != SyncStatus.upToDate || ref.read(settingsProvider).onboarded) return;
-    if (ref.read(accountsProvider).isEmpty) await ref.read(actionsProvider).createFirstAccount();
-    await ref.read(settingsProvider.notifier).change((s) => s.copyWith(onboarded: true));
   }
 
   /// Turns the sync on after the user signed in.
@@ -189,10 +203,13 @@ class Sync extends Notifier<SyncState> {
     await sync();
   }
 
-  /// Stops syncing on this device. With [erase] its copy of the data goes too;
-  /// what is in Google Drive and on other devices always stays. Throws
+  /// Whether something entered here has not reached the account yet.
+  bool get hasUnsaved => _db.lastLocalStamp.compareTo(_uploaded) > 0;
+
+  /// Stops syncing and removes this device's copy of the data. What is in
+  /// Google Drive and on other devices always stays. In a browser this throws
   /// [DriveUnavailable] without a connection.
-  Future<void> disconnect({required bool erase}) async {
+  Future<void> logOut() async {
     await ref.read(googleAuthProvider).signOut();
     await _running;
     _soon?.cancel();
@@ -201,7 +218,7 @@ class Sync extends Notifier<SyncState> {
     _db.fetchFile = null;
     state = const SyncState(SyncStatus.off);
     await _db.removeDocument('sync');
-    if (erase) await _eraseHere();
+    await _eraseHere();
   }
 
   /// Returns this device to how it was before first use.
@@ -249,6 +266,11 @@ class Sync extends Notifier<SyncState> {
       if (result == SyncStatus.upToDate) {
         state = state.copyWith(status: result, lastSync: DateTime.now());
         await _save();
+        // On a new device, someone who has used the app before goes straight
+        // to their entries.
+        if (!ref.read(settingsProvider).onboarded && ref.read(accountsProvider).isNotEmpty) {
+          await ref.read(settingsProvider.notifier).change((s) => s.copyWith(onboarded: true));
+        }
       } else {
         state = state.copyWith(status: result);
         return;

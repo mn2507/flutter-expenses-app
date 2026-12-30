@@ -22,6 +22,9 @@ class FakeGoogle {
   final files = <String, ({String name, Uint8List bytes, DateTime modified})>{};
   String email = 'john@example.com';
   bool online = true;
+
+  /// Loses the connection once the account is known.
+  bool dropAfterAbout = false;
   bool signedIn = true;
   int writes = 0;
   DateTime now = DateTime.utc(2026, 12, 28);
@@ -39,6 +42,7 @@ class FakeGoogle {
     if (!online) throw http.ClientException('offline');
     final path = r.url.path;
     if (path == '/drive/v3/about') {
+      if (dropAfterAbout) online = false;
       return _json({
         'user': {'emailAddress': email},
       });
@@ -319,7 +323,8 @@ void main() {
     await web.read(settingsProvider.notifier).change((s) => s.copyWith(onboarded: true, baseCurrency: 'MYR'));
     await web.sync.signIn();
     expect(web.txns, isEmpty);
-    expect(web.read(accountsProvider).single.id, 'main_MYR');
+    // Asked for a currency like anyone new, starting from the one used before.
+    expect((web.read(settingsProvider).onboarded, web.read(settingsProvider).baseCurrency), (false, 'MYR'));
     final phone = await device(google);
     await phone.sync.signIn();
     expect((phone.txns.length, phone.read(friendsProvider).length), (0, 0));
@@ -332,7 +337,7 @@ void main() {
     await phone.sync.signIn();
     final web = await device(google);
     await web.sync.signIn();
-    await web.sync.disconnect(erase: true);
+    await web.sync.logOut();
     expect((web.txns.length, web.read(settingsProvider).onboarded), (0, false));
     expect(web.read(syncProvider).isOn, isFalse);
     await web.expectStored();

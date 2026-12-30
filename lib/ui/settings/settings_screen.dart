@@ -18,10 +18,10 @@ import '../../services/reminders.dart';
 import '../../services/quick_entry.dart';
 import '../../services/sync/sync.dart';
 import '../../state/providers.dart';
+import '../account.dart';
 import '../app_keys.dart';
 import '../more/categories.dart';
 import '../split/person_form.dart';
-import '../sync_tile.dart';
 import '../theme.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
@@ -158,27 +158,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
   }
 
-  Future<void> _toggleLock(bool on) async {
-    final note = AppLock.turnOnNote;
-    if (on && note != null) {
-      final go = await confirm(
-        context,
-        title: 'Turn on the app lock?',
-        message: note,
-        confirmLabel: 'Turn on',
-        destructive: false,
-      );
-      if (!go) return;
-    }
-    // Turning it off asks too, or anyone handed the open app could do it.
-    if (!await (on ? AppLock.turnOn() : AppLock.unlock(reason: 'Confirm to turn off the app lock'))) {
-      return toast('The app lock was not turned ${on ? 'on' : 'off'}.');
-    }
-    await _change((s) => s.copyWith(lockEnabled: on));
-    await _syncReminders();
-    await AppLock.apply();
-  }
-
   Future<void> _toggleReminder(bool on) async {
     if (on && !await Reminders.requestPermission()) {
       toast('Allow notifications for this app in system settings first.');
@@ -240,6 +219,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           onTap: () => openPersonForm(context, existing: me),
         ),
       ),
+      if (Sync.available) ...group('Account', [const AccountTiles()]),
       ...group('Look', [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
@@ -332,7 +312,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               'Ask for your fingerprint, face or screen lock to open the app. Widgets and reminders then hide amounts and names.',
             ),
             value: s.lockEnabled,
-            onChanged: _toggleLock,
+            onChanged: (v) => setAppLock(context, ref, v),
           ),
       ]),
       if (QuickEntry.supported)
@@ -377,7 +357,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ]),
       ...group('Keep it safe', [
-        if (Sync.available) const SyncTile(),
         ListTile(
           leading: const Icon(Icons.cloud_download_rounded),
           title: const Text('Save a backup'),

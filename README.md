@@ -2,7 +2,7 @@
 
 An all-in-one expense tracker and bill splitter, built with Flutter for Android, iOS and the web from one codebase.
 
-Everything is stored on the device. Signing in with Google is optional: it keeps one person's phone and web app the same
+Everything is stored on the device. The app opens with a Google login, which is optional: it keeps one person's phone and web app the same
 through a hidden folder in their own Google Drive. Syncing shared bills between different people is planned as the next
 phase.
 
