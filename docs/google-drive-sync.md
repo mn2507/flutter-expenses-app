@@ -10,6 +10,16 @@
 - The lock, light or dark look, reminders and hidden amounts stay with each device. Other settings follow the user.
 - Bills are not shared with friends yet: this links one person's own devices.
 
+Logging in and out:
+
+- The first screen asks for the Google account. Someone who used the app before goes straight to their entries; only an
+  account without any is asked for a currency. Without a connection it says so, rather than starting afresh.
+- Entries made without an account are added to the one chosen, after asking.
+- Logging out first saves what is new, and warns when it can't. Then it removes the entries, photos, widget content,
+  reminders and the lock from the device. The copy in Google Drive stays. In a browser it needs a connection, because
+  only the server can remove the cookie.
+- It does not take back the app's access at Google, which would log out the user's other devices too.
+
 In a browser, Google gives a page access for one hour at a time. `server/` hosts the web app on Cloudflare Workers and
 renews that access. It has no database: the permission is in an encrypted cookie in the user's browser, and entries go
 straight between the browser and Google Drive.

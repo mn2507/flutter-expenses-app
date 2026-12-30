@@ -12,8 +12,8 @@ import 'services/quick_entry.dart';
 import 'services/sync/sync.dart';
 import 'services/temp_files.dart';
 import 'state/providers.dart';
+import 'ui/account.dart';
 import 'ui/start_problem.dart';
-import 'ui/sync_tile.dart';
 
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();

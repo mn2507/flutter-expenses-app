@@ -7,6 +7,7 @@ import '../../data/models.dart';
 import '../../logic/ledger.dart';
 import '../../services/sync/sync.dart';
 import '../../state/providers.dart';
+import '../account.dart';
 import '../more/budgets.dart';
 import '../more/recurring.dart';
 import '../reports/reports_screen.dart';
@@ -65,6 +66,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           : () => setState(() => _anchor = shiftAnchor(Period.month, month.start, 1)),
     );
     final summary = [
+      const AccountHint(),
       _Spent(month: month, txns: all),
       if (month.contains(DateTime.now())) const AgainRow(),
       if (month.contains(DateTime.now())) const _HeadsUp(),

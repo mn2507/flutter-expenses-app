@@ -167,6 +167,25 @@ abstract final class QuickEntry {
     }
   }
 
+  /// Removes everything the widgets show and work with, once the user logged
+  /// out. They then say to open the app.
+  static Future<void> clearWidgets() async {
+    if (!supported) return;
+    try {
+      for (final key in [
+        ...['today', 'month', 'zero', 'day', 'pad'],
+        for (var i = 0; i < widgetRepeats; i++) ...['repeat${i}_id', 'repeat${i}_name', 'repeat${i}_amount'],
+      ]) {
+        await HomeWidget.saveWidgetData<String>(key, null);
+      }
+      for (final name in _androidWidgets) {
+        await HomeWidget.updateWidget(qualifiedAndroidName: androidClass(name), iOSName: _iosWidget);
+      }
+    } catch (e) {
+      debugPrint('Could not clear the widgets: $e');
+    }
+  }
+
   /// The paths of pictures shared from another app, each handed out once.
   static Future<List<String>> takeShared() async => await _channel.invokeListMethod<String>('takeShared') ?? const [];
 
