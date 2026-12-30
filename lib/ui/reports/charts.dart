@@ -123,6 +123,9 @@ class _DonutState extends ConsumerState<Donut> with TickerProviderStateMixin {
       onHover: (e) => _choose(_sliceAt(e.localPosition)),
       onExit: (_) => _choose(null),
       child: GestureDetector(
+        // A screen reader's tap has no place on the ring. The list below the
+        // ring says the same.
+        excludeFromSemantics: true,
         onTapUp: (d) {
           final i = _sliceAt(d.localPosition);
           // A mouse already chose it by pointing.
