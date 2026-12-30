@@ -124,6 +124,11 @@ class _TxnFormState extends ConsumerState<TxnForm> {
   bool _currencyChosen = false;
   bool _saving = false;
 
+  /// The form as it last looked. Once saving starts it stays that way, so that
+  /// nothing competes with the animation over it.
+  Widget? _form;
+  bool _frozen = false;
+
   /// Saved by tapping a category, so no Save button has to appear.
   bool _tapSaved = false;
   late Sharing _sharing = widget.sharing;
@@ -297,6 +302,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
   Future<void> _addAgain(Txn source, Offset from) async {
     if (_saving) return;
     setState(() => _saving = true);
+    await WidgetsBinding.instance.endOfFrame;
     final actions = ref.read(actionsProvider);
     final txn = await actions.repeatTxn(source);
     tapFeedback(ref);
@@ -421,6 +427,8 @@ class _TxnFormState extends ConsumerState<TxnForm> {
       return;
     }
     setState(() => _saving = true);
+    // Show what was tapped before the work starts.
+    await WidgetsBinding.instance.endOfFrame;
     final actions = ref.read(actionsProvider);
     final attachments = [..._attachments];
     if (_pendingPhoto != null) attachments.add(await actions.saveAttachment(_pendingPhoto!));
@@ -536,6 +544,22 @@ class _TxnFormState extends ConsumerState<TxnForm> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_frozen) {
+      _form = _buildForm();
+      _frozen = _saving;
+    }
+    return Stack(
+      children: [
+        TickerMode(
+          enabled: !_saving,
+          child: RepaintBoundary(child: _form),
+        ),
+        if (_saved != null) Positioned.fill(child: _SavedOverlay(_saved!)),
+      ],
+    );
+  }
+
+  Widget _buildForm() {
     final transfer = _type == TxType.transfer;
     final account = _account;
     final foreign = !transfer && account != null && account.currency != _currency && _amount > 0;
@@ -575,7 +599,9 @@ class _TxnFormState extends ConsumerState<TxnForm> {
               height: math.max(constraints.maxHeight, needed),
               child: Column(
                 children: [
-                  Expanded(child: Center(child: _amountDisplay())),
+                  Expanded(
+                    child: RepaintBoundary(child: Center(child: _amountDisplay())),
+                  ),
                   SizedBox(height: _optionsHeight, child: _options()),
                   ...notes,
                   SizedBox(height: _guideHeight, child: _guide()),
@@ -583,13 +609,15 @@ class _TxnFormState extends ConsumerState<TxnForm> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: transfer
                         ? _transferFields()
-                        : CategoryGrid(
-                            kind: _kind,
-                            selected: _category,
-                            rows: rows,
-                            lit: _amount > 0,
-                            onSelected: _chooseCategory,
-                            onMore: _pickCategory,
+                        : RepaintBoundary(
+                            child: CategoryGrid(
+                              kind: _kind,
+                              selected: _category,
+                              rows: rows,
+                              lit: _amount > 0,
+                              onSelected: _chooseCategory,
+                              onMore: _pickCategory,
+                            ),
                           ),
                   ),
                   const SizedBox(height: 8),
@@ -605,11 +633,13 @@ class _TxnFormState extends ConsumerState<TxnForm> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AmountKeypad(
-            controller: _calc,
-            onSubmit: _save,
-            haptics: ref.watch(settingsProvider.select((s) => s.haptics)),
-            operators: ref.watch(settingsProvider.select((s) => s.calculatorKeys)),
+          RepaintBoundary(
+            child: AmountKeypad(
+              controller: _calc,
+              onSubmit: _save,
+              haptics: ref.watch(settingsProvider.select((s) => s.haptics)),
+              operators: ref.watch(settingsProvider.select((s) => s.calculatorKeys)),
+            ),
           ),
           AnimatedSize(
             duration: const Duration(milliseconds: 220),
@@ -632,38 +662,33 @@ class _TxnFormState extends ConsumerState<TxnForm> {
       ),
     );
 
-    return Stack(
-      children: [
-        // Everything has to fit above the keypad, so the largest text sizes
-        // stop growing here. The amount itself is already large.
-        MediaQuery.withClampedTextScaling(
-          maxScaleFactor: 1.2,
-          child: Scaffold(
-            body: SafeArea(
-              child: Column(
-                children: [
-                  _header(),
-                  if (isShort(context))
-                    Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          entry,
-                          SizedBox(width: 300, child: keys),
-                        ],
-                      ),
-                    )
-                  else ...[
-                    entry,
-                    keys,
-                  ],
-                ],
-              ),
-            ),
+    // Everything has to fit above the keypad, so the largest text sizes stop
+    // growing here. The amount itself is already large.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              _header(),
+              if (isShort(context))
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      entry,
+                      SizedBox(width: 300, child: keys),
+                    ],
+                  ),
+                )
+              else ...[
+                entry,
+                keys,
+              ],
+            ],
           ),
         ),
-        if (_saved != null) Positioned.fill(child: _SavedOverlay(_saved!)),
-      ],
+      ),
     );
   }
 

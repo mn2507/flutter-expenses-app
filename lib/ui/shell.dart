@@ -1,4 +1,5 @@
-import 'package:animations/animations.dart';
+import 'dart:async';
+
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,7 @@ import '../state/actions.dart';
 import '../state/providers.dart';
 import 'app_keys.dart';
 import 'home/home_screen.dart';
+import 'lock_gate.dart';
 import 'nav.dart';
 import 'scan/scan_receipt.dart';
 import 'split/split_screen.dart';
@@ -25,6 +27,7 @@ import 'transactions/txn_form.dart';
 import 'wallet/wallet_screen.dart';
 import 'widgets/adaptive.dart';
 import 'widgets/common.dart';
+import 'widgets/routes.dart';
 
 const _destinations = [
   (AppTab.home, Icons.home_outlined, Icons.home_rounded, 'Home'),
@@ -46,6 +49,10 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   // for the first time doesn't stutter, and then kept alive.
   final _visited = <AppTab>{AppTab.home};
 
+  /// Whether the add screen is being drawn once behind Home, unseen, so that
+  /// opening it for the first time is as quick as every time after.
+  bool _rehearsing = false;
+
   @override
   void initState() {
     super.initState();
@@ -65,6 +72,11 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
         if (mounted && !_visited.contains(tab)) setState(() => _visited.add(tab));
       }, Priority.idle);
     }
+    await SchedulerBinding.instance.scheduleTask(() {
+      if (mounted) setState(() => _rehearsing = true);
+    }, Priority.idle);
+    await SchedulerBinding.instance.endOfFrame;
+    if (mounted) setState(() => _rehearsing = false);
   }
 
   @override
@@ -72,12 +84,13 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     WidgetsBinding.instance.removeObserver(this);
     QuickEntry.pending.removeListener(_openPendingLink);
     HardwareKeyboard.instance.removeHandler(_onKey);
+    _widgetsTimer?.cancel();
     super.dispose();
   }
 
   /// With a keyboard, N adds and / searches, when no page or text field is open.
   bool _onKey(KeyEvent event) {
-    if (event is! KeyDownEvent || !(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    if (appLocked || event is! KeyDownEvent || !(ModalRoute.of(context)?.isCurrent ?? false)) return false;
     if (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null) {
       return false;
     }
@@ -97,6 +110,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _refresh();
+    if (state == AppLifecycleState.hidden && (_widgetsTimer?.isActive ?? false)) _updateWidgets();
     if (state == AppLifecycleState.resumed || state == AppLifecycleState.hidden) {
       ref.read(syncProvider.notifier).setActive(state == AppLifecycleState.resumed);
     }
@@ -121,7 +135,17 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     _updateWidgets();
   }
 
+  Timer? _widgetsTimer;
+
+  /// Updates the widgets once what just happened on screen has come to rest.
+  void _updateWidgetsSoon() {
+    if (!QuickEntry.supported) return;
+    _widgetsTimer?.cancel();
+    _widgetsTimer = Timer(const Duration(seconds: 1), _updateWidgets);
+  }
+
   void _updateWidgets() {
+    _widgetsTimer?.cancel();
     if (!QuickEntry.supported) return;
     final settings = ref.read(settingsProvider);
     final fx = ref.read(fxProvider);
@@ -131,7 +155,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     final day = totalsFor(txns, rangeFor(Period.day, now), fx, accounts).expense;
     final thisMonth = rangeFor(Period.month, now, monthStartDay: settings.monthStartDay);
     final month = totalsFor(txns, thisMonth, fx, accounts).expense;
-    String show(int v) => settings.hideAmounts ? hiddenAmount : formatMoney(v, fx.base);
+    String show(int v) => settings.hideOutside ? hiddenAmount : formatMoney(v, fx.base);
     final categories = ref.read(categoryMapProvider);
     QuickEntry.updateWidgets(
       today: show(day),
@@ -144,7 +168,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
           (
             id: t.id,
             name: repeatName(t, categories),
-            amount: settings.hideAmounts ? hiddenAmount : formatMoney(t.amount, t.currency),
+            amount: settings.hideOutside ? hiddenAmount : formatMoney(t.amount, t.currency),
           ),
       ],
     );
@@ -219,12 +243,12 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   Widget build(BuildContext context) {
     final tab = ref.watch(tabProvider);
     _visited.add(tab);
-    ref.listen(transactionsProvider, (_, _) => _updateWidgets());
-    ref.listen(categoriesProvider, (_, _) => _updateWidgets());
-    ref.listen(accountsProvider, (_, _) => _updateWidgets());
+    ref.listen(transactionsProvider, (_, _) => _updateWidgetsSoon());
+    ref.listen(categoriesProvider, (_, _) => _updateWidgetsSoon());
+    ref.listen(accountsProvider, (_, _) => _updateWidgetsSoon());
     ref.listen(
-      settingsProvider.select((s) => (s.hideAmounts, s.defaultAccountId, s.baseCurrency, s.monthStartDay)),
-      (_, _) => _updateWidgets(),
+      settingsProvider.select((s) => (s.hideOutside, s.defaultAccountId, s.baseCurrency, s.monthStartDay)),
+      (_, _) => _updateWidgetsSoon(),
     );
 
     void select(int i) {
@@ -246,7 +270,17 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     final Widget content;
     if (isCompact(context)) {
       content = Scaffold(
-        body: body,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            _rehearsing
+                ? const ExcludeSemantics(
+                    child: ExcludeFocus(child: TickerMode(enabled: false, child: TxnForm())),
+                  )
+                : const SizedBox.shrink(),
+            body,
+          ],
+        ),
         bottomNavigationBar: _BottomBar(selected: tab.index, onSelect: select, split: split),
       );
     } else {
@@ -321,8 +355,6 @@ class _BottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    // One widget for the whole transition, so it isn't rebuilt on every frame.
-    final form = TxnForm(split: split);
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.2,
       child: DecoratedBox(
@@ -347,17 +379,10 @@ class _BottomBar extends StatelessWidget {
                   ),
                 const SizedBox(width: 8),
                 // The button grows into the screen it opens.
-                OpenContainer<String>(
-                  useRootNavigator: true,
-                  transitionType: ContainerTransitionType.fadeThrough,
-                  transitionDuration: const Duration(milliseconds: 380),
-                  closedElevation: 0,
-                  openElevation: 0,
-                  closedColor: colors.accent,
-                  middleColor: context.scheme.surface,
-                  openColor: context.scheme.surface,
-                  closedShape: const StadiumBorder(),
-                  closedBuilder: (context, _) => SizedBox(
+                GrowButton(
+                  color: colors.accent,
+                  page: TxnForm(split: split),
+                  child: SizedBox(
                     height: 56,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(18, 0, 24, 0),
@@ -371,7 +396,6 @@ class _BottomBar extends StatelessWidget {
                       ),
                     ),
                   ),
-                  openBuilder: (_, _) => form,
                 ),
               ],
             ),

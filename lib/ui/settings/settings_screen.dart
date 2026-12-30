@@ -26,10 +26,12 @@ import '../theme.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/files.dart';
+import '../widgets/password_dialog.dart';
 import '../widgets/pickers.dart';
 import 'rates_screen.dart';
 
-const appVersion = '1.0.0';
+/// The same as in pubspec.yaml, which a test checks.
+const appVersion = '1.2.0';
 
 /// Settings: the few that people look for first. The rest are one tap away,
 /// on the same screen opened with [more].
@@ -75,11 +77,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   String get _stamp => DateFormat('yyyy-MM-dd').format(DateTime.now());
 
-  Future<void> _backup() => _run(() async {
-    final bytes = await ref.read(backupProvider).exportJson();
-    final saved = await saveBytes('whalespend-backup-$_stamp.json', 'application/json', bytes);
-    if (saved) toast('Backup saved');
-  });
+  Future<void> _backup() async {
+    final password = await askBackupPassword(context, newBackup: true);
+    if (password == null) return;
+    await _run(() async {
+      final bytes = await ref.read(backupProvider).exportJson(password: password);
+      final saved = await saveBytes('whalespend-backup-$_stamp.json', 'application/json', bytes);
+      if (!saved) return;
+      await _change((s) => s.copyWith(lastBackupAt: DateTime.now()));
+      toast('Backup saved');
+    });
+  }
 
   Future<void> _restore() async {
     final ok = await confirm(
@@ -93,7 +101,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await _run(() async {
       final bytes = await pickFileBytes(['json']);
       if (bytes == null) return;
-      await ref.read(backupProvider).restoreJson(bytes);
+      var password = '';
+      if (Backup.isProtected(bytes)) {
+        if (!mounted) return;
+        final typed = await askBackupPassword(context, newBackup: false);
+        if (typed == null) return;
+        password = typed;
+      }
+      await ref.read(backupProvider).restoreJson(bytes, password: password);
       await _syncReminders();
       toast('Backup restored');
     });
@@ -144,11 +159,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _toggleLock(bool on) async {
-    if (on) {
-      final ok = await AppLock.unlock(reason: 'Confirm to turn on the app lock');
-      if (!ok) return;
+    final note = AppLock.turnOnNote;
+    if (on && note != null) {
+      final go = await confirm(
+        context,
+        title: 'Turn on the app lock?',
+        message: note,
+        confirmLabel: 'Turn on',
+        destructive: false,
+      );
+      if (!go) return;
+    }
+    // Turning it off asks too, or anyone handed the open app could do it.
+    if (!await (on ? AppLock.turnOn() : AppLock.unlock(reason: 'Confirm to turn off the app lock'))) {
+      return toast('The app lock was not turned ${on ? 'on' : 'off'}.');
     }
     await _change((s) => s.copyWith(lockEnabled: on));
+    await _syncReminders();
+    await AppLock.apply();
   }
 
   Future<void> _toggleReminder(bool on) async {
@@ -300,7 +328,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SwitchListTile(
             secondary: const Icon(Icons.fingerprint_rounded),
             title: const Text('App lock'),
-            subtitle: const Text('Ask for your fingerprint, face or screen lock to open the app.'),
+            subtitle: const Text(
+              'Ask for your fingerprint, face or screen lock to open the app. Widgets and reminders then hide amounts and names.',
+            ),
             value: s.lockEnabled,
             onChanged: _toggleLock,
           ),

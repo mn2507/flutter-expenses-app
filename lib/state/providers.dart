@@ -102,9 +102,11 @@ class Collection<T extends Entity> extends Notifier<List<T>> {
     ];
   }
 
+  List<T> read(List<Json> records) => [for (final j in records) fromJson(j)];
+
   List<Json> get stored => [for (final e in state) e.toJson()];
 
-  void showStored(List<Json> records) => state = [for (final j in records) fromJson(j)];
+  void showStored(List<Json> records) => state = read(records);
 }
 
 typedef CollectionProvider<T extends Entity> = NotifierProvider<Collection<T>, List<T>>;

@@ -4,6 +4,7 @@ import android.app.StatusBarManager
 import android.content.ComponentName
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.view.WindowManager
 import android.widget.Toast
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -11,6 +12,22 @@ import io.flutter.plugin.common.MethodChannel
 
 // A fragment activity, because the fingerprint and face unlock prompt needs one.
 class MainActivity : FlutterFragmentActivity() {
+    override fun onResume() {
+        super.onResume()
+        useFullRefreshRate()
+    }
+
+    /** Many phones with a 90 or 120 Hz screen hold an app at 60 unless it asks for more. */
+    private fun useFullRefreshRate() {
+        @Suppress("DEPRECATION")
+        val screen = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay) ?: return
+        val now = screen.mode
+        val best = screen.supportedModes
+            .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // The Dart side is lib/services/quick_entry.dart.
@@ -20,6 +37,12 @@ class MainActivity : FlutterFragmentActivity() {
                 "leave" -> {
                     Toast.makeText(applicationContext, call.argument<String>("message"), Toast.LENGTH_SHORT).show()
                     result.success(moveTaskToBack(true))
+                }
+                // With the app lock on, nothing of the app is in screenshots, recordings or recent apps.
+                "setPrivate" -> {
+                    val secure = WindowManager.LayoutParams.FLAG_SECURE
+                    window.setFlags(if (call.argument<Boolean>("on") == true) secure else 0, secure)
+                    result.success(null)
                 }
                 // Entries made on a widget or the panel, for the app to take over.
                 "inbox" -> result.success(QuickInbox.read(this).toString())

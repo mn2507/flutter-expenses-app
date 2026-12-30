@@ -47,13 +47,16 @@ phase.
 **Understand**
 
 - Home shows the month so far and every day in it. Insights has the category breakdown, cash flow, spending pace, net worth over time and plain-language insights.
-- Export to CSV, import from CSV, and a full backup file that includes receipt photos.
+- Export to CSV, import from CSV, and a full backup file that includes receipt photos, with a password if you like.
 
 **Feel**
 
 - Light, dark and true black themes, accent colors, and Material You colors on Android.
 - Layouts for phones, tablets, foldables and desktop browsers: bottom bar or side rail, and list-detail panes.
-- App lock with fingerprint or face.
+- App lock with fingerprint, face or screen lock. It also keeps the app out of screenshots and recent apps on Android,
+  and hides amounts on widgets and in reminders.
+- On phones, entries and receipt photos are encrypted with a key kept by the phone (Android Keystore, iOS Keychain).
+  Phone backups don't include them on Android; use Google Drive sync or a saved backup to move to another phone.
 
 ## Run it
 
@@ -80,12 +83,22 @@ iOS needs a Mac with Xcode. The widgets and receipt scanning need a few manual s
 - Exchange rates come from the free [ExchangeRate-API](https://www.exchangerate-api.com) open endpoint, which asks
   for the attribution shown on the exchange rates screen.
 
+## Releasing
+
+Android versions go on the [releases page](https://github.com/mn2507/flutter-expenses-app/releases). Every release gets a
+new version number:
+
+- Raise `version` in `pubspec.yaml` and `appVersion` in `lib/ui/settings/settings_screen.dart`: the last number for fixes
+  only (1.1.1), the middle one for new features (1.2.0). The number after the `+` goes up by one every time.
+- The tag and the title are both `v1.1.0`, and the file is `whalespend-1.1.0.apk`.
+- It is a normal release, marked as the latest, never a pre-release.
+
 ## How the code is laid out
 
 | Folder | What is in it |
 | --- | --- |
 | `lib/core` | Currencies, money maths, dates and the built-in categories |
-| `lib/data` | Models and the on-device database |
+| `lib/data` | Models, the on-device database and its encryption |
 | `lib/logic` | Pure rules: balances, budgets, repeating schedules, bill splitting, receipt reading |
 | `lib/state` | Riverpod providers and the actions screens call |
 | `lib/services/sync` | Keeping devices the same through Google Drive |

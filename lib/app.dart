@@ -17,7 +17,19 @@ class ExpenseApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(settingsProvider);
+    // Only what is used here: a new theme rebuilds every screen, for as long as
+    // it takes to fade in.
+    final s = ref.watch(
+      settingsProvider.select(
+        (s) => (
+          seedColor: s.seedColor,
+          useDynamicColor: s.useDynamicColor,
+          amoled: s.amoled,
+          themeMode: s.themeMode,
+          onboarded: s.onboarded,
+        ),
+      ),
+    );
     return DynamicColorBuilder(
       builder: (lightDynamic, darkDynamic) {
         final chosen = Color(s.seedColor);

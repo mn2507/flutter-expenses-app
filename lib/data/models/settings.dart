@@ -45,6 +45,10 @@ class AppSettings {
   final String? defaultAccountId;
   final bool lockEnabled;
   final bool hideAmounts;
+
+  /// Whether widgets, which anyone holding the phone can see, show no
+  /// amounts. The lock would be of little use if they did.
+  bool get hideOutside => hideAmounts || lockEnabled;
   final bool dailyReminder;
   final int reminderHour;
   final int reminderMinute;
