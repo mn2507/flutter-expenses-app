@@ -17,6 +17,8 @@
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
+  <!-- For the lock screen. Flutter puts its own in place later. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="All-in-one expense tracker and bill splitter">
 
@@ -38,13 +40,42 @@
     #splash { position: fixed; inset: 0; display: grid; place-items: center; transition: opacity .25s; }
     #splash img { border-radius: 26px; animation: breathe 1.4s ease-in-out infinite alternate; }
     @keyframes breathe { from { transform: scale(.94); } to { transform: scale(1); } }
-    @media (prefers-color-scheme: dark) { html, body { background: #0F1115; } }
+    #lock { position: fixed; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 16px;
+      padding: 24px; background: #F6F7F9; color: #16181D; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
+    #lock [hidden], #lock[hidden] { display: none; }
+    #lock img { border-radius: 20px; }
+    #lock h1 { margin: 0; font-size: 22px; }
+    #lock p { margin: 0; max-width: 22rem; }
+    #lock button { font: inherit; border: 0; cursor: pointer; background: none; color: inherit; text-decoration: underline; }
+    #lock #lock-open { padding: 12px 32px; border-radius: 999px; background: #16181D; color: #fff; font-weight: 600; text-decoration: none; }
+    #lock #lock-erase, #lock-problem { color: #C62828; }
+    @media (prefers-color-scheme: dark) {
+      html, body, #lock { background: #0F1115; }
+      #lock { color: #F1F2F4; }
+      #lock #lock-open { background: #F1F2F4; color: #16181D; }
+      #lock #lock-erase, #lock-problem { color: #FF8A80; }
+    }
     @media (prefers-reduced-motion: reduce) { #splash img { animation: none; } }
   </style>
 </head>
 <body>
   <!-- Shown while the app itself loads. -->
   <div id="splash"><img src="icons/Icon-192.png" alt="" width="96" height="96"></div>
+  <!-- Shown first when the app lock is on, see lock.js. -->
+  <div id="lock" hidden>
+    <img src="icons/Icon-192.png" alt="" width="72" height="72">
+    <h1>Whalespend is locked</h1>
+    <button id="lock-open">Unlock</button>
+    <p id="lock-problem" role="alert"></p>
+    <button id="lock-other"></button>
+    <div id="lock-help" hidden>
+      <p>Whalespend opens with the passkey named “Whalespend lock” on this device. If you removed it, what is stored in
+        this browser cannot be read again. You can clear it and start over. If you sync with Google Drive, sign in
+        afterwards and your entries come back. Otherwise they are lost.</p>
+      <button id="lock-erase">Clear this browser and start over</button>
+    </div>
+  </div>
+  <script src="lock.js"></script>
   <script src="page.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:web/web.dart' as web;
 
+import '../app_lock_web.dart';
 import 'drive.dart';
 
 /// Google access in the browser. A page on its own can only get access for an
@@ -16,17 +17,23 @@ class GoogleAuth {
 
   static bool get supported => true;
 
+  static const _started = 'signing-in';
+
   /// Whether the page was just opened by coming back from Google: true after
   /// signing in, false when that was refused or failed, null otherwise.
   static bool? takeReturn() {
     final result = Uri.base.queryParameters['signin'];
     if (result == null) return null;
     web.window.history.replaceState(web.window.history.state, '', Uri.base.path);
-    return result == 'done';
+    // Any site can link to this address. Only a sign-in started here counts.
+    final started = web.window.localStorage.getItem(_started) != null;
+    web.window.localStorage.removeItem(_started);
+    return started ? result == 'done' : null;
   }
 
   /// Leaves for Google. The page opens again afterwards, see [takeReturn].
   Future<bool> signIn() {
+    web.window.localStorage.setItem(_started, 'yes');
     web.window.location.assign(Uri.base.resolve('/auth/login').toString());
     return Completer<bool>().future;
   }
@@ -37,7 +44,9 @@ class GoogleAuth {
     _token = null;
     final http.Response r;
     try {
-      r = await http.post(Uri.base.resolve('/auth/token')).timeout(const Duration(seconds: 30));
+      r = await http
+          .post(Uri.base.resolve('/auth/token'), headers: {'X-Lock': ?WebStorage.session})
+          .timeout(const Duration(seconds: 30));
     } catch (_) {
       throw DriveUnavailable();
     }

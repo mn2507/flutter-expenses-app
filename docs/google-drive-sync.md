@@ -14,6 +14,20 @@ In a browser, Google gives a page access for one hour at a time. `server/` hosts
 renews that access. It has no database: the permission is in an encrypted cookie in the user's browser, and entries go
 straight between the browser and Google Drive.
 
+With the app lock on, the web app is locked with a passkey (WebAuthn with its `prf` extension, see `web/lock.js`):
+
+- The passkey gives a secret that is stored nowhere. One key from it encrypts the entries and photos in the browser. The
+  other goes along with each request to `/auth/token`, and the session cookie does not work without it.
+- It locks when the page is opened, after 30 seconds out of view, and fully after 5 minutes without input: the page then
+  loads again, which forgets the keys.
+- It does not protect against someone who can use the Google account in the same browser, or against harmful software or
+  extensions while the app is unlocked. The internal ids of records stay readable.
+- Without the passkey the browser's copy is lost. "Can't unlock?" clears it, and signing in brings back what was synced.
+- Browsers whose passkeys have no `prf` cannot turn it on.
+
+Any script on `whalespend.mutwo.dev` can do what the app can, so nothing else should be served from that address without
+the same care.
+
 If a user removes the app's access or its hidden data in their Google Drive settings, the copy in Drive is gone. The
 copies on their devices stay.
 
