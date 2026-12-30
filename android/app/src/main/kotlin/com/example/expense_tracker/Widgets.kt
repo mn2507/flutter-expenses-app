@@ -45,6 +45,7 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
                 click = { QuickPadReceiver.tap(context, id, it) },
                 open = { link(context, "expensetracker://$it") },
                 discreet = discreet,
+                narrow = true,
             )
             val views = if (Build.VERSION.SDK_INT >= 31) {
                 // Android picks the largest layout that fits the widget's current size.

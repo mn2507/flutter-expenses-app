@@ -279,6 +279,12 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     if (c != null && mounted) _chooseCategory(c);
   }
 
+  /// Pressing and holding a category narrows it down first.
+  Future<void> _pickSuboption(Category held, Offset from) async {
+    final c = await pickSuboption(context, held, selected: _category?.id);
+    if (c != null && mounted) _chooseCategory(c, from);
+  }
+
   /// Shows that the entry was saved, then closes the screen. The animation
   /// starts where the finger was.
   Future<void> _close(
@@ -616,6 +622,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
                               rows: rows,
                               lit: _amount > 0,
                               onSelected: _chooseCategory,
+                              onHold: _pickSuboption,
                               onMore: _pickCategory,
                             ),
                           ),
@@ -763,8 +770,8 @@ class _TxnFormState extends ConsumerState<TxnForm> {
       final text = switch (_type) {
         TxType.transfer => 'Between which accounts?',
         _ when !typed => 'Type the amount first',
-        TxType.income => _quickSave ? 'What is it? Tap to save' : 'What is it?',
-        TxType.expense => _quickSave ? 'What was it for? Tap to save' : 'What was it for?',
+        TxType.income => _quickSave ? 'Tap to save, hold for more' : 'What is it? Hold for more',
+        TxType.expense => _quickSave ? 'Tap to save, hold for more' : 'What was it for? Hold for more',
       };
       child = Center(
         key: ValueKey(text),

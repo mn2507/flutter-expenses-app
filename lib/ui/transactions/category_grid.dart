@@ -5,12 +5,71 @@ import '../../core/catalog.dart';
 import '../../data/models.dart';
 import '../../logic/quick.dart';
 import '../../state/providers.dart';
+import '../more/categories.dart';
 import '../theme.dart';
+import '../widgets/adaptive.dart';
 
 /// The middle of the widget [context] belongs to, in screen coordinates.
 Offset centerOf(BuildContext context) {
   final box = context.findRenderObject()! as RenderBox;
   return box.localToGlobal(box.size.center(Offset.zero));
+}
+
+/// Opens what [category] can be narrowed down to, such as Coffee inside Food,
+/// with a way to add another one.
+Future<Category?> pickSuboption(BuildContext context, Category category, {String? selected}) =>
+    openSheet<Category>(context, (_) => _Suboptions(category: category, selected: selected));
+
+class _Suboptions extends ConsumerWidget {
+  const _Suboptions({required this.category, this.selected});
+
+  final Category category;
+  final String? selected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final options = suboptions(ref.watch(categoriesProvider), category);
+    final top = ref.watch(categoryMapProvider)[category.parentId] ?? category;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+          child: Text(top.name, style: context.text.titleLarge),
+        ),
+        Flexible(
+          child: GridView.extent(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
+            maxCrossAxisExtent: 110,
+            mainAxisExtent: CategoryGrid.rowHeight,
+            children: [
+              for (final c in options)
+                CategoryTile(
+                  icon: iconFor(c.icon),
+                  label: c.name,
+                  color: Color(c.color),
+                  lit: true,
+                  selected: c.id == selected,
+                  delay: 0,
+                  onTap: (_) => Navigator.pop(context, c),
+                ),
+              CategoryTile(
+                icon: Icons.add_rounded,
+                label: 'New',
+                color: context.scheme.onSurfaceVariant,
+                lit: false,
+                selected: false,
+                delay: 0,
+                onTap: (_) => openCategoryForm(context, kind: top.kind, parentId: top.id),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// The categories used most, for one-tap choice. They start out pale and
@@ -23,6 +82,7 @@ class CategoryGrid extends ConsumerWidget {
     required this.rows,
     required this.lit,
     required this.onSelected,
+    required this.onHold,
     required this.onMore,
   });
 
@@ -35,6 +95,9 @@ class CategoryGrid extends ConsumerWidget {
 
   /// Called with the category and where on the screen it was tapped.
   final void Function(Category category, Offset from) onSelected;
+
+  /// Called in the same way when it was pressed and held.
+  final void Function(Category category, Offset from) onHold;
   final VoidCallback onMore;
 
   @override
@@ -56,7 +119,7 @@ class CategoryGrid extends ConsumerWidget {
         }
         final cells = [
           for (final (i, c) in shown.indexed)
-            _Tile(
+            CategoryTile(
               key: ValueKey(c.id),
               icon: iconFor(c.icon),
               label: c.name,
@@ -65,8 +128,9 @@ class CategoryGrid extends ConsumerWidget {
               selected: c.id == selected?.id,
               delay: i,
               onTap: (from) => onSelected(c, from),
+              onHold: (from) => onHold(c, from),
             ),
-          _Tile(
+          CategoryTile(
             icon: Icons.apps_rounded,
             label: 'All',
             color: context.scheme.onSurfaceVariant,
@@ -95,8 +159,8 @@ class CategoryGrid extends ConsumerWidget {
   }
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile({
+class CategoryTile extends StatelessWidget {
+  const CategoryTile({
     super.key,
     required this.icon,
     required this.label,
@@ -105,6 +169,7 @@ class _Tile extends StatelessWidget {
     required this.selected,
     required this.delay,
     required this.onTap,
+    this.onHold,
   });
 
   final IconData icon;
@@ -116,6 +181,7 @@ class _Tile extends StatelessWidget {
   /// Tiles further along light up slightly later, so the color runs across.
   final int delay;
   final ValueChanged<Offset> onTap;
+  final ValueChanged<Offset>? onHold;
 
   @override
   Widget build(BuildContext context) {
@@ -125,9 +191,11 @@ class _Tile extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
+      onLongPressHint: onHold == null ? null : 'choose inside it',
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: () => onTap(centerOf(context)),
+        onLongPress: onHold == null ? null : () => onHold!(centerOf(context)),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [

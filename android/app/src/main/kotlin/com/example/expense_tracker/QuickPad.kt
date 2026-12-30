@@ -109,13 +109,39 @@ class QuickPad(private val context: Context, private val surface: String) {
     private val categories get() = config?.optJSONArray(if (income) "income" else "expense").objects()
     private val repeats get() = config?.optJSONArray("repeats").objects()
 
-    fun categoryAt(place: Int): String? = categories.getOrNull(place)?.getString("id")
+    /** The category that is open, showing what is inside it in place of all categories. */
+    private val opened get() = categories.find { it.getString("id") == state.optString("open") }
+    val isOpen get() = opened != null
+
+    private val shown get() = opened?.inside() ?: categories
+
+    private fun JSONObject.inside() = optJSONArray("subs").objects()
+
+    /** Every category that can be tapped somewhere on the pad. */
+    private fun find(id: String) = (categories + categories.flatMap { it.inside() }).find { it.getString("id") == id }
+
+    /** What the entry just saved can be narrowed down to: whatever else is in its category's family. */
+    private val narrower: List<JSONObject>
+        get() {
+            val entry = saved?.optJSONObject("entry") ?: return emptyList()
+            val id = entry.getString("categoryId")
+            val kind = config?.optJSONArray(entry.getString("type")).objects()
+            return kind.map { it.inside() }.find { family -> family.any { it.getString("id") == id } }.orEmpty()
+                .filter { it.getString("id") != id }
+        }
+
+    fun categoryAt(place: Int): String? = shown.getOrNull(place)?.getString("id")
+
+    /** The category at [place], if holding it opens something. */
+    fun openableAt(place: Int): String? =
+        if (isOpen) null else categories.getOrNull(place)?.takeIf { it.inside().isNotEmpty() }?.getString("id")
 
     fun repeatAt(place: Int): String? = repeats.getOrNull(place)?.getString("source")
 
     fun reset(income: Boolean) {
         state.remove("typed")
         state.remove("saved")
+        state.remove("open")
         this.income = income
         store()
     }
@@ -124,29 +150,53 @@ class QuickPad(private val context: Context, private val surface: String) {
     fun press(key: String): Boolean {
         if (!ready) return false
         val before = saved
-        if (key != "undo" && !key.startsWith("repeat:")) state.remove("saved")
+        if (key != "undo" && !key.startsWith("repeat:") && !key.startsWith("sub:")) state.remove("saved")
         var added = false
         when {
             key.length == 1 -> type(key)
-            key == "back" -> state.put("typed", typed.dropLast(1))
-            key == "type" -> income = !income
+            key == "back" -> {
+                state.put("typed", typed.dropLast(1))
+                if (typed.isEmpty()) state.remove("open")
+            }
+            key == "type" -> {
+                income = !income
+                state.remove("open")
+            }
+            key == "close" -> state.remove("open")
+            key.startsWith("hold:") -> {
+                val id = key.removePrefix("hold:")
+                if (categories.any { it.getString("id") == id && it.inside().isNotEmpty() }) state.put("open", id)
+            }
             key == "undo" -> before?.let {
                 QuickInbox.append(context, JSONObject().put("op", "undo").put("id", it.getString("id")))
                 state.remove("saved")
             }
             key.startsWith("cat:") -> {
-                val category = categories.find { it.getString("id") == key.removePrefix("cat:") }
+                val category = find(key.removePrefix("cat:"))
                 if (category != null && amount > 0) {
                     val base = Math.round(amount * config!!.getDouble("toBase"))
-                    save(category.getString("name"), JSONObject()
+                    val entry = JSONObject()
                         .put("type", if (income) "income" else "expense")
                         .put("amount", amount)
                         .put("currency", config.getString("currency"))
                         .put("accountId", config.optString("accountId"))
                         .put("categoryId", category.getString("id"))
-                        .put("base", base), money!!.show(amount))
+                        .put("base", base)
+                    save(category.getString("name"), entry, money!!.show(amount))
+                    state.getJSONObject("saved").put("entry", entry)
                     state.remove("typed")
+                    state.remove("open")
                     income = false
+                    added = true
+                }
+            }
+            key.startsWith("sub:") -> {
+                val category = narrower.find { it.getString("id") == key.removePrefix("sub:") }
+                // The second half of a double tap on the category is not a choice.
+                if (category != null && System.currentTimeMillis() - before!!.getLong("at") > DOUBLE_TAP_MS) {
+                    QuickInbox.append(context, JSONObject().put("op", "undo").put("id", before.getString("id")))
+                    val entry = JSONObject(before.getJSONObject("entry").toString()).put("categoryId", category.getString("id"))
+                    save(category.getString("name"), entry, before.getString("amount"), entry.getLong("time"))
                     added = true
                 }
             }
@@ -177,10 +227,10 @@ class QuickPad(private val context: Context, private val surface: String) {
         state.put("typed", next)
     }
 
-    private fun save(name: String, entry: JSONObject, shown: String) {
+    private fun save(name: String, entry: JSONObject, shown: String, time: Long = System.currentTimeMillis()) {
         val id = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
-        QuickInbox.append(context, entry.put("op", "add").put("id", id).put("time", now))
+        QuickInbox.append(context, entry.put("op", "add").put("id", id).put("time", time))
         state.put("saved", JSONObject().put("id", id).put("at", now).put("name", name).put("amount", shown)
             .put("source", entry.optString("source")))
     }
@@ -213,12 +263,21 @@ class QuickPad(private val context: Context, private val surface: String) {
     /**
      * Draws the pad. [click] says what a tap on a key does. [open] opens the
      * app. With [discreet] the totals and past purchases are left out, for when
-     * the phone is locked.
+     * the phone is locked. With [narrow] an entry just saved can still be moved
+     * into a subcategory. A widget does that because the home screen keeps
+     * pressing and holding for itself, to move the widget.
      */
-    fun views(click: (String) -> PendingIntent?, open: (String) -> PendingIntent?, discreet: Boolean = false): RemoteViews {
+    fun views(
+        click: (String) -> PendingIntent?,
+        open: (String) -> PendingIntent?,
+        discreet: Boolean = false,
+        narrow: Boolean = false,
+    ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.quick_pad)
         val saved = saved
         val typing = amount > 0 || typed.isNotEmpty()
+        val narrower = if (narrow && !typing) narrower else emptyList()
+        val choosing = typing || narrower.isNotEmpty()
 
         views.setViewVisibility(R.id.pad_type, if (saved == null) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.pad_undo, if (saved == null) View.GONE else View.VISIBLE)
@@ -241,21 +300,29 @@ class QuickPad(private val context: Context, private val surface: String) {
         if (Build.VERSION.SDK_INT >= 31) views.setColor(R.id.pad_amount, "setTextColor", color)
         else views.setTextColor(R.id.pad_amount, context.getColor(color))
 
-        views.setViewVisibility(R.id.pad_idle, if (typing) View.GONE else View.VISIBLE)
-        views.setViewVisibility(R.id.pad_categories, if (typing) View.VISIBLE else View.GONE)
-        if (typing) {
+        views.setViewVisibility(R.id.pad_idle, if (choosing) View.GONE else View.VISIBLE)
+        views.setViewVisibility(R.id.pad_categories, if (choosing) View.VISIBLE else View.GONE)
+        // One row of choices leaves room to say what they are for.
+        val oneRow = !typing && narrower.size <= COLUMNS
+        views.setViewVisibility(R.id.pad_narrow, if (oneRow) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.pad_row_1, if (oneRow) View.GONE else View.VISIBLE)
+        if (choosing) {
+            val choices = if (typing) shown else narrower
             for ((row, id) in listOf(R.id.pad_row_0, R.id.pad_row_1).withIndex()) {
                 views.removeAllViews(id)
                 for (i in row * COLUMNS until (row + 1) * COLUMNS) {
-                    val category = categories.getOrNull(i)
-                    // The last place always leads to everything else, in the app.
-                    if (i == 2 * COLUMNS - 1) {
+                    val category = choices.getOrNull(i)
+                    if (typing && i == LAST && isOpen) {
+                        views.addView(id, tile(context.getString(R.string.pad_all), config!!.getInt("moreIcon"),
+                            context.getColor(R.color.widget_text_muted), click("close")))
+                    } else if (typing && i == LAST) {
+                        // The last place leads to everything else, in the app.
                         val type = if (income) "income" else "expense"
                         views.addView(id, tile(context.getString(R.string.pad_more), config!!.getInt("moreIcon"),
                             context.getColor(R.color.widget_text_muted), open("add?type=$type&amount=$typed")))
                     } else if (category != null) {
                         views.addView(id, tile(category.getString("name"), category.getInt("icon"),
-                            category.getInt("color"), click("cat:" + category.getString("id"))))
+                            category.getInt("color"), click((if (typing) "cat:" else "sub:") + category.getString("id"))))
                     } else {
                         views.addView(id, tile("", 0, 0, null))
                     }
@@ -314,7 +381,9 @@ class QuickPad(private val context: Context, private val surface: String) {
 
     companion object {
         const val COLUMNS = 5
+        const val LAST = 2 * COLUMNS - 1
         const val SAVED_MS = 6000L
+        private const val DOUBLE_TAP_MS = 500
         private const val MAX_DIGITS = 9
         private const val HIDDEN = "••••"
 

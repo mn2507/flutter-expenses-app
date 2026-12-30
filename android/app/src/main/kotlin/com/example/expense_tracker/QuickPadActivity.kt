@@ -89,9 +89,18 @@ class QuickPadActivity : Activity() {
             val tiles = view.findViewById<ViewGroup>(id)
             for (i in 0 until tiles.childCount) {
                 val index = row * QuickPad.COLUMNS + i
-                on(tiles.getChildAt(i)) {
-                    if (index == 2 * QuickPad.COLUMNS - 1) openApp("add?type=$type&amount=$typed")
-                    else pad.categoryAt(index)?.let { press("cat:$it") }
+                val tile = tiles.getChildAt(i)
+                on(tile) {
+                    if (index != QuickPad.LAST) pad.categoryAt(index)?.let { press("cat:$it") }
+                    else if (pad.isOpen) press("close")
+                    else openApp("add?type=$type&amount=$typed")
+                }
+                // Holding a category opens what is inside it.
+                tile.setOnLongClickListener {
+                    val category = pad.openableAt(index)
+                    if (category != null) press("hold:$category")
+                    // With nothing inside, letting go counts as a tap.
+                    category != null
                 }
             }
         }

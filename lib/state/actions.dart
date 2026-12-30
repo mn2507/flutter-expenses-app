@@ -148,9 +148,18 @@ class AppActions {
       return {'decimals': currencyOf(code).decimals, 'prefix': around.first, 'suffix': around.last};
     }
 
+    Json tile(Category c) => {
+      'id': c.id,
+      'name': c.name.split(' & ').first,
+      'icon': iconFor(c.icon).codePoint,
+      'color': c.color,
+    };
     List<Json> top(CategoryKind kind) => [
       for (final c in categoriesByUse(categories.values, kind, recent).take(padCategories))
-        {'id': c.id, 'name': c.name.split(' & ').first, 'icon': iconFor(c.icon).codePoint, 'color': c.color},
+        {
+          ...tile(c),
+          'subs': [for (final s in suboptions(categories.values, c).take(padCategories)) tile(s)],
+        },
     ];
 
     return {

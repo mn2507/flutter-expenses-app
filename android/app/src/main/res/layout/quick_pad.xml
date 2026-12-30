@@ -110,7 +110,18 @@
         android:layout_width="match_parent"
         android:layout_height="116dp"
         android:orientation="vertical"
+        android:gravity="center_vertical"
         android:visibility="gone">
+
+        <TextView
+            android:id="@+id/pad_narrow"
+            android:layout_width="match_parent"
+            android:layout_height="32dp"
+            android:gravity="center"
+            android:text="@string/pad_narrow"
+            android:textColor="@color/widget_text_muted"
+            android:textSize="13sp"
+            android:visibility="gone" />
 
         <LinearLayout
             android:id="@+id/pad_row_0"

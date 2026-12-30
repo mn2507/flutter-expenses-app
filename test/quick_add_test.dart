@@ -91,7 +91,7 @@ void main() {
     await tester.tap(find.text('1'));
     await tester.tap(find.text('2'));
     await tester.pump();
-    expect(find.text('What was it for? Tap to save'), findsOneWidget);
+    expect(find.text('Tap to save, hold for more'), findsOneWidget);
 
     await tester.tap(find.text('Groceries'));
     await settle(tester);
@@ -102,6 +102,60 @@ void main() {
     expect(app.read(categoryMapProvider)[saved.categoryId]?.name, 'Groceries');
     expect(find.byType(TxnForm), findsNothing, reason: 'the add screen closes itself');
     expect(find.text('\$12.00 added to Groceries'), findsOneWidget);
+  });
+
+  testWidgets('holding a category offers what is inside it, and choosing there saves', (tester) async {
+    final app = await openAddScreen(tester);
+
+    await tester.tap(find.text('5'));
+    await tester.pump();
+    await tester.longPress(find.text('Food'));
+    await tester.pumpAndSettle();
+    expect(app.read(transactionsProvider), isEmpty);
+    expect(find.text('Delivery'), findsOneWidget);
+
+    await tester.tap(find.text('Coffee'));
+    await settle(tester);
+    expect(app.read(transactionsProvider).single.categoryId, 'cat_food_coffee');
+    expect(find.byType(TxnForm), findsNothing);
+  });
+
+  testWidgets('income categories can be held too, also before the amount', (tester) async {
+    final app = await openAddScreen(tester);
+
+    await tester.tap(find.text('Income'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Salary'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bonus'));
+    await tester.pumpAndSettle();
+    expect(app.read(transactionsProvider), isEmpty);
+
+    await tester.tap(find.text('5'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+    final saved = app.read(transactionsProvider).single;
+    expect((saved.type, saved.categoryId), (TxType.income, 'cat_salary_bonus'));
+  });
+
+  testWidgets('a subcategory can be added from where it is chosen', (tester) async {
+    final app = await openAddScreen(tester);
+
+    await tester.longPress(find.text('Groceries'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Durian');
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save'));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Durian'));
+    await tester.pumpAndSettle();
+    expect(app.read(categoriesProvider).last.parentId, 'cat_groceries');
+    expect(find.text('Durian'), findsOneWidget, reason: 'it is now the chosen one on the add screen');
   });
 
   testWidgets('picking the category before the amount saves nothing yet', (tester) async {
@@ -182,7 +236,7 @@ void main() {
     await tester.tap(find.text('Groceries'));
     await settle(tester);
     expect(app.read(transactionsProvider), isEmpty);
-    expect(find.text('What was it for? Tap to save'), findsNothing);
+    expect(find.text('Tap to save, hold for more'), findsNothing);
 
     await tester.tap(find.text('Save'));
     await settle(tester);
