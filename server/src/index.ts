@@ -8,6 +8,9 @@ import { env } from "cloudflare:workers";
  * a fresh one-hour token whenever it asks. It stores nothing: the permission
  * is kept, encrypted, in a cookie in the user's own browser. The data itself
  * goes straight between the browser and Google Drive.
+ *
+ * With the app lock on, the page sends a secret that it only has once the user
+ * unlocked. The cookie then remembers its hash and is worthless without it.
  */
 
 const SCOPE = "https://www.googleapis.com/auth/drive.appdata";
@@ -15,6 +18,13 @@ const SESSION = "__Host-session";
 const LOGIN = "__Host-login";
 // The longest a browser keeps a cookie. It is renewed on every use.
 const SESSION_SECONDS = 400 * 24 * 60 * 60;
+
+/** What the session cookie holds. */
+interface Session {
+	refreshToken: string;
+	/** Hash of the secret the page has to send, when the app lock is on. */
+	lock?: string;
+}
 
 /** What Google's token address answers, as far as it is used here. */
 interface GoogleAnswer {
@@ -34,7 +44,7 @@ export default {
 			case "GET /auth/callback":
 				return callback(request, url);
 			case "POST /auth/token":
-				return sameSite(request, url) ? token(request) : new Response(null, { status: 403 });
+				return sameSite(request, url) ? token(request, url) : new Response(null, { status: 403 });
 			case "POST /auth/logout":
 				return sameSite(request, url)
 					? answer(204, null, clearCookie(SESSION))
@@ -96,15 +106,21 @@ async function callback(request: Request, url: URL): Promise<Response> {
 		);
 		return failed();
 	}
-	return redirect("/?signin=done", clearCookie(LOGIN), await sessionCookie(refreshToken));
+	return redirect("/?signin=done", clearCookie(LOGIN), await sessionCookie({ refreshToken }));
 }
 
 /** Gives the page a token that works for about an hour. */
-async function token(request: Request): Promise<Response> {
-	const refreshToken = await unseal(readCookie(request, SESSION) ?? "");
-	if (refreshToken === null) {
+async function token(request: Request, url: URL): Promise<Response> {
+	const session = await readSession(request);
+	if (session === null) {
 		return answer(401, { error: "signed_out" });
 	}
+	const secret = request.headers.get("X-Lock");
+	const lock = secret ? await hash(secret) : undefined;
+	if (session.lock !== undefined && session.lock !== lock) {
+		return answer(401, { error: "locked" });
+	}
+	const { refreshToken } = session;
 	const granted = await askGoogle({ grant_type: "refresh_token", refresh_token: refreshToken });
 	if (granted.body.error === "invalid_grant") {
 		// The user took the permission away, or it was not used for months.
@@ -119,7 +135,10 @@ async function token(request: Request): Promise<Response> {
 	return answer(
 		200,
 		{ access_token: granted.body.access_token, expires_in: granted.body.expires_in },
-		await sessionCookie(refreshToken),
+		await sessionCookie({
+			refreshToken,
+			lock: url.searchParams.get("lock") === "off" ? undefined : lock,
+		}),
 	);
 }
 
@@ -155,7 +174,10 @@ function redirect(location: string, ...cookies: Array<string>): Response {
 }
 
 function answer(status: number, body: unknown, cookie?: string): Response {
-	const headers = new Headers({ "Cache-Control": "no-store" });
+	const headers = new Headers({
+		"Cache-Control": "no-store",
+		"X-Content-Type-Options": "nosniff",
+	});
 	if (cookie !== undefined) {
 		headers.append("Set-Cookie", cookie);
 	}
@@ -177,8 +199,24 @@ function clearCookie(name: string): string {
 	return `${name}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
 }
 
-async function sessionCookie(refreshToken: string): Promise<string> {
-	return `${SESSION}=${await seal(refreshToken)}; Path=/; Max-Age=${SESSION_SECONDS}; Secure; HttpOnly; SameSite=Strict`;
+/** Reads the cookie: the permission, after the hash and a space with a lock. */
+async function readSession(request: Request): Promise<Session | null> {
+	const text = await unseal(readCookie(request, SESSION) ?? "");
+	if (text === null) {
+		return null;
+	}
+	const [first, second] = text.split(" ");
+	return second === undefined ? { refreshToken: text } : { refreshToken: second, lock: first };
+}
+
+async function sessionCookie({ refreshToken, lock }: Session): Promise<string> {
+	const text = lock === undefined ? refreshToken : `${lock} ${refreshToken}`;
+	return `${SESSION}=${await seal(text)}; Path=/; Max-Age=${SESSION_SECONDS}; Secure; HttpOnly; SameSite=Strict`;
+}
+
+async function hash(text: string): Promise<string> {
+	const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+	return toBase64Url(new Uint8Array(bytes));
 }
 
 async function cookieKey(): Promise<CryptoKey> {

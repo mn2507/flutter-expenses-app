@@ -31,8 +31,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 const call = (path: string, init: RequestInit = {}) =>
 	exports.default.fetch(new Request(SITE + path, { redirect: "manual", ...init }));
-const post = (path: string, cookie = "", origin = SITE) =>
-	call(path, { method: "POST", headers: { Origin: origin, Cookie: cookie } });
+const post = (path: string, cookie = "", origin = SITE, extra: Record<string, string> = {}) =>
+	call(path, { method: "POST", headers: { Origin: origin, Cookie: cookie, ...extra } });
 const cookies = (r: Response) => r.headers.getSetCookie().map((c) => c.split(";")[0] ?? "");
 
 async function signIn(): Promise<{ back: Response; session: string }> {
@@ -99,4 +99,25 @@ it("signs out when Google ends the permission, but not when Google is down", asy
 	const ended = await post("/auth/token", session);
 	expect(ended.status).toBe(401);
 	expect(ended.headers.getSetCookie()[0]).toContain("__Host-session=; Path=/; Max-Age=0");
+});
+
+it("needs the page's secret once the app lock was used, until it is turned off", async () => {
+	const { session } = await signIn();
+	const unlocked = { "X-Lock": "secret" };
+	const locked = cookies(await post("/auth/token", session, SITE, unlocked))[0] ?? "";
+
+	const wrong: Array<Record<string, string>> = [{}, { "X-Lock": "" }, { "X-Lock": "wrong" }];
+	for (const extra of wrong) {
+		for (const path of ["/auth/token", "/auth/token?lock=off"]) {
+			const r = await post(path, locked, SITE, extra);
+			expect(r.status).toBe(401);
+			expect(await r.json()).toEqual({ error: "locked" });
+			expect(r.headers.getSetCookie()).toEqual([]);
+		}
+	}
+	expect(asked).toHaveLength(2);
+	expect((await post("/auth/token", locked, SITE, unlocked)).status).toBe(200);
+
+	const open = cookies(await post("/auth/token?lock=off", locked, SITE, unlocked))[0] ?? "";
+	expect((await post("/auth/token", open)).status).toBe(200);
 });

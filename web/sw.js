@@ -41,7 +41,9 @@ addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== 'GET' || !isAppFile(url)) return;
-  // Every page is the same app, whatever follows the "?".
+  // The app is one page, whatever follows the "?". Another page must not be
+  // stored in its place.
+  if (request.mode === 'navigate' && url.pathname !== '/') return;
   const key = request.mode === 'navigate' ? location.origin + '/' : request;
   event.respondWith(
     (async () => {
