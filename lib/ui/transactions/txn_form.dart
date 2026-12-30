@@ -9,6 +9,7 @@ import '../../core/currencies.dart';
 import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../data/models.dart';
+import '../../logic/details.dart';
 import '../../logic/planning.dart';
 import '../../logic/quick.dart';
 import '../../state/actions.dart';
@@ -23,6 +24,7 @@ import '../widgets/common.dart';
 import '../widgets/keypad.dart';
 import '../widgets/pickers.dart';
 import 'category_grid.dart';
+import 'item_chips.dart';
 
 /// Opens the one screen everything is added and edited on. Completes with a
 /// line saying what was saved, or null when it was closed without saving.
@@ -37,6 +39,8 @@ Future<String?> openTxnForm(
   Sharing sharing = justMe,
   bool split = false,
   String? amount,
+  Category? hold,
+  List<LineItem> items = const [],
 }) => openModal<String>(
   context,
   TxnForm(
@@ -49,6 +53,8 @@ Future<String?> openTxnForm(
     sharing: sharing,
     split: split,
     amount: amount,
+    hold: hold,
+    items: items,
   ),
 );
 
@@ -64,6 +70,8 @@ class TxnForm extends ConsumerStatefulWidget {
     this.sharing = justMe,
     this.split = false,
     this.amount,
+    this.hold,
+    this.items = const [],
     this.onSubmit,
   });
 
@@ -89,6 +97,12 @@ class TxnForm extends ConsumerStatefulWidget {
 
   /// The amount a new entry starts with, as it was typed on a widget.
   final String? amount;
+
+  /// A category to open at once, as if it had been held.
+  final Category? hold;
+
+  /// What was already picked, on a widget.
+  final List<LineItem> items;
 
   /// When set, the finished transaction is handed here instead of being
   /// saved. Used to edit what a repeating transaction records.
@@ -123,6 +137,9 @@ class _TxnFormState extends ConsumerState<TxnForm> {
   bool _pending = false;
   bool _currencyChosen = false;
   bool _saving = false;
+
+  /// Whether this became a transfer because a card is being paid off.
+  bool _payingCard = false;
 
   /// The form as it last looked. Once saving starts it stays that way, so that
   /// nothing competes with the animation over it.
@@ -160,7 +177,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     _payee.text = src?.payee ?? '';
     _note.text = src?.note ?? '';
     _tags = [...?src?.tags];
-    _items = [...?src?.items];
+    _items = [...?src?.items, ...widget.items];
     _pendingPhoto = widget.receiptImage;
     if (widget.existing != null) {
       _attachments = [...widget.existing!.attachmentIds];
@@ -176,6 +193,8 @@ class _TxnFormState extends ConsumerState<TxnForm> {
       initial: src == null || src.amount == 0 ? widget.amount ?? '' : plainAmount(src.amount, _currency),
     )..addListener(_onAmount);
     if (_sharing.groupId != null) _useGroupCurrency();
+    final hold = widget.hold;
+    if (hold != null) WidgetsBinding.instance.addPostFrameCallback((_) => _pickSuboption(hold));
     if (widget.split) WidgetsBinding.instance.addPostFrameCallback((_) => _pickSharing());
   }
 
@@ -199,6 +218,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
 
   void _setType(TxType t) => setState(() {
     _type = t;
+    _payingCard = false;
     if (_category != null && _category!.kind != _kind) _category = null;
     if (t == TxType.transfer && _account != null) _setCurrency(_account!.currency, chosen: false);
   });
@@ -269,6 +289,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
       ref.read(settingsProvider).quickSave;
 
   void _chooseCategory(Category c, [Offset? from]) {
+    if (c.id == cardPaymentCategory && _payCard()) return;
     _tapSaved = _quickSave && _amount > 0;
     setState(() => _category = c);
     if (_tapSaved) _save(from: from);
@@ -277,6 +298,37 @@ class _TxnFormState extends ConsumerState<TxnForm> {
   Future<void> _pickCategory() async {
     final c = await pickCategory(context, ref, _kind, selected: _category?.id);
     if (c != null && mounted) _chooseCategory(c);
+  }
+
+  /// Pressing and holding a category narrows it down first.
+  Future<void> _pickSuboption(Category held, [Offset? from]) async {
+    final picked = await pickSuboption(
+      context,
+      held,
+      selected: _category?.id,
+      items: _items,
+      saves: _quickSave && _amount > 0,
+    );
+    if (picked == null || !mounted) return;
+    _items = picked.items;
+    _chooseCategory(picked.category, from);
+  }
+
+  /// Turns a new entry into a transfer to the credit card, if one is kept as
+  /// an account, so that what was bought with it is not counted twice.
+  bool _payCard() {
+    final accounts = ref.read(activeAccountsProvider);
+    final card = accounts.where((a) => a.type == AccountType.card).firstOrNull;
+    if (card == null || !_isNew) return false;
+    setState(() {
+      _setType(TxType.transfer);
+      _payingCard = true;
+      _toAccount = card;
+      if (_account?.type == AccountType.card) {
+        _account = accounts.where((a) => a.type != AccountType.card).firstOrNull;
+      }
+    });
+    return true;
   }
 
   /// Shows that the entry was saved, then closes the screen. The animation
@@ -467,12 +519,18 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     );
   }
 
+  /// What a shared bill is called when it has no field for the details.
+  String _describe(String fallback) => [
+    _payee.text.trim(),
+    itemLine(_items),
+    _category?.name ?? '',
+  ].firstWhere((s) => s.isNotEmpty, orElse: () => fallback);
+
   Future<void> _saveShared(List<String> attachments, Offset? from) async {
-    final typed = _payee.text.trim();
     final bill = await ref
         .read(actionsProvider)
         .splitEqually(
-          description: typed.isNotEmpty ? typed : (_category?.name ?? 'Shared expense'),
+          description: _describe('Shared expense'),
           amount: _amount,
           currency: _currency,
           date: _date,
@@ -516,14 +574,17 @@ class _TxnFormState extends ConsumerState<TxnForm> {
   /// Moves on to the full split form, for anything but "I paid, split equally".
   void _openSplitForm() {
     final draft = SharedExpenseDraft(
-      description: _payee.text.trim().isNotEmpty ? _payee.text.trim() : (_category?.name ?? ''),
+      description: _describe(''),
       note: _note.text.trim(),
       amount: _amount,
       currency: _currency,
       date: _date,
       categoryId: _category?.id,
       accountId: _account?.id,
-      items: _items,
+      items: [
+        for (final i in _items)
+          if (i.amount != 0) i,
+      ],
       receiptImage: _pendingPhoto,
       friendIds: _sharing.friendIds,
     );
@@ -569,6 +630,11 @@ class _TxnFormState extends ConsumerState<TxnForm> {
       if (mirrored)
         const _NoteLine(icon: Icons.people_rounded, text: 'This belongs to a shared bill. Edit the bill to change it.'),
       if (_isShared) _splitLine(),
+      if (_payingCard)
+        const _NoteLine(
+          icon: Icons.credit_card_rounded,
+          text: 'Saved as a transfer, so what you bought with the card isn\'t counted twice.',
+        ),
       if (foreign)
         _NoteLine(
           icon: Icons.currency_exchange_rounded,
@@ -616,6 +682,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
                               rows: rows,
                               lit: _amount > 0,
                               onSelected: _chooseCategory,
+                              onHold: _pickSuboption,
                               onMore: _pickCategory,
                             ),
                           ),
@@ -763,8 +830,8 @@ class _TxnFormState extends ConsumerState<TxnForm> {
       final text = switch (_type) {
         TxType.transfer => 'Between which accounts?',
         _ when !typed => 'Type the amount first',
-        TxType.income => _quickSave ? 'What is it? Tap to save' : 'What is it?',
-        TxType.expense => _quickSave ? 'What was it for? Tap to save' : 'What was it for?',
+        TxType.income => _quickSave ? 'Tap to save, hold for more' : 'What is it? Hold for more',
+        TxType.expense => _quickSave ? 'Tap to save, hold for more' : 'What was it for? Hold for more',
       };
       child = Center(
         key: ValueKey(text),
@@ -854,6 +921,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
         _payee.text.isNotEmpty ||
         _note.text.isNotEmpty ||
         _tags.isNotEmpty ||
+        _items.isNotEmpty ||
         _attachments.isNotEmpty ||
         _pendingPhoto != null ||
         _repeat != null ||
@@ -1129,13 +1197,13 @@ class _TxnFormState extends ConsumerState<TxnForm> {
             ],
           ),
         ),
-        if (_items.isNotEmpty) ...[
+        if (_category != null || _items.isNotEmpty) ...[
           const SizedBox(height: 14),
           Text('Items', style: context.text.titleSmall),
-          const SizedBox(height: 4),
-          for (final item in _items)
+          const SizedBox(height: 8),
+          for (final item in _items.where((i) => i.amount != 0))
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
+              padding: const EdgeInsets.only(bottom: 6),
               child: Row(
                 children: [
                   Expanded(
@@ -1148,6 +1216,17 @@ class _TxnFormState extends ConsumerState<TxnForm> {
                 ],
               ),
             ),
+          ItemChips(
+            choices: _category == null
+                ? const []
+                : itemChoices(
+                    _category!,
+                    ref.read(categoriesProvider),
+                    ref.read(sortedTxnsProvider).take(recentForCategories),
+                  ).take(12).toList(),
+            items: _items,
+            onChanged: (items) => update(() => _items = items),
+          ),
         ],
         // A shared bill has no repeat, tags or report settings of its own.
         if (!_isShared) ...[

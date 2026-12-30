@@ -54,8 +54,8 @@ List<Category> defaultCategories() {
     _cat('cat_health_fitness', 'Fitness', e, 'fitness', 0xFFEF4444, n++, 'cat_health'),
     _cat('cat_entertainment', 'Entertainment', e, 'movie', 0xFFA855F7, n++),
     _cat('cat_travel', 'Travel', e, 'flight', 0xFF0EA5E9, n++),
-    _cat('cat_education', 'Education', e, 'school', 0xFF6366F1, n++),
     _cat('cat_personal', 'Personal Care', e, 'spa', 0xFFD946EF, n++),
+    _cat('cat_education', 'Education', e, 'school', 0xFF6366F1, n++),
     _cat('cat_family', 'Family & Kids', e, 'child', 0xFFF59E0B, n++),
     _cat('cat_pets', 'Pets', e, 'pet', 0xFF84CC16, n++),
     _cat('cat_insurance', 'Insurance', e, 'insurance', 0xFF14B8A6, n++),
@@ -70,8 +70,116 @@ List<Category> defaultCategories() {
     _cat('cat_gifts_in', 'Gifts Received', i, 'gift', 0xFFEC4899, n++),
     _cat('cat_refunds', 'Refunds', i, 'refund', 0xFFF59E0B, n++),
     _cat('cat_other_income', 'Other Income', i, 'coins', 0xFF78716C, n++),
+    // Added later. New ones go at the end, so the numbers above stay the same.
+    // This one takes the number after Transport's, which only a subcategory has.
+    _cat('cat_vehicle', 'Vehicle Maintenance', e, 'repair', 0xFF0F766E, 7),
+    _cat('cat_groceries_supermarket', 'Supermarket', e, 'cart', 0xFF22C55E, n++, 'cat_groceries'),
+    _cat('cat_groceries_market', 'Market', e, 'store', 0xFF22C55E, n++, 'cat_groceries'),
+    _cat('cat_groceries_bakery', 'Bakery', e, 'bakery', 0xFF22C55E, n++, 'cat_groceries'),
+    _cat('cat_groceries_household', 'Household Items', e, 'cleaning', 0xFF22C55E, n++, 'cat_groceries'),
+    _cat('cat_bills_streaming', 'Streaming', e, 'tv', 0xFF06B6D4, n++, 'cat_bills'),
+    _cat('cat_bills_software', 'Apps & Software', e, 'cloud', 0xFF06B6D4, n++, 'cat_bills'),
+    _cat('cat_bills_memberships', 'Memberships', e, 'card', 0xFF06B6D4, n++, 'cat_bills'),
+    _cat('cat_entertainment_movies', 'Movies', e, 'movie', 0xFFA855F7, n++, 'cat_entertainment'),
+    _cat('cat_entertainment_games', 'Games', e, 'game', 0xFFA855F7, n++, 'cat_entertainment'),
+    _cat('cat_entertainment_music', 'Music', e, 'music', 0xFFA855F7, n++, 'cat_entertainment'),
+    _cat('cat_entertainment_events', 'Events', e, 'ticket', 0xFFA855F7, n++, 'cat_entertainment'),
+    _cat('cat_entertainment_sports', 'Sports', e, 'sports', 0xFFA855F7, n++, 'cat_entertainment'),
+    _cat('cat_travel_flights', 'Flights', e, 'flight', 0xFF0EA5E9, n++, 'cat_travel'),
+    _cat('cat_travel_hotels', 'Hotels', e, 'hotel', 0xFF0EA5E9, n++, 'cat_travel'),
+    _cat('cat_travel_car', 'Car Rental', e, 'car', 0xFF0EA5E9, n++, 'cat_travel'),
+    _cat('cat_travel_activities', 'Activities', e, 'beach', 0xFF0EA5E9, n++, 'cat_travel'),
+    _cat('cat_education_tuition', 'Tuition', e, 'school', 0xFF6366F1, n++, 'cat_education'),
+    _cat('cat_education_courses', 'Courses', e, 'freelance', 0xFF6366F1, n++, 'cat_education'),
+    _cat('cat_education_books', 'Books', e, 'book', 0xFF6366F1, n++, 'cat_education'),
+    _cat('cat_personal_hair', 'Haircut', e, 'haircut', 0xFFD946EF, n++, 'cat_personal'),
+    _cat('cat_personal_skincare', 'Skincare & Makeup', e, 'star', 0xFFD946EF, n++, 'cat_personal'),
+    _cat('cat_personal_spa', 'Spa & Massage', e, 'spa', 0xFFD946EF, n++, 'cat_personal'),
+    _cat('cat_family_childcare', 'Childcare', e, 'child', 0xFFF59E0B, n++, 'cat_family'),
+    _cat('cat_family_school', 'School', e, 'school', 0xFFF59E0B, n++, 'cat_family'),
+    _cat('cat_family_toys', 'Toys', e, 'game', 0xFFF59E0B, n++, 'cat_family'),
+    _cat('cat_family_parents', 'Parents', e, 'family', 0xFFF59E0B, n++, 'cat_family'),
+    _cat('cat_pets_food', 'Pet Food', e, 'pet', 0xFF84CC16, n++, 'cat_pets'),
+    _cat('cat_pets_vet', 'Vet', e, 'medical', 0xFF84CC16, n++, 'cat_pets'),
+    _cat('cat_pets_grooming', 'Grooming', e, 'haircut', 0xFF84CC16, n++, 'cat_pets'),
+    _cat('cat_insurance_medical', 'Medical Insurance', e, 'medical', 0xFF14B8A6, n++, 'cat_insurance'),
+    _cat('cat_insurance_car', 'Car Insurance', e, 'car', 0xFF14B8A6, n++, 'cat_insurance'),
+    _cat('cat_insurance_life', 'Life Insurance', e, 'family', 0xFF14B8A6, n++, 'cat_insurance'),
+    _cat('cat_taxes_income', 'Income Tax', e, 'tax', 0xFF64748B, n++, 'cat_taxes'),
+    _cat('cat_taxes_bank', 'Bank Fees', e, 'bank', 0xFF64748B, n++, 'cat_taxes'),
+    _cat('cat_taxes_fines', 'Fines', e, 'flag', 0xFF64748B, n++, 'cat_taxes'),
+    _cat('cat_salary_monthly', 'Monthly Pay', i, 'salary', 0xFF10B981, n++, 'cat_salary'),
+    _cat('cat_salary_bonus', 'Bonus', i, 'star', 0xFF10B981, n++, 'cat_salary'),
+    _cat('cat_salary_overtime', 'Overtime', i, 'work', 0xFF10B981, n++, 'cat_salary'),
+    _cat('cat_salary_allowance', 'Allowance', i, 'cash', 0xFF10B981, n++, 'cat_salary'),
+    _cat('cat_business_sales', 'Sales', i, 'store', 0xFF0EA5E9, n++, 'cat_business'),
+    _cat('cat_business_services', 'Services', i, 'tools', 0xFF0EA5E9, n++, 'cat_business'),
+    _cat('cat_freelance_projects', 'Projects', i, 'work', 0xFF6366F1, n++, 'cat_freelance'),
+    _cat('cat_freelance_tips', 'Tips', i, 'coins', 0xFF6366F1, n++, 'cat_freelance'),
+    _cat('cat_investments_dividends', 'Dividends', i, 'coins', 0xFF22C55E, n++, 'cat_investments'),
+    _cat('cat_investments_gains', 'Capital Gains', i, 'invest', 0xFF22C55E, n++, 'cat_investments'),
+    _cat('cat_investments_rent', 'Rental Income', i, 'rent', 0xFF22C55E, n++, 'cat_investments'),
+    _cat('cat_investments_crypto', 'Crypto', i, 'crypto', 0xFF22C55E, n++, 'cat_investments'),
+    _cat('cat_interest_savings', 'Savings Interest', i, 'savings', 0xFF14B8A6, n++, 'cat_interest'),
+    _cat('cat_interest_deposit', 'Fixed Deposit', i, 'bank', 0xFF14B8A6, n++, 'cat_interest'),
+    _cat('cat_gifts_in_birthday', 'Birthday', i, 'party', 0xFFEC4899, n++, 'cat_gifts_in'),
+    _cat('cat_gifts_in_festive', 'Festive', i, 'gift', 0xFFEC4899, n++, 'cat_gifts_in'),
+    _cat('cat_gifts_in_family', 'From Family', i, 'family', 0xFFEC4899, n++, 'cat_gifts_in'),
+    _cat('cat_refunds_purchase', 'Purchase Refund', i, 'shopping', 0xFFF59E0B, n++, 'cat_refunds'),
+    _cat('cat_refunds_tax', 'Tax Refund', i, 'tax', 0xFFF59E0B, n++, 'cat_refunds'),
+    _cat('cat_refunds_reimbursement', 'Reimbursement', i, 'handshake', 0xFFF59E0B, n++, 'cat_refunds'),
+    _cat('cat_other_income_cashback', 'Cashback', i, 'card', 0xFF78716C, n++, 'cat_other_income'),
+    _cat('cat_other_income_selling', 'Sold Items', i, 'store', 0xFF78716C, n++, 'cat_other_income'),
+    _cat('cat_other_income_prizes', 'Prizes', i, 'star', 0xFF78716C, n++, 'cat_other_income'),
+    _cat('cat_vehicle_service', 'Servicing', e, 'tools', 0xFF0F766E, n++, 'cat_vehicle'),
+    _cat('cat_vehicle_tires', 'Tires', e, 'tire', 0xFF0F766E, n++, 'cat_vehicle'),
+    _cat('cat_vehicle_windscreen', 'Windscreen', e, 'windscreen', 0xFF0F766E, n++, 'cat_vehicle'),
+    _cat('cat_vehicle_repairs', 'Repairs', e, 'build', 0xFF0F766E, n++, 'cat_vehicle'),
+    _cat('cat_vehicle_wash', 'Car Wash', e, 'carwash', 0xFF0F766E, n++, 'cat_vehicle'),
+    _cat('cat_vehicle_battery', 'Battery', e, 'battery', 0xFF0F766E, n++, 'cat_vehicle'),
+    _cat('cat_vehicle_roadtax', 'Road Tax', e, 'tax', 0xFF0F766E, n++, 'cat_vehicle'),
+    _cat('cat_bills_ai', 'AI Subscriptions', e, 'ai', 0xFF06B6D4, n++, 'cat_bills'),
+    _cat('cat_bills_phone', 'Phone Bill', e, 'phone', 0xFF06B6D4, n++, 'cat_bills'),
+    _cat('cat_bills_card', 'Credit Card Payment', e, 'card', 0xFF06B6D4, n++, 'cat_bills'),
+    _cat('cat_personal_toiletries', 'Toiletries', e, 'soap', 0xFFD946EF, n++, 'cat_personal'),
   ];
 }
+
+/// What a device that started with an earlier version lacks of the built-in
+/// categories, and those built-in ones that have changed since.
+///
+/// A category that was renamed or archived gets nothing new inside it, and
+/// neither does one that already has something of the same name. Nothing the
+/// user changed is touched, and nothing deleted comes back.
+Map<String, Json> _newDefaults(AppDb db, List<Json> stored) {
+  final here = {for (final c in stored.map(Category.fromJson)) c.id: c};
+  final defaults = {for (final c in defaultCategories()) c.id: c};
+  final later = defaults.keys.skipWhile((id) => id != 'cat_vehicle').toSet();
+  bool fits(Category c) {
+    if (here.values.any((h) => h.parentId == c.parentId && h.kind == c.kind && _sameName(h, c))) return false;
+    if (c.parentId == null) return true;
+    final parent = here[c.parentId] ?? (later.contains(c.parentId) ? defaults[c.parentId] : null);
+    return parent != null && !parent.archived && parent.name == defaults[c.parentId]!.name;
+  }
+
+  final result = <String, Json>{};
+  for (final c in defaults.values) {
+    // A record with a stamp was changed or deleted, here or on another device.
+    if (db.wasStored(Stores.categories, c.id)) continue;
+    final old = here[c.id];
+    final add = old == null
+        ? later.contains(c.id) && fits(c)
+        : !const DeepCollectionEquality().equals(old.toJson(), c.toJson());
+    if (add) result[c.id] = c.toJson();
+  }
+  // Without its category a subcategory has no place.
+  result.removeWhere(
+    (_, c) => c['parentId'] != null && !here.containsKey(c['parentId']) && !result.containsKey(c['parentId']),
+  );
+  return result;
+}
+
+bool _sameName(Category a, Category b) => a.name.toLowerCase() == b.name.toLowerCase();
 
 /// The device's time zone, such as Asia/Kuala_Lumpur. Set when the app starts.
 String? deviceTimeZone;
@@ -136,6 +244,16 @@ Future<BootData> loadBoot(AppDb db) async {
   if (records[Stores.categories]!.isEmpty) {
     await db.putDefaults(Stores.categories, defaults);
     records[Stores.categories] = [...defaults.values];
+  } else {
+    final added = _newDefaults(db, records[Stores.categories]!);
+    if (added.isNotEmpty) {
+      await db.putDefaults(Stores.categories, added);
+      records[Stores.categories] = [
+        for (final c in records[Stores.categories]!)
+          if (!added.containsKey(c['id'])) c,
+        ...added.values,
+      ];
+    }
   }
   if (!records[Stores.people]!.any((p) => p['isMe'] == true)) {
     const me = Person(id: ownerId, name: 'You', color: 0xFF5B5BD6, isMe: true);

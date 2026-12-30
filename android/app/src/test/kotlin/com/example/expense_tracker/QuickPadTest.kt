@@ -16,6 +16,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -39,11 +40,15 @@ class QuickPadTest {
 
     /** What the app would have sent (AppActions.quickPad). */
     private fun setUpPad(currency: String = "USD", decimals: Int = 2, day: String = today(), monthEnd: String = "9999-01-01") {
-        val category = { id: String, name: String -> """{"id":"$id","name":"$name","icon":57946,"color":-65536}""" }
+        val plain = { id: String, name: String -> """{"id":"$id","name":"$name","icon":57946,"color":-65536}""" }
+        val category = { id: String, name: String -> plain(id, name).dropLast(1) + ""","subs":[]}""" }
+        val food = plain("food", "Food").dropLast(1) +
+            ""","subs":[${plain("food", "Food")},${plain("cafe", "Coffee")},${plain("bar", "Bars")}],
+              "items":["Durian","Lunch","Dinner"],"builtInItems":["Lunch","Dinner"]}"""
         val money = """{"decimals":$decimals,"prefix":"$","suffix":""}"""
         val json = """{"currency":"$currency","accountId":"acc","money":$money,"base":$money,"toBase":2.0,
             "hide":false,"day":"$day","today":1000,"month":5000,"monthEnd":"$monthEnd","moreIcon":57946,
-            "expense":[${category("food", "Food")},${category("bus", "Bus")}],"income":[${category("pay", "Salary")}],
+            "expense":[$food,${category("bus", "Bus")}],"income":[${category("pay", "Salary")}],
             "repeats":[{"source":"t1","name":"Coffee","show":"$4.50","amount":450,"currency":"USD","accountId":"acc",
               "accountAmount":450,"categoryId":"food","payee":"Coffee","tags":["work"],"base":450}]}"""
         HomeWidgetPlugin.getData(context).edit().putString("pad", json).commit()
@@ -76,6 +81,93 @@ class QuickPadTest {
         press("cat:pay")
         assertEquals("income", inbox.single().getString("type"))
         assertFalse(pad.income)
+    }
+
+    @Test
+    fun `holding a category opens what is inside it`() {
+        press("8", "hold:bus")
+        assertFalse(pad.isOpen)
+
+        press("hold:food")
+        assertEquals(listOf("Food", "Coffee", "Bars", "All"), show().tiles())
+        press("close")
+        assertEquals(listOf("Food", "Bus", "More"), show().tiles())
+
+        press("hold:food", "cat:cafe")
+        assertEquals("cafe", inbox.single().getString("categoryId"))
+        press("8")
+        assertEquals(listOf("Food", "Bus", "More"), show().tiles())
+    }
+
+    @Test
+    fun `an entry just saved on a widget can be moved into a subcategory`() {
+        press("8", "cat:food", "sub:cafe")
+        assertEquals("a double tap changes nothing", "food", inbox.single().getString("categoryId"))
+        assertEquals(listOf("Coffee", "Bars"), show(narrow = true).tiles())
+        assertTrue(show().tiles().isEmpty())
+        val time = inbox.single().getLong("time")
+
+        Thread.sleep(600)
+        press("sub:cafe")
+        val entry = inbox.single()
+        assertEquals("cafe", entry.getString("categoryId"))
+        assertEquals(800, entry.getInt("amount"))
+        assertEquals(time, entry.getLong("time"))
+        assertEquals("$26.00", pad.totals().first)
+        assertTrue(show(narrow = true).tiles().isEmpty())
+        assertTrue(entry.itemNames().isEmpty())
+
+        press("undo")
+        assertTrue(inbox.isEmpty())
+    }
+
+    /** The items on offer, "New" included. */
+    private fun View.items(): List<String> =
+        if (findViewById<View>(R.id.pad_items).visibility != View.VISIBLE) emptyList()
+        else QuickPad.ITEM_ROWS.flatMap { findViewById<View>(it).texts() }
+
+    private fun JSONObject.itemNames() = getJSONArray("items").let { a -> List(a.length()) { a.getJSONObject(it).getString("name") } }
+
+    @Test
+    fun `items picked while a category is held are saved with it`() {
+        press("8", "hold:food")
+        assertEquals(listOf("Durian", "Lunch", "Dinner", "+  New"), show().items())
+        press("item:Durian", "item:Lunch", "item:Durian", "item:Dinner")
+        assertEquals("add?type=expense&amount=8&category=food&item=Lunch&item=Dinner", pad.moreItems)
+        press("cat:cafe")
+        assertEquals(listOf("Lunch", "Dinner"), inbox.single().itemNames())
+
+        press("8", "cat:food")
+        assertTrue(inbox.last().itemNames().isEmpty())
+    }
+
+    @Test
+    fun `items can be added to an entry just saved on a widget`() {
+        press("8", "cat:food")
+        assertTrue(show().items().isEmpty())
+        Thread.sleep(600)
+        press("item:Lunch", "sub:cafe", "item:Durian")
+
+        val entry = inbox.single()
+        assertEquals("cafe" to listOf("Lunch", "Durian"), entry.getString("categoryId") to entry.itemNames())
+        assertEquals("edit?id=" + entry.getString("id"), pad.moreItems)
+        assertTrue(show(narrow = true).tiles().isEmpty())
+
+        press("done")
+        assertTrue(show(narrow = true).items().isEmpty())
+        assertEquals(1, inbox.size)
+    }
+
+    @Test
+    fun `a locked phone offers only the items everyone gets`() {
+        press("8", "hold:food")
+        assertEquals(listOf("Lunch", "Dinner", "+  New"), show(discreet = true).items())
+    }
+
+    @Test
+    fun `a category with nothing inside offers nothing more once saved`() {
+        press("8", "cat:bus")
+        assertTrue(show(narrow = true).tiles().isEmpty())
     }
 
     @Test
@@ -141,8 +233,13 @@ class QuickPadTest {
         assertEquals("$2.00" to "$2.00", pad.totals())
     }
 
-    private fun show(discreet: Boolean = false): View =
-        pad.views(click = { null }, open = { null }, discreet = discreet).apply(context, FrameLayout(context))
+    private fun show(discreet: Boolean = false, narrow: Boolean = false): View =
+        pad.views(click = { null }, open = { null }, discreet = discreet, narrow = narrow).apply(context, FrameLayout(context))
+
+    /** The names of the categories on offer. */
+    private fun View.tiles(): List<String> =
+        if (findViewById<View>(R.id.pad_categories).visibility != View.VISIBLE) emptyList()
+        else listOf(R.id.pad_row_0, R.id.pad_row_1).flatMap { findViewById<View>(it).texts() }.filter { it.isNotEmpty() }
 
     private fun View.texts(): List<String> = when {
         visibility != View.VISIBLE -> emptyList()
@@ -201,6 +298,23 @@ class QuickPadTest {
         assertFalse(panel.isFinishing)
         shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
         assertTrue(panel.isFinishing)
+    }
+
+    @Test
+    fun `holding a category on the panel leads to its subcategories`() {
+        val panel = Robolectric.buildActivity(QuickPadActivity::class.java, QuickPadActivity.intent(context)).setup().get()
+        fun place(i: Int) = panel.findViewById<ViewGroup>(if (i < 5) R.id.pad_row_0 else R.id.pad_row_1).getChildAt(i % 5)
+        panel.findViewById<View>(R.id.pad_key_4).performClick()
+        assertFalse(place(1).performLongClick())
+        assertTrue(place(0).performLongClick())
+        place(9).performClick()
+        assertEquals("Bus", place(1).texts().single())
+
+        place(0).performLongClick()
+        panel.findViewById<ViewGroup>(R.id.pad_items_0).getChildAt(1).performClick()
+        place(1).performClick()
+        assertEquals(listOf("Lunch"), inbox.single().itemNames())
+        assertEquals("cafe", inbox.single().getString("categoryId"))
     }
 
     @Test

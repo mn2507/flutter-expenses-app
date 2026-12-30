@@ -24,15 +24,19 @@ phase.
   expense is saved, with no Save button to press (this can be turned off in Settings). The account, the date,
   who shares it and everything else (note, payee, tags, photo, repeat) sit behind small buttons. Calculator
   keys can be turned on in Settings.
+- Press and hold a category to choose what is inside it, such as Coffee inside Food, or to add something new there.
+  What you bought can be picked in the same place, such as milk powder and eggs, or typed. It is offered again next time.
+- Paying off a credit card that is kept as an account is saved as a transfer to it, so its purchases count once.
 - "Again" chips for the things you buy often: one tap records one again, with Undo.
 - Receipt scanning: take or choose a photo and the shop, date, total, tax and items are read on the device
   or in the browser. Receipt text from an email can be pasted instead.
 - Home screen and lock screen widgets and app icon shortcuts for expense, income, scan and split. The larger
   widget also lists your usual purchases, each added again with one tap.
 - On Android the widget is a number pad: type the amount, tap a category, and it is saved without opening the
-  app, with Undo. Made shorter, it shows totals, buttons and usual purchases instead.
+  app, with Undo. Right after, one more tap moves the entry into a subcategory, because the home screen keeps
+  pressing and holding for itself. Made shorter, it shows totals, buttons and usual purchases instead.
 - On Android, an "Add expense" button for the quick settings panel opens the same number pad over any screen,
-  the lock screen included. There it only adds: totals and past purchases stay hidden while the phone is locked.
+  the lock screen included. There, categories can be held as in the app. There it only adds: totals and past purchases stay hidden while the phone is locked.
 - On the web, the installed app's shortcuts open straight on a new entry (`?quick=expense`, `income`, `scan`
   or `split`). With a keyboard, N adds and / searches.
 

@@ -43,8 +43,12 @@ const recentForCategories = 300;
 /// How many categories the number pad on a widget has room for, next to "More".
 const padCategories = 9;
 
+/// And how many items inside a category, next to "New".
+const padItems = 11;
+
 /// The [kind]'s categories in the order to offer them: the ones used most in
-/// [recent] first, then unused ones, top-level before subcategories.
+/// [recent] first, then unused ones. A subcategory that was never used is left
+/// out: holding the category it is in shows it (see [suboptions]).
 List<Category> categoriesByUse(Iterable<Category> categories, CategoryKind kind, Iterable<Txn> recent) {
   final usage = <String, int>{};
   for (final t in recent) {
@@ -53,13 +57,24 @@ List<Category> categoriesByUse(Iterable<Category> categories, CategoryKind kind,
   }
   return [
     for (final c in categories)
-      if (c.kind == kind && !c.archived) c,
+      if (c.kind == kind && !c.archived && (c.parentId == null || usage.containsKey(c.id))) c,
   ]..sort((a, b) {
     final c = (usage[b.id] ?? 0).compareTo(usage[a.id] ?? 0);
     if (c != 0) return c;
-    if ((a.parentId == null) != (b.parentId == null)) return a.parentId == null ? -1 : 1;
     return a.order.compareTo(b.order);
   });
+}
+
+/// What pressing and holding [category] offers: the category at the top of its
+/// family, then everything inside that one. The order never changes, so each
+/// keeps its place.
+List<Category> suboptions(Iterable<Category> categories, Category category) {
+  final top = category.parentId ?? category.id;
+  final inside = [
+    for (final c in categories)
+      if (c.parentId == top && !c.archived) c,
+  ]..sort((a, b) => a.order.compareTo(b.order));
+  return [...categories.where((c) => c.id == top && !c.archived), ...inside];
 }
 
 /// The transaction for an entry made on a widget (QuickPad.kt), which may have

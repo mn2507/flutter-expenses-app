@@ -134,4 +134,13 @@ void main() {
       expect(parse('https://example.com/?quick=nonsense'), isNull);
     });
   });
+
+  test('a widget link says which category was held and what was picked there', () {
+    final link = QuickEntry.parse(
+      Uri.parse('expensetracker://add?type=expense&amount=8&category=cat_groceries&item=Milk%20Powder&item=Eggs'),
+    )!;
+    expect((link.kind, link.amount, link.category), (QuickKind.expense, '8', 'cat_groceries'));
+    expect(link.items, ['Milk Powder', 'Eggs']);
+    expect(QuickEntry.parse(Uri.parse('expensetracker://edit?id=a1'))?.id, 'a1');
+  });
 }
