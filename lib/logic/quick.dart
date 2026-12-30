@@ -43,6 +43,9 @@ const recentForCategories = 300;
 /// How many categories the number pad on a widget has room for, next to "More".
 const padCategories = 9;
 
+/// And how many items inside a category, next to "New".
+const padItems = 11;
+
 /// The [kind]'s categories in the order to offer them: the ones used most in
 /// [recent] first, then unused ones. A subcategory that was never used is left
 /// out: holding the category it is in shows it (see [suboptions]).

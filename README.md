@@ -25,6 +25,8 @@ phase.
   who shares it and everything else (note, payee, tags, photo, repeat) sit behind small buttons. Calculator
   keys can be turned on in Settings.
 - Press and hold a category to choose what is inside it, such as Coffee inside Food, or to add something new there.
+  What you bought can be picked in the same place, such as milk powder and eggs, or typed. It is offered again next time.
+- Paying off a credit card that is kept as an account is saved as a transfer to it, so its purchases count once.
 - "Again" chips for the things you buy often: one tap records one again, with Undo.
 - Receipt scanning: take or choose a photo and the shop, date, total, tax and items are read on the device
   or in the browser. Receipt text from an email can be pasted instead.

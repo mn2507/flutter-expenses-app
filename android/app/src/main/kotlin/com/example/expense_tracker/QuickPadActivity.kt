@@ -104,6 +104,13 @@ class QuickPadActivity : Activity() {
                 }
             }
         }
+        for ((row, id) in QuickPad.ITEM_ROWS.withIndex()) {
+            val items = view.findViewById<ViewGroup>(id)
+            for (i in 0 until items.childCount) on(items.getChildAt(i)) {
+                val name = pad.itemAt(row * QuickPad.ITEM_COLUMNS + i, locked)
+                if (name != null) press("item:$name") else openApp(pad.moreItems)
+            }
+        }
         val repeats = view.findViewById<ViewGroup>(R.id.pad_repeats)
         for (i in 0 until repeats.childCount) on(repeats.getChildAt(i)) { pad.repeatAt(i)?.let { press("repeat:$it") } }
         on(view.findViewById(R.id.pad_scan)) { openApp("scan") }

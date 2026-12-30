@@ -3,11 +3,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/catalog.dart';
 import '../../data/models.dart';
+import '../../logic/details.dart';
 import '../../logic/quick.dart';
 import '../../state/providers.dart';
 import '../more/categories.dart';
 import '../theme.dart';
 import '../widgets/adaptive.dart';
+import 'item_chips.dart';
 
 /// The middle of the widget [context] belongs to, in screen coordinates.
 Offset centerOf(BuildContext context) {
@@ -15,59 +17,122 @@ Offset centerOf(BuildContext context) {
   return box.localToGlobal(box.size.center(Offset.zero));
 }
 
-/// Opens what [category] can be narrowed down to, such as Coffee inside Food,
-/// with a way to add another one.
-Future<Category?> pickSuboption(BuildContext context, Category category, {String? selected}) =>
-    openSheet<Category>(context, (_) => _Suboptions(category: category, selected: selected));
+/// What was chosen by holding a category: where the entry goes and what was
+/// bought.
+typedef Held = ({Category category, List<LineItem> items});
 
-class _Suboptions extends ConsumerWidget {
-  const _Suboptions({required this.category, this.selected});
+/// Opens what [category] can be narrowed down to, such as Coffee inside Food,
+/// and what can be bought there, both with a way to add another one.
+Future<Held?> pickSuboption(
+  BuildContext context,
+  Category category, {
+  String? selected,
+  List<LineItem> items = const [],
+  bool saves = false,
+}) => openSheet<Held>(context, (_) => _Suboptions(category: category, selected: selected, items: items, saves: saves));
+
+class _Suboptions extends ConsumerStatefulWidget {
+  const _Suboptions({required this.category, required this.items, required this.saves, this.selected});
 
   final Category category;
+  final List<LineItem> items;
   final String? selected;
 
+  /// Whether choosing saves the entry right away.
+  final bool saves;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final options = suboptions(ref.watch(categoriesProvider), category);
-    final top = ref.watch(categoryMapProvider)[category.parentId] ?? category;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-          child: Text(top.name, style: context.text.titleLarge),
-        ),
-        Flexible(
-          child: GridView.extent(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
-            maxCrossAxisExtent: 110,
-            mainAxisExtent: CategoryGrid.rowHeight,
-            children: [
-              for (final c in options)
-                CategoryTile(
-                  icon: iconFor(c.icon),
-                  label: c.name,
-                  color: Color(c.color),
-                  lit: true,
-                  selected: c.id == selected,
-                  delay: 0,
-                  onTap: (_) => Navigator.pop(context, c),
-                ),
-              CategoryTile(
-                icon: Icons.add_rounded,
-                label: 'New',
-                color: context.scheme.onSurfaceVariant,
-                lit: false,
-                selected: false,
-                delay: 0,
-                onTap: (_) => openCategoryForm(context, kind: top.kind, parentId: top.id),
-              ),
-            ],
+  ConsumerState<_Suboptions> createState() => _SuboptionsState();
+}
+
+class _SuboptionsState extends ConsumerState<_Suboptions> {
+  late List<LineItem> _items = widget.items;
+
+  // Kept as they were when the sheet opened, so nothing moves under a finger.
+  late final _choices = itemChoices(
+    widget.category,
+    ref.read(categoriesProvider),
+    ref.read(sortedTxnsProvider).take(recentForCategories),
+  );
+
+  void _done(Category c) => Navigator.pop(context, (category: c, items: _items));
+
+  @override
+  Widget build(BuildContext context) {
+    final options = suboptions(ref.watch(categoriesProvider), widget.category);
+    final top = ref.watch(categoryMapProvider)[widget.category.parentId] ?? widget.category;
+    final target = options.firstWhere((c) => c.id == widget.selected, orElse: () => widget.category);
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.82),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+            child: Text(top.name, style: context.text.titleLarge),
           ),
-        ),
-      ],
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.only(bottom: 20),
+              children: [
+                GridView.extent(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  maxCrossAxisExtent: 110,
+                  mainAxisExtent: CategoryGrid.rowHeight,
+                  children: [
+                    for (final c in options)
+                      CategoryTile(
+                        icon: iconFor(c.icon),
+                        label: c.name,
+                        color: Color(c.color),
+                        lit: true,
+                        selected: c.id == widget.selected,
+                        delay: 0,
+                        onTap: (_) => _done(c),
+                      ),
+                    CategoryTile(
+                      icon: Icons.add_rounded,
+                      label: 'New',
+                      color: context.scheme.onSurfaceVariant,
+                      lit: false,
+                      selected: false,
+                      delay: 0,
+                      onTap: (_) => openCategoryForm(context, kind: top.kind, parentId: top.id),
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Add details, if you like', style: context.text.titleSmall),
+                      const SizedBox(height: 10),
+                      ItemChips(choices: _choices, items: _items, onChanged: (items) => setState(() => _items = items)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Always here, so the chips stay put. Tapping a category above does the
+          // same, for that category.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: SizedBox(
+              height: 54,
+              child: FilledButton(
+                onPressed: () => _done(target),
+                child: Text('${widget.saves ? 'Save in' : 'Use'} ${target.name}'),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

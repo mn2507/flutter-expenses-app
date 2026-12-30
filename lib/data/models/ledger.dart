@@ -200,6 +200,9 @@ extension TxTypeLabel on TxType {
 }
 
 /// One line of a receipt.
+///
+/// An [amount] of zero means the price is not known, as when the user only
+/// picked what was bought.
 class LineItem {
   const LineItem({required this.name, required this.amount, this.quantity = 1});
 
@@ -275,8 +278,9 @@ class Txn implements Entity {
   final bool pending;
   final DateTime createdAt;
 
-  /// The display title: payee, else note, else [fallback].
-  String title(String fallback) => payee.isNotEmpty ? payee : (note.isNotEmpty ? note : fallback);
+  /// The display title: payee, else note, else what was bought, else [fallback].
+  String title(String fallback) =>
+      [payee, note, items.map((i) => i.name).join(', '), fallback].firstWhere((s) => s.isNotEmpty, orElse: () => '');
 
   Txn copyWith({
     String? id,
@@ -289,6 +293,7 @@ class Txn implements Entity {
     String? note,
     List<String>? tags,
     List<String>? attachmentIds,
+    List<LineItem>? items,
     String? recurringId,
     bool? pending,
     DateTime? createdAt,
@@ -307,7 +312,7 @@ class Txn implements Entity {
     note: note ?? this.note,
     tags: tags ?? this.tags,
     attachmentIds: attachmentIds ?? this.attachmentIds,
-    items: items,
+    items: items ?? this.items,
     recurringId: recurringId ?? this.recurringId,
     sharedExpenseId: sharedExpenseId,
     excludeFromReports: excludeFromReports,

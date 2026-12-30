@@ -1,6 +1,7 @@
 import 'package:expense_tracker/data/boot.dart';
 import 'package:expense_tracker/data/db.dart';
 import 'package:expense_tracker/data/models.dart';
+import 'package:expense_tracker/logic/details.dart';
 import 'package:expense_tracker/state/providers.dart';
 import 'package:expense_tracker/ui/app_keys.dart';
 import 'package:expense_tracker/ui/theme.dart';
@@ -138,6 +139,74 @@ void main() {
     final saved = app.read(transactionsProvider).single;
     expect((saved.type, saved.categoryId), (TxType.income, 'cat_salary_bonus'));
   });
+
+  testWidgets('what was bought is picked or typed while holding, and offered again next time', (tester) async {
+    final app = await openAddScreen(tester);
+
+    await tester.tap(find.text('5'));
+    await tester.pump();
+    await tester.longPress(find.text('Groceries'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Milk Powder'));
+    await tester.pump();
+    await tester.tap(find.text('Eggs'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Add'));
+    await tester.tap(find.text('Add').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'For example: butter'), 'Durian');
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save in Groceries'));
+    await settle(tester);
+
+    final saved = app.read(transactionsProvider).single;
+    expect(saved.categoryId, 'cat_groceries');
+    expect(saved.items.map((i) => (i.name, i.amount)), [('Milk Powder', 0), ('Eggs', 0), ('Durian', 0)]);
+    final again = itemChoices(
+      app.read(categoryMapProvider)['cat_groceries']!,
+      app.read(categoriesProvider),
+      app.read(transactionsProvider),
+    );
+    expect(again.take(4), ['Milk Powder', 'Eggs', 'Durian', 'Milk']);
+  });
+
+  for (final hasCard in [true, false]) {
+    testWidgets('paying a credit card ${hasCard ? 'kept here is a transfer' : 'not kept here is an expense'}', (
+      tester,
+    ) async {
+      final app = await openAddScreen(tester);
+      if (hasCard) {
+        await tester.runAsync(
+          () => app
+              .read(accountsProvider.notifier)
+              .upsert(
+                const Account(
+                  id: 'visa',
+                  name: 'Visa',
+                  type: AccountType.card,
+                  currency: 'USD',
+                  openingBalance: 0,
+                  color: 0xFF000000,
+                  icon: 'card',
+                ),
+              ),
+        );
+      }
+      await tester.tap(find.text('5'));
+      await tester.pump();
+      await tester.longPress(find.text('Bills'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Credit Card Payment'));
+      await tester.pumpAndSettle();
+      if (hasCard) await tester.tap(find.text('Save'));
+      await settle(tester);
+
+      final saved = app.read(transactionsProvider).single;
+      expect(saved.type, hasCard ? TxType.transfer : TxType.expense);
+      expect((saved.accountId, saved.toAccountId), ('acc', hasCard ? 'visa' : null));
+    });
+  }
 
   testWidgets('a subcategory can be added from where it is chosen', (tester) async {
     final app = await openAddScreen(tester);

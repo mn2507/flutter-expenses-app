@@ -16,6 +16,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -42,7 +43,8 @@ class QuickPadTest {
         val plain = { id: String, name: String -> """{"id":"$id","name":"$name","icon":57946,"color":-65536}""" }
         val category = { id: String, name: String -> plain(id, name).dropLast(1) + ""","subs":[]}""" }
         val food = plain("food", "Food").dropLast(1) +
-            ""","subs":[${plain("food", "Food")},${plain("cafe", "Coffee")},${plain("bar", "Bars")}]}"""
+            ""","subs":[${plain("food", "Food")},${plain("cafe", "Coffee")},${plain("bar", "Bars")}],
+              "items":["Durian","Lunch","Dinner"],"builtInItems":["Lunch","Dinner"]}"""
         val money = """{"decimals":$decimals,"prefix":"$","suffix":""}"""
         val json = """{"currency":"$currency","accountId":"acc","money":$money,"base":$money,"toBase":2.0,
             "hide":false,"day":"$day","today":1000,"month":5000,"monthEnd":"$monthEnd","moreIcon":57946,
@@ -113,9 +115,53 @@ class QuickPadTest {
         assertEquals(time, entry.getLong("time"))
         assertEquals("$26.00", pad.totals().first)
         assertTrue(show(narrow = true).tiles().isEmpty())
+        assertTrue(entry.itemNames().isEmpty())
 
         press("undo")
         assertTrue(inbox.isEmpty())
+    }
+
+    /** The items on offer, "New" included. */
+    private fun View.items(): List<String> =
+        if (findViewById<View>(R.id.pad_items).visibility != View.VISIBLE) emptyList()
+        else QuickPad.ITEM_ROWS.flatMap { findViewById<View>(it).texts() }
+
+    private fun JSONObject.itemNames() = getJSONArray("items").let { a -> List(a.length()) { a.getJSONObject(it).getString("name") } }
+
+    @Test
+    fun `items picked while a category is held are saved with it`() {
+        press("8", "hold:food")
+        assertEquals(listOf("Durian", "Lunch", "Dinner", "+  New"), show().items())
+        press("item:Durian", "item:Lunch", "item:Durian", "item:Dinner")
+        assertEquals("add?type=expense&amount=8&category=food&item=Lunch&item=Dinner", pad.moreItems)
+        press("cat:cafe")
+        assertEquals(listOf("Lunch", "Dinner"), inbox.single().itemNames())
+
+        press("8", "cat:food")
+        assertTrue(inbox.last().itemNames().isEmpty())
+    }
+
+    @Test
+    fun `items can be added to an entry just saved on a widget`() {
+        press("8", "cat:food")
+        assertTrue(show().items().isEmpty())
+        Thread.sleep(600)
+        press("item:Lunch", "sub:cafe", "item:Durian")
+
+        val entry = inbox.single()
+        assertEquals("cafe" to listOf("Lunch", "Durian"), entry.getString("categoryId") to entry.itemNames())
+        assertEquals("edit?id=" + entry.getString("id"), pad.moreItems)
+        assertTrue(show(narrow = true).tiles().isEmpty())
+
+        press("done")
+        assertTrue(show(narrow = true).items().isEmpty())
+        assertEquals(1, inbox.size)
+    }
+
+    @Test
+    fun `a locked phone offers only the items everyone gets`() {
+        press("8", "hold:food")
+        assertEquals(listOf("Lunch", "Dinner", "+  New"), show(discreet = true).items())
     }
 
     @Test
@@ -265,7 +311,9 @@ class QuickPadTest {
         assertEquals("Bus", place(1).texts().single())
 
         place(0).performLongClick()
+        panel.findViewById<ViewGroup>(R.id.pad_items_0).getChildAt(1).performClick()
         place(1).performClick()
+        assertEquals(listOf("Lunch"), inbox.single().itemNames())
         assertEquals("cafe", inbox.single().getString("categoryId"))
     }
 

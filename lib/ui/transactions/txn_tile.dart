@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
 import '../../data/models.dart';
+import '../../logic/details.dart';
 import '../../state/providers.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -33,8 +34,9 @@ class TxnLook {
   String get subtitle {
     if (isTransfer) return '${account?.name ?? '?'} → ${toAccount?.name ?? '?'}';
     final parts = <String>[
-      if (isDebtMove) txn.note else if (category != null && txn.payee.isNotEmpty) category!.name,
+      if (isDebtMove) txn.note else if (category != null && title != category!.name) category!.name,
       ?account?.name,
+      if (txn.items.isNotEmpty && (txn.payee.isNotEmpty || txn.note.isNotEmpty)) itemLine(txn.items),
     ];
     return parts.join(' · ');
   }
