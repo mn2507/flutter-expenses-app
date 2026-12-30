@@ -303,11 +303,25 @@ class AppDb {
       await _store(Stores.kv).delete(t);
       await _store(Stores.kv).record('device').put(t, {'id': deviceId});
     });
+    await compact();
   }
+
+  /// Rewrites the stored file without what was deleted, which otherwise stays
+  /// in it for a while.
+  Future<void> compact() => _db.compact();
+
+  Future<void> close() => _db.close();
 
   // Attachments (receipt photos).
 
+  /// Ids become file names, and can come from a backup file or another device.
+  /// Anything else could point at files outside the photos.
+  static final _fileId = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
+
+  static bool isFileId(String id) => _fileId.hasMatch(id);
+
   Future<void> writeFile(String id, Uint8List bytes) async {
+    if (!isFileId(id)) throw ArgumentError.value(id, 'id');
     if (inMemory) {
       _memoryFiles[id] = bytes;
     } else {
@@ -318,17 +332,21 @@ class AppDb {
   /// Fetches a photo that was added on another device.
   Future<Uint8List?> Function(String id)? fetchFile;
 
-  Future<Uint8List?> readLocalFile(String id) async => inMemory ? _memoryFiles[id] : platform.readAttachment(id);
+  Future<Uint8List?> readLocalFile(String id) async {
+    if (!isFileId(id)) return null;
+    return inMemory ? _memoryFiles[id] : platform.readAttachment(id);
+  }
 
   Future<Uint8List?> readFile(String id) async {
     final local = await readLocalFile(id);
-    if (local != null) return local;
+    if (local != null || !isFileId(id)) return local;
     final fetched = await fetchFile?.call(id);
     if (fetched != null) await writeFile(id, fetched);
     return fetched;
   }
 
   Future<void> deleteFile(String id) async {
+    if (!isFileId(id)) return;
     if (inMemory) {
       _memoryFiles.remove(id);
     } else {

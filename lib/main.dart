@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -10,10 +11,13 @@ import 'data/db.dart';
 import 'services/quick_entry.dart';
 import 'services/sync/sync.dart';
 import 'state/providers.dart';
+import 'ui/start_problem.dart';
 import 'ui/sync_tile.dart';
 
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
+  // Errors can quote entries, which do not belong in the device's log.
+  if (kReleaseMode) debugPrint = (_, {wrapWidth}) {};
 
   // Dates and numbers follow the device's language and region.
   final locale = binding.platformDispatcher.locale.toLanguageTag().replaceAll('-', '_');
@@ -25,8 +29,19 @@ Future<void> main() async {
     deviceTimeZone = (await FlutterTimezone.getLocalTimezone()).identifier;
   } catch (_) {}
 
-  final db = await AppDb.open();
-  final boot = await loadBoot(db);
+  await _start();
+}
+
+Future<void> _start() async {
+  final AppDb db;
+  final BootData boot;
+  try {
+    db = await AppDb.open();
+    boot = await loadBoot(db);
+  } catch (e) {
+    debugPrint('Could not open the entries: $e');
+    return runApp(const StartProblem(retry: _start));
+  }
   // Not awaited, so the first screen is not held up. A link that arrives
   // later still opens, because the home screen listens for it.
   QuickEntry.init();
