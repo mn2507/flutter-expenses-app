@@ -100,7 +100,12 @@ class TxnDetail extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
           children: [
-            Center(child: look.badge(context, size: 72)),
+            Center(
+              // Beside a list, the same badge is already on this page.
+              child: inPane
+                  ? look.badge(context, size: 72)
+                  : Hero(tag: txnHero(txn.id), child: look.badge(context, size: 72)),
+            ),
             const SizedBox(height: 14),
             Center(
               child: Text(look.title, style: context.text.titleLarge, textAlign: TextAlign.center),

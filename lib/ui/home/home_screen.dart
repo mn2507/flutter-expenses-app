@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -76,37 +77,38 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       for (final t in day.value) {
         if (t.type == TxType.expense && countsInReports(t)) spent += fx.txnBase(t, accounts);
       }
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: Row(
-                children: [
-                  Expanded(child: Text(friendlyDay(day.key), style: context.text.titleSmall)),
-                  if (spent > 0)
-                    MoneyText(
-                      spent,
-                      fx.base,
-                      style: context.text.labelLarge?.copyWith(color: context.scheme.onSurfaceVariant),
-                    ),
-                ],
+      return Arrive(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(friendlyDay(day.key), style: context.text.titleSmall)),
+                    if (spent > 0)
+                      MoneyText(
+                        spent,
+                        fx.base,
+                        style: context.text.labelLarge?.copyWith(color: context.scheme.onSurfaceVariant),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            Panel(
-              padding: const EdgeInsets.all(6),
-              child: Column(children: [for (final t in day.value) TxnTile(t, onTap: () => openTxn(context, t))]),
-            ),
-          ],
+              Panel(
+                padding: const EdgeInsets.all(6),
+                child: Column(children: [for (final t in day.value) TxnTile(t, onTap: () => openTxn(context, t))]),
+              ),
+            ],
+          ),
         ),
       );
     }
 
     final empty = all.isEmpty
         ? const EmptyState(
-            icon: Icons.add_rounded,
             title: 'Add your first expense',
             message: 'Tap Add, type the amount, then tap what it was for. That is all it takes.',
           )
@@ -130,34 +132,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           SliverToBoxAdapter(
             child: _Hero(month: month, txns: all, header: header),
           ),
-          SliverFadeTransition(
-            opacity: TabArrival.of(context),
-            sliver: SliverMainAxisGroup(
-              slivers: [
-                if (wide)
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(side, 6, side, 32),
-                    sliver: SliverCrossAxisGroup(
-                      slivers: [
-                        SliverConstrainedCrossAxis(
-                          maxExtent: 420,
-                          sliver: SliverList.list(children: [for (final w in summary) w]),
-                        ),
-                        const SliverConstrainedCrossAxis(maxExtent: 24, sliver: SliverToBoxAdapter()),
-                        SliverCrossAxisExpanded(flex: 1, sliver: list),
-                      ],
-                    ),
-                  )
-                else ...[
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(side, 6, side, 0),
-                    sliver: SliverList.list(children: [for (final w in summary) w]),
+          if (wide)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(side, 6, side, 32),
+              sliver: SliverCrossAxisGroup(
+                slivers: [
+                  SliverConstrainedCrossAxis(
+                    maxExtent: math.min(420, MediaQuery.sizeOf(context).width * 0.4),
+                    sliver: SliverList.list(children: [for (final w in summary) Arrive(child: w)]),
                   ),
-                  SliverPadding(padding: EdgeInsets.fromLTRB(side, 0, side, 16), sliver: list),
+                  const SliverConstrainedCrossAxis(maxExtent: 24, sliver: SliverToBoxAdapter()),
+                  SliverCrossAxisExpanded(flex: 1, sliver: list),
                 ],
-              ],
+              ),
+            )
+          else ...[
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(side, 6, side, 0),
+              sliver: SliverList.list(children: [for (final w in summary) Arrive(child: w)]),
             ),
-          ),
+            SliverPadding(padding: EdgeInsets.fromLTRB(side, 0, side, 16), sliver: list),
+          ],
         ],
       ),
     );
@@ -294,16 +289,21 @@ class _HeroState extends ConsumerState<_Hero> {
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final top = [all[today], previous.last, 1].reduce(math.max);
+        final size = isShort(context) ? 40.0 : 56.0;
+        // Early in the month the whale swims below what is written, so the
+        // water stays lower. Later there is room beside it to rise higher.
+        final room = Curves.easeInOut.transform(((today / (month.days - 1) - 0.55) / 0.3).clamp(0.0, 1.0));
+        final high = lerpDouble(seaLevelUnder(context, size + 62), 0.44, room)!;
         double xOf(int day) => (seaEdge + (width - seaEdge * 2) * day / (month.days - 1)) / width;
         List<double> water(List<int> totals, int last) =>
-            tide([for (final v in totals.take(last + 1)) 0.17 + 0.27 * v / top], (x) {
+            tide([for (final v in totals.take(last + 1)) 0.13 + (high - 0.13) * v / top], (x) {
               return (x * width - seaEdge) / (width - seaEdge * 2) * (month.days - 1);
             });
         return Sea(
           look: look,
           view: SeaView(
             front: water(all, today),
-            back: previous.last > 0 ? water(previous, previous.length - 1) : List.filled(SeaView.samples, 0.2),
+            back: previous.last > 0 ? water(previous, previous.length - 1) : List.filled(SeaView.samples, 0.16),
             whaleX: xOf(day),
           ),
           cheer: current ? all[today] : 0,
@@ -341,7 +341,7 @@ class _HeroState extends ConsumerState<_Hero> {
                           ],
                         ],
                       ),
-                      BigMoney(spent, fx.base, size: 56, color: look.ink),
+                      BigMoney(spent, fx.base, size: size, color: look.ink),
                       if (previous.last > 0 && !hidden)
                         Container(
                           padding: const EdgeInsets.only(top: 2),

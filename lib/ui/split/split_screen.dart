@@ -141,6 +141,7 @@ class _SplitLists extends ConsumerWidget {
     // Who owes me rides high on the water; who I owe lies low.
     final afloat = friends.take(wide ? 5 : 4).toList();
     final look = SeaLook.now(context);
+    final level = seaLevelUnder(context, 94);
 
     return Scaffold(
       body: ListView(
@@ -148,7 +149,7 @@ class _SplitLists extends ConsumerWidget {
         children: [
           Sea(
             look: look,
-            view: SeaView.flat(0.4, back: 0.45, whaleX: afloat.isEmpty ? 0.5 : 0.16, swell: 5),
+            view: SeaView.flat(level, back: level + 0.05, whaleX: afloat.isEmpty ? 0.5 : 0.16, swell: 5),
             floaters: [
               for (final (i, p) in afloat.indexed)
                 SeaFloater(

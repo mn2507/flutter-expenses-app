@@ -56,6 +56,9 @@ class TxnLook {
   };
 }
 
+/// The badge that moves from a row to the page about it.
+Object txnHero(String id) => ('txn', id);
+
 class TxnTile extends ConsumerWidget {
   const TxnTile(
     this.txn, {
@@ -109,7 +112,7 @@ class TxnTile extends ConsumerWidget {
                         ),
                         child: Icon(Icons.check_rounded, color: context.scheme.onPrimary),
                       )
-                    : KeyedSubtree(key: const ValueKey('badge'), child: look.badge(context)),
+                    : Hero(key: const ValueKey('badge'), tag: txnHero(txn.id), child: look.badge(context)),
               ),
               const SizedBox(width: 14),
               Expanded(

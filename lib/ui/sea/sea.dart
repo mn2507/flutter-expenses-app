@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/arrival.dart';
 import 'sea_look.dart';
 import 'whale.dart';
@@ -14,8 +15,19 @@ import 'whale.dart';
 /// moving between them reads as one sea.
 double seaHeightOf(BuildContext context) {
   final size = MediaQuery.sizeOf(context);
-  return ((size.height * 0.4).clamp(270.0, size.width < 600 ? 372.0 : 340.0) + MediaQuery.paddingOf(context).top)
-      .roundToDouble();
+  final height = isShort(context) ? 250.0 : (size.height * 0.4).clamp(300.0, size.width < 600 ? 372.0 : 340.0);
+  return (height + MediaQuery.paddingOf(context).top).roundToDouble();
+}
+
+double _whaleWidth(Size scene) => (scene.height * 0.26).clamp(66, scene.width < 600 ? 92 : 104);
+
+/// How high the water may stand, as a fraction of the scene, for the whale and
+/// its coin to stay clear of [text] pixels of writing above them.
+double seaLevelUnder(BuildContext context, double text) {
+  final height = seaHeightOf(context);
+  final top = MediaQuery.paddingOf(context).top + 54 + MediaQuery.textScalerOf(context).scale(text);
+  final whale = _whaleWidth(Size(MediaQuery.sizeOf(context).width, height)) * 0.82;
+  return ((height - top - whale) / height).clamp(0.17, 0.44);
 }
 
 /// Room for the whale at both ends of the water.
@@ -197,12 +209,19 @@ class _SeaState extends State<Sea> with SingleTickerProviderStateMixin {
   static SeaView? _lastView;
   static double _lastPhase = 0;
 
-  /// The water keeps going this long, and takes [_settle] to come to rest.
-  static const _lively = 5.0;
-  static const _settle = 3.0;
+  /// The water keeps going this long, and takes [_calm] to come to rest.
+  static const _lively = 3.5;
+  static const _calm = 2.5;
   static const _tossTime = 0.95;
 
   final _motion = _Motion();
+
+  /// Keep the sky, and the whole scene while it rests, as a finished picture.
+  /// Scrolling it or opening a page over it then costs next to nothing.
+  final _sky = SnapshotController(allowSnapshotting: true);
+  final _scene = SnapshotController();
+  _SkyPainter? _painted;
+
   late final _ticker = createTicker(_tick);
   Duration _before = Duration.zero;
   double _awake = 0;
@@ -241,6 +260,7 @@ class _SeaState extends State<Sea> with SingleTickerProviderStateMixin {
       _wake();
     }
     if (!current) _ticker.stop();
+    _settle();
   }
 
   @override
@@ -248,12 +268,22 @@ class _SeaState extends State<Sea> with SingleTickerProviderStateMixin {
     super.didUpdateWidget(old);
     if (widget.cheer > old.cheer) _tossWaiting = true;
     if (widget.view != old.view || _tossWaiting) _wake();
+    _settle();
+  }
+
+  /// Takes a picture of the scene if nothing in it moves.
+  void _settle() {
+    _scene
+      ..clear()
+      ..allowSnapshotting = !_ticker.isActive || _hold > 0;
   }
 
   @override
   void dispose() {
     _ticker.dispose();
     _motion.dispose();
+    _sky.dispose();
+    _scene.dispose();
     super.dispose();
   }
 
@@ -288,9 +318,10 @@ class _SeaState extends State<Sea> with SingleTickerProviderStateMixin {
       _hold -= dt;
       return;
     }
+    _scene.allowSnapshotting = false;
     _awake += dt;
     final m = _motion;
-    final speed = 1 - Curves.easeInOut.transform(((_awake - _lively) / _settle).clamp(0.0, 1.0));
+    final speed = 1 - Curves.easeInOut.transform(((_awake - _lively) / _calm).clamp(0.0, 1.0));
     m.phase += dt * speed;
 
     final before = m.view.whaleX;
@@ -298,8 +329,8 @@ class _SeaState extends State<Sea> with SingleTickerProviderStateMixin {
     final away = m.view._furthest(widget.view);
     if (away < 0.0005) m.view = widget.view;
     final pace = (m.view.whaleX - before) / math.max(dt, 0.001);
-    final face = pace < -0.06 ? -1.0 : 1.0;
-    m.facing += (face - m.facing) * (1 - math.exp(-dt * 11));
+    final face = pace < -0.2 ? -1.0 : 1.0;
+    m.facing += (face - m.facing) * (1 - math.exp(-dt * 16));
     m.arrival += (1 - m.arrival) * (1 - math.exp(-dt * 5));
 
     if (_tossWaiting && away < 0.02) {
@@ -317,6 +348,7 @@ class _SeaState extends State<Sea> with SingleTickerProviderStateMixin {
         ..facing = 1
         ..changed();
       _ticker.stop();
+      _settle();
     }
   }
 
@@ -330,6 +362,9 @@ class _SeaState extends State<Sea> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final look = widget.look;
     final colors = context.colors;
+    final sky = _SkyPainter(look, MediaQuery.paddingOf(context).top);
+    if (_painted?.shouldRepaint(sky) ?? true) _sky.clear();
+    _painted = sky;
     final under = widget.view.dive > 0.5;
     final ink = under ? Colors.white : look.ink;
     final height = seaHeightOf(context);
@@ -370,13 +405,15 @@ class _SeaState extends State<Sea> with SingleTickerProviderStateMixin {
                   // the page.
                   Positioned.fill(
                     bottom: 2,
-                    child: RepaintBoundary(
-                      child: CustomPaint(painter: _SkyPainter(look, MediaQuery.paddingOf(context).top)),
+                    child: SnapshotWidget(
+                      controller: _sky,
+                      child: CustomPaint(painter: sky),
                     ),
                   ),
                   Positioned.fill(
                     bottom: 2,
-                    child: RepaintBoundary(
+                    child: SnapshotWidget(
+                      controller: _scene,
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
@@ -417,7 +454,7 @@ class _SeaState extends State<Sea> with SingleTickerProviderStateMixin {
                           data: IconButtonThemeData(style: IconButton.styleFrom(foregroundColor: ink)),
                           child: DefaultTextStyle.merge(
                             style: TextStyle(color: ink),
-                            child: Arrive(child: widget.child),
+                            child: FadeTransition(opacity: TabArrival.of(context), child: widget.child),
                           ),
                         ),
                       ),
@@ -488,7 +525,7 @@ class _SkyPainter extends CustomPainter {
     }
     if (look.clouds > 0) {
       final paint = Paint()..color = Colors.white.withValues(alpha: look.clouds * 0.75);
-      for (final (x, y, w) in [(0.62, 0.36, 74.0), (0.93, 0.47, 56.0), if (size.width > 700) (0.42, 0.24, 84.0)]) {
+      for (final (x, y, w) in [(0.62, 0.36, 74.0), (0.93, 0.47, 56.0), if (size.width > 700) (0.36, 0.42, 84.0)]) {
         final at = Offset(x * size.width, y * size.height);
         RRect puff(double dx, double dy, double width, double height) => RRect.fromRectAndRadius(
           Rect.fromCenter(center: at + Offset(dx, dy), width: width, height: height),
@@ -511,20 +548,27 @@ class _SkyPainter extends CustomPainter {
       old.look.sky != look.sky || old.look.sunAt != look.sunAt || old.look.stars != look.stars;
 }
 
-Path _surface(Size size, double Function(double x, Size size) y, {bool closed = true}) {
-  final path = Path()..moveTo(0, y(0, size));
+typedef _Wave = double Function(double x, Size size);
+
+/// The line of a wave, or with [floor] the area from it down to there. Only
+/// what shows is filled: painting water over water costs time on every frame.
+Path _surface(Size size, _Wave y, {_Wave? floor}) {
   const step = 7.0;
-  for (var x = step; x < size.width + step; x += step) {
+  final end = size.width + step;
+  final path = Path()..moveTo(0, y(0, size));
+  for (var x = step; x < end; x += step) {
     path.lineTo(x, y(x, size));
   }
-  if (closed) {
-    path
-      ..lineTo(size.width + step, size.height)
-      ..lineTo(0, size.height)
-      ..close();
+  if (floor != null) {
+    for (var x = (end / step).floor() * step; x >= 0; x -= step) {
+      path.lineTo(x, floor(x, size));
+    }
+    path.close();
   }
   return path;
 }
+
+double _bottom(double x, Size size) => size.height;
 
 /// The water with the whale in it.
 class _WaterPainter extends CustomPainter {
@@ -539,9 +583,15 @@ class _WaterPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final m = motion;
     final rect = Offset.zero & size;
-    if (m.view.dive < 0.98) canvas.drawPath(_surface(size, m.backY), Paint()..color = look.far);
+    if (m.view.dive < 0.98) {
+      // Down to just below the front wave, which covers the seam.
+      canvas.drawPath(
+        _surface(size, m.backY, floor: (x, size) => math.max(m.backY(x, size), m.frontY(x, size) + 2)),
+        Paint()..color = look.far,
+      );
+    }
     canvas.drawPath(
-      _surface(size, m.frontY),
+      _surface(size, m.frontY, floor: _bottom),
       Paint()
         ..shader = LinearGradient(
           begin: Alignment(0, lerpDouble(0, -1, m.view.dive)!),
@@ -552,7 +602,7 @@ class _WaterPainter extends CustomPainter {
     // The wave behind stays readable where the water in front is higher.
     if (m.view.dive < 0.98) {
       canvas.drawPath(
-        _surface(size, m.backY, closed: false),
+        _surface(size, m.backY),
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2
@@ -572,7 +622,7 @@ class _WaterPainter extends CustomPainter {
       ..scale(m.facing.abs() < 0.08 ? 0.08 : m.facing, 1);
     paintWhale(
       canvas,
-      width: size.width < 600 ? 92 : 104,
+      width: _whaleWidth(size),
       body: look.whale,
       belly: look.belly,
       water: Color.lerp(look.water, Colors.white, 0.35)!,
@@ -637,21 +687,14 @@ class _SurfacePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final show = 1 - motion.view.dive;
     if (show < 0.02) return;
+    // Only as deep as anything floats.
     canvas
       ..drawPath(
-        _surface(size, motion.frontY),
-        Paint()
-          ..shader = LinearGradient(
-            colors: [
-              look.water.withValues(alpha: 0.5 * show),
-              look.deep.withValues(alpha: 0.5 * show),
-            ],
-            begin: Alignment.center,
-            end: Alignment.bottomCenter,
-          ).createShader(Offset.zero & size),
+        _surface(size, motion.frontY, floor: (x, size) => math.min(motion.frontY(x, size) + 44, size.height)),
+        Paint()..color = look.water.withValues(alpha: 0.5 * show),
       )
       ..drawPath(
-        _surface(size, motion.frontY, closed: false),
+        _surface(size, motion.frontY),
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.5
@@ -679,7 +722,8 @@ class _FloatDelegate extends FlowDelegate {
     final size = context.size;
     for (final (i, f) in floaters.indexed) {
       final x = f.x * size.width;
-      final late = (1 - motion.arrival) * (90 + i * 26);
+      // They come up from below the picture.
+      final late = (1 - motion.arrival) * (size.height * 0.6 + i * 26);
       final double y;
       var turn = 0.0;
       if (f.y case final down?) {
@@ -693,7 +737,6 @@ class _FloatDelegate extends FlowDelegate {
         transform: Matrix4.translationValues(x, y + late, 0)
           ..rotateZ(turn)
           ..translateByDouble(-f.size / 2, -f.size / 2, 0, 1),
-        opacity: motion.arrival.clamp(0.0, 1.0),
       );
     }
   }
