@@ -122,7 +122,7 @@ class RecurringTile extends ConsumerWidget {
     return Opacity(
       opacity: rule.active ? 1 : 0.55,
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         leading: look.badge(context),
         title: Text(look.title, style: const TextStyle(fontWeight: FontWeight.w600)),

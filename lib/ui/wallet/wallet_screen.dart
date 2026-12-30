@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,8 +10,11 @@ import '../more/accounts.dart';
 import '../more/budgets.dart';
 import '../more/goals.dart';
 import '../more/recurring.dart';
+import '../sea/sea.dart';
+import '../sea/sea_look.dart';
 import '../theme.dart';
 import '../widgets/adaptive.dart';
+import '../widgets/arrival.dart';
 import '../widgets/common.dart';
 
 /// The Wallet tab: what there is, and the plans for it. A plan that is not in
@@ -143,36 +148,95 @@ class WalletScreen extends ConsumerWidget {
         ),
     ];
 
+    // The fullest accounts float by as bubbles, larger the more is in them.
+    final full = [
+      for (final a in accounts)
+        if ((balances[a.id] ?? 0) > 0) (a, fx.convert(balances[a.id]!, a.currency, fx.base)),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    const places = [Offset(0.8, 0.57), Offset(0.56, 0.68), Offset(0.92, 0.79), Offset(0.7, 0.83), Offset(0.42, 0.82)];
+
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 28),
+        children: [
+          Sea(
+            look: SeaLook.now(context),
+            view: SeaView.flat(1.12, whaleX: 0.2, whaleY: 0.72, dive: 1),
+            floaters: [
+              for (final (i, (a, value)) in full.take(places.length).indexed)
+                SeaFloater(
+                  x: places[i].dx,
+                  y: places[i].dy,
+                  size: 34 + 38 * math.sqrt(value / full.first.$2),
+                  child: _Bubble(icon: iconFor(a.icon), color: Color(a.color)),
+                ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('You have', style: context.text.titleSmall?.copyWith(color: muted)),
+                  SizedBox(
+                    height: 48,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('Wallet', style: context.text.titleLarge?.copyWith(color: Colors.white)),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'You have',
+                    style: context.text.titleSmall?.copyWith(color: Colors.white.withValues(alpha: 0.8)),
+                  ),
                   const SizedBox(height: 4),
-                  BigMoney(ref.watch(netWorthProvider), fx.base, size: 48),
+                  BigMoney(ref.watch(netWorthProvider), fx.base, size: 52, color: Colors.white),
                   // The first account is made without asking what is in it.
                   if (accounts.length == 1 && accounts.first.openingBalance == 0)
                     TextButton(
-                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: Colors.white),
                       onPressed: () => openAccountForm(context, existing: accounts.first),
                       child: const Text('Not right? Set what you have now'),
                     ),
                 ],
               ),
             ),
-            ColumnsLayout(gap: 24, maxColumns: 2, children: sections),
-          ],
-        ),
+          ),
+          Arrive(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+              child: ColumnsLayout(gap: 24, maxColumns: 2, children: sections),
+            ),
+          ),
+        ],
       ),
     );
   }
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.icon, required this.color});
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final size = constraints.maxWidth;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            center: const Alignment(-0.35, -0.45),
+            radius: 0.95,
+            colors: [Color.lerp(color, Colors.white, 0.45)!, color],
+          ),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.55), width: 1.5),
+        ),
+        child: Icon(icon, size: size * 0.44, color: Colors.white),
+      );
+    },
+  );
 }
 
 /// An invitation to start using a plan.

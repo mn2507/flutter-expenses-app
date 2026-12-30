@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/catalog.dart';
 import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../data/models.dart';
@@ -10,14 +13,16 @@ import '../../state/providers.dart';
 import '../more/budgets.dart';
 import '../more/recurring.dart';
 import '../reports/reports_screen.dart';
+import '../sea/sea.dart';
+import '../sea/sea_look.dart';
 import '../settings/settings_screen.dart';
 import '../theme.dart';
 import '../transactions/transactions_screen.dart';
 import '../transactions/txn_detail.dart';
 import '../transactions/txn_tile.dart';
 import '../widgets/adaptive.dart';
+import '../widgets/arrival.dart';
 import '../widgets/common.dart';
-import 'month_pace.dart';
 
 /// The Home tab: one month, from the total at the top to every entry below.
 class HomeScreen extends ConsumerStatefulWidget {
@@ -63,11 +68,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ? null
           : () => setState(() => _anchor = shiftAnchor(Period.month, month.start, 1)),
     );
-    final summary = [
-      _Spent(month: month, txns: all),
-      if (month.contains(DateTime.now())) const _HeadsUp(),
-      _WhereItWent(month: month, txns: txns),
-    ];
+    final summary = [if (month.contains(DateTime.now())) const _HeadsUp(), _WhereItWent(month: month, txns: txns)];
 
     Widget timeline(BuildContext context, int i) {
       final day = dayCards[i];
@@ -118,47 +119,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           );
 
-    if (hasTwoPanes(context)) {
-      return Scaffold(
-        body: SafeArea(
-          child: TwoPane(
-            listWidth: 460,
-            list: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-              children: [header, for (final w in summary) w],
-            ),
-            detail: dayCards.isEmpty
-                ? Center(child: empty)
-                : ContentWidth(
-                    child: ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
-                      itemCount: dayCards.length,
-                      itemBuilder: timeline,
-                    ),
-                  ),
-          ),
-        ),
-      );
-    }
+    final wide = hasTwoPanes(context);
+    final side = wide ? 24.0 : 16.0;
+    final list = dayCards.isEmpty
+        ? SliverToBoxAdapter(child: empty)
+        : SliverList.builder(itemCount: dayCards.length, itemBuilder: timeline);
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: ContentWidth(
-          child: CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                sliver: SliverList.list(children: [header, for (final w in summary) w]),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                sliver: dayCards.isEmpty
-                    ? SliverToBoxAdapter(child: empty)
-                    : SliverList.builder(itemCount: dayCards.length, itemBuilder: timeline),
-              ),
-            ],
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: _Hero(month: month, txns: all, header: header),
           ),
-        ),
+          SliverFadeTransition(
+            opacity: TabArrival.of(context),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                if (wide)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(side, 6, side, 32),
+                    sliver: SliverCrossAxisGroup(
+                      slivers: [
+                        SliverConstrainedCrossAxis(
+                          maxExtent: 420,
+                          sliver: SliverList.list(children: [for (final w in summary) w]),
+                        ),
+                        const SliverConstrainedCrossAxis(maxExtent: 24, sliver: SliverToBoxAdapter()),
+                        SliverCrossAxisExpanded(flex: 1, sliver: list),
+                      ],
+                    ),
+                  )
+                else ...[
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(side, 6, side, 0),
+                    sliver: SliverList.list(children: [for (final w in summary) w]),
+                  ),
+                  SliverPadding(padding: EdgeInsets.fromLTRB(side, 0, side, 16), sliver: list),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -176,32 +176,39 @@ class _Header extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final muted = context.scheme.onSurfaceVariant;
     return Row(
       children: [
-        IconButton(
-          tooltip: 'Previous month',
-          visualDensity: VisualDensity.compact,
-          icon: Icon(Icons.chevron_left_rounded, color: muted),
-          onPressed: onPrevious,
-        ),
-        Flexible(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            child: FittedBox(
-              key: ValueKey(label),
-              fit: BoxFit.scaleDown,
-              child: Text(label, style: context.text.titleLarge),
-            ),
+        Expanded(
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'Previous month',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.chevron_left_rounded),
+                onPressed: onPrevious,
+              ),
+              Flexible(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 200),
+                  child: FittedBox(
+                    key: ValueKey(label),
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      style: context.text.titleLarge?.copyWith(color: DefaultTextStyle.of(context).style.color),
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Next month',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.chevron_right_rounded, color: onNext == null ? Colors.transparent : null),
+                onPressed: onNext,
+              ),
+            ],
           ),
         ),
-        IconButton(
-          tooltip: 'Next month',
-          visualDensity: VisualDensity.compact,
-          icon: Icon(Icons.chevron_right_rounded, color: onNext == null ? Colors.transparent : muted),
-          onPressed: onNext,
-        ),
-        const Spacer(),
         IconButton(
           tooltip: 'Search everything',
           icon: const Icon(Icons.search_rounded),
@@ -223,20 +230,33 @@ class _Header extends ConsumerWidget {
   }
 }
 
-/// What was spent, how that compares with the month before at the same point,
-/// and the line that shows it.
-class _Spent extends ConsumerWidget {
-  const _Spent({required this.month, required this.txns});
+/// What was spent, over a sea that rose with it through the month. The whale
+/// swims at today; the wave behind is the month before. A finger on the water
+/// goes back to any day.
+class _Hero extends ConsumerStatefulWidget {
+  const _Hero({required this.month, required this.txns, required this.header});
 
   final DateRange month;
   final List<Txn> txns;
+  final Widget header;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Hero> createState() => _HeroState();
+}
+
+class _HeroState extends ConsumerState<_Hero> {
+  /// The day under the finger, counted from the start of the month.
+  int? _day;
+
+  @override
+  Widget build(BuildContext context) {
+    final month = widget.month;
+    final txns = widget.txns;
     final settings = ref.watch(settingsProvider);
     final fx = ref.watch(fxProvider);
     final accounts = ref.watch(accountMapProvider);
-    final muted = context.scheme.onSurfaceVariant;
+    final look = SeaLook.now(context);
+    final quiet = look.ink.withValues(alpha: 0.74);
     final now = DateTime.now();
     final current = month.contains(now);
     final before = rangeFor(
@@ -258,61 +278,91 @@ class _Spent extends ConsumerWidget {
 
     final all = running(month);
     final previous = running(before);
-    final soFar = current ? all.sublist(0, DateRange(month.start, dayOf(now)).days + 1) : all;
-    final spent = soFar.last;
+    final today = current ? DateRange(month.start, dayOf(now)).days : month.days - 1;
+    final day = (_day ?? today).clamp(0, today);
+    final spent = all[day];
     final income = totalsFor(txns, month, fx, accounts).income;
-    final sameDay = current ? previous[(soFar.length - 1).clamp(0, previous.length - 1)] : previous.last;
+    final sameDay = current || day < today ? previous[day.clamp(0, previous.length - 1)] : previous.last;
     final diff = spent - sameDay;
     final beforeName = periodLabel(Period.month, before);
     final hidden = settings.hideAmounts;
+    final scrubbing = _day != null;
+    final date = DateTime(month.start.year, month.start.month, month.start.day + day);
+    final label = context.text.titleSmall?.copyWith(color: quiet);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 12, 8, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text('Spent', style: context.text.titleSmall?.copyWith(color: muted)),
-              IconButton(
-                tooltip: hidden ? 'Show amounts' : 'Hide amounts',
-                visualDensity: VisualDensity.compact,
-                iconSize: 18,
-                color: muted,
-                icon: Icon(hidden ? Icons.visibility_off_rounded : Icons.visibility_rounded),
-                onPressed: () =>
-                    ref.read(settingsProvider.notifier).change((s) => s.copyWith(hideAmounts: !s.hideAmounts)),
-              ),
-              const Spacer(),
-              if (income > 0) ...[
-                Text('Came in ', style: context.text.bodyMedium?.copyWith(color: muted)),
-                MoneyText(income, fx.base, style: context.text.labelLarge, color: context.colors.income),
-              ],
-            ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final top = [all[today], previous.last, 1].reduce(math.max);
+        double xOf(int day) => (seaEdge + (width - seaEdge * 2) * day / (month.days - 1)) / width;
+        List<double> water(List<int> totals, int last) =>
+            tide([for (final v in totals.take(last + 1)) 0.17 + 0.27 * v / top], (x) {
+              return (x * width - seaEdge) / (width - seaEdge * 2) * (month.days - 1);
+            });
+        return Sea(
+          look: look,
+          view: SeaView(
+            front: water(all, today),
+            back: previous.last > 0 ? water(previous, previous.length - 1) : List.filled(SeaView.samples, 0.2),
+            whaleX: xOf(day),
           ),
-          BigMoney(spent, fx.base, size: 56),
-          if (previous.last > 0 && !hidden)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                diff == 0
-                    ? 'The same as $beforeName'
-                    : '${formatMoney(diff.abs(), fx.base)} ${diff < 0 ? 'less' : 'more'} than '
-                          '${current ? 'this time in ' : ''}$beforeName',
-                style: context.text.bodyMedium?.copyWith(color: muted),
-              ),
+          cheer: current ? all[today] : 0,
+          label: 'Spending through the month. Opens insights.',
+          onTap: () => openPage<void>(context, ReportsScreen(anchor: month.start)),
+          onScrub: (x) => setState(() => _day = x == null ? null : (x * (month.days - 1)).round().clamp(0, today)),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(width < 600 ? 8 : 16, 6, 8, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                widget.header,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(scrubbing ? 'Spent by ${friendlyDay(date)}' : 'Spent', style: label),
+                          IconButton(
+                            tooltip: hidden ? 'Show amounts' : 'Hide amounts',
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 18,
+                            color: quiet,
+                            icon: Icon(hidden ? Icons.visibility_off_rounded : Icons.visibility_rounded),
+                            onPressed: () => ref
+                                .read(settingsProvider.notifier)
+                                .change((s) => s.copyWith(hideAmounts: !s.hideAmounts)),
+                          ),
+                          const Spacer(),
+                          if (income > 0) ...[
+                            Text('Came in ', style: context.text.bodyMedium?.copyWith(color: quiet)),
+                            MoneyText(income, fx.base, style: context.text.labelLarge, color: look.ink),
+                          ],
+                        ],
+                      ),
+                      BigMoney(spent, fx.base, size: 56, color: look.ink),
+                      if (previous.last > 0 && !hidden)
+                        Container(
+                          padding: const EdgeInsets.only(top: 2),
+                          // Leaves room for the whale.
+                          constraints: BoxConstraints(maxWidth: width < 600 ? width * 0.68 : width),
+                          child: Text(
+                            diff == 0
+                                ? 'The same as $beforeName'
+                                : '${formatMoney(diff.abs(), fx.base)} ${diff < 0 ? 'less' : 'more'} than '
+                                      '${current || day < today ? 'this time in ' : ''}$beforeName',
+                            style: context.text.bodyMedium?.copyWith(color: quiet),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          if (spent > 0 || previous.last > 0) ...[
-            const SizedBox(height: 14),
-            MonthPace(
-              key: ValueKey(month.start),
-              values: soFar,
-              before: previous.last > 0 ? previous : const [],
-              onTap: () => openPage<void>(context, ReportsScreen(anchor: month.start)),
-            ),
-          ],
-        ],
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -367,7 +417,6 @@ class _WhereItWent extends ConsumerWidget {
     ).entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value));
     if (rows.isEmpty) return const SizedBox.shrink();
     final muted = context.scheme.onSurfaceVariant;
-    Color colorOf(String? id) => Color(categories[id]?.color ?? 0xFF94A3B8);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 22),
@@ -382,44 +431,15 @@ class _WhereItWent extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 14),
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: 1),
-              duration: const Duration(milliseconds: 700),
-              curve: Curves.easeOutCubic,
-              builder: (context, t, child) => Align(
-                alignment: Alignment.centerLeft,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Align(alignment: Alignment.centerLeft, widthFactor: t, child: child),
-                ),
-              ),
-              child: SizedBox(
-                height: 16,
-                child: Row(
-                  children: [
-                    for (final (i, e) in rows.indexed) ...[
-                      if (i > 0) const SizedBox(width: 2),
-                      Expanded(
-                        flex: e.value,
-                        child: ColoredBox(color: colorOf(e.key), child: const SizedBox.expand()),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+            _Band([for (final e in rows) (categories[e.key], e.value)]),
             const SizedBox(height: 8),
             for (final e in rows.take(3))
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Row(
                   children: [
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(color: colorOf(e.key), borderRadius: BorderRadius.circular(3)),
-                    ),
-                    const SizedBox(width: 10),
+                    CategoryBadge(categories[e.key], size: 30),
+                    const SizedBox(width: 12),
                     Expanded(child: Text(categories[e.key]?.name ?? 'No category', style: context.text.bodyMedium)),
                     MoneyText(e.value, fx.base, style: context.text.labelLarge),
                   ],
@@ -427,6 +447,63 @@ class _WhereItWent extends ConsumerWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A band divided by category. The parts grow in one after the other, and
+/// those with room for it carry their icon.
+class _Band extends StatelessWidget {
+  const _Band(this.parts);
+
+  final List<(Category?, int)> parts;
+
+  @override
+  Widget build(BuildContext context) {
+    const gap = 3.0;
+    final total = parts.fold(0, (sum, p) => sum + p.$2);
+    return SizedBox(
+      height: 46,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final room = constraints.maxWidth - gap * (parts.length - 1);
+          return TweenAnimationBuilder<double>(
+            tween: Tween(begin: MediaQuery.disableAnimationsOf(context) ? 1 : 0, end: 1),
+            duration: const Duration(milliseconds: 900),
+            builder: (context, t, _) => Row(
+              children: [
+                for (final (i, (category, value)) in parts.indexed) ...[
+                  if (i > 0) const SizedBox(width: gap),
+                  () {
+                    final width = room * value / total;
+                    final color = Color(category?.color ?? 0xFF94A3B8);
+                    final start = 0.5 * i / parts.length;
+                    final grown = Curves.easeOutBack.transform(((t - start) / 0.5).clamp(0.0, 1.0));
+                    return SizedBox(
+                      width: width,
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        heightFactor: 1,
+                        child: Container(
+                          height: 42 * grown,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: color,
+                            borderRadius: BorderRadius.circular(math.min(12, width / 2)),
+                          ),
+                          child: width > 34 && grown > 0.7
+                              ? Icon(iconFor(category?.icon), size: 20, color: inkOn(color))
+                              : null,
+                        ),
+                      ),
+                    );
+                  }(),
+                ],
+              ],
+            ),
+          );
+        },
       ),
     );
   }
