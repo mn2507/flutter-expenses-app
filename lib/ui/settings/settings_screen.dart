@@ -83,7 +83,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await _run(() async {
       final bytes = await ref.read(backupProvider).exportJson(password: password);
       final saved = await saveBytes('whalespend-backup-$_stamp.json', 'application/json', bytes);
-      if (saved) toast('Backup saved');
+      if (!saved) return;
+      await _change((s) => s.copyWith(lastBackupAt: DateTime.now()));
+      toast('Backup saved');
     });
   }
 

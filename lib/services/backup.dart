@@ -113,7 +113,6 @@ class Backup {
       },
       'files': files,
     };
-    await ref.read(settingsProvider.notifier).change((s) => s.copyWith(lastBackupAt: DateTime.now()));
     final bytes = utf8.encode(jsonEncode(doc));
     return password.isEmpty ? bytes : await compute(_protect, (bytes, password));
   }
