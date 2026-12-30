@@ -361,6 +361,35 @@ void main() {
     expect(phone.read(categoriesProvider), isNotEmpty);
   });
 
+  test('erasing everything also empties Google Drive, once it can be reached', () async {
+    final phone = await device(google);
+    await phone.startHere('MYR');
+    await phone.read(dbProvider).writeFile('p1', Uint8List.fromList([1, 2, 3]));
+    await phone.add(expense('a', 5, photos: ['p1']));
+    await phone.sync.signIn();
+    final web = await device(google);
+    await web.sync.signIn();
+    expect(google.files, hasLength(3));
+
+    google.online = false;
+    await web.read(backupProvider).eraseAll();
+    await web.sync.sync();
+    google.online = true;
+    // After a restart of the app too.
+    final db = web.read(dbProvider);
+    web.dispose();
+    final again = await device(google, db: db);
+    await again.sync.start();
+    expect(google.files.values.map((f) => f.name), ['device-${db.deviceId}']);
+
+    // A change made elsewhere in the meantime is not lost.
+    await phone.add(expense('b', 6));
+    await phone.sync.sync();
+    await again.sync.sync();
+    expect((phone.txns.keys.single, again.txns.keys.single), ('b', 'b'));
+    expect(google.files.values.where((f) => f.name.startsWith('receipt-')), isEmpty);
+  });
+
   test('asks to sign in again when Google ends the access, and refuses another account', () async {
     final phone = await device(google);
     await phone.startHere('MYR');

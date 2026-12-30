@@ -56,6 +56,17 @@ abstract final class Reminders {
   // re-created on every app start, so it follows daylight-saving changes.
   static tz.TZDateTime _at(DateTime local) => tz.TZDateTime.from(local, tz.UTC);
 
+  /// Takes away every reminder, also those already showing.
+  static Future<void> clear() async {
+    if (!supported) return;
+    try {
+      await _init();
+      await _plugin.cancelAll();
+    } catch (e) {
+      debugPrint('Could not clear the reminders: $e');
+    }
+  }
+
   /// Replaces every scheduled reminder with what the settings and repeating
   /// transactions call for now.
   static Future<void> sync(AppSettings settings, List<Recurring> rules) async {

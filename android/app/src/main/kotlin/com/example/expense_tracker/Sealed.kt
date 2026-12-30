@@ -1,5 +1,7 @@
 package com.example.expense_tracker
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -15,6 +17,56 @@ interface Sealer {
 
     /** The text, or null when the key it was sealed with is gone for good. Throws when it can't be read just now. */
     fun open(sealed: String): String?
+}
+
+/** Texts kept outside the app's database for the widgets, encrypted as the entries are in the app. */
+class SealedPrefs(private val prefs: (Context) -> SharedPreferences) {
+    /** What was last read or written, sealed and open, as the widgets ask for it at every tap. */
+    private val known = mutableMapOf<String, Pair<String, String>>()
+
+    // Older versions did not encrypt it.
+    private fun isPlain(kept: String) = kept.startsWith("{") || kept.startsWith("[")
+
+    @Synchronized
+    fun read(context: Context, key: String): String? {
+        val kept = prefs(context).getString(key, null) ?: return null
+        if (isPlain(kept)) return kept
+        known[key]?.let { (sealed, text) -> if (sealed == kept) return text }
+        return sealer.open(kept)?.also { known[key] = kept to it }
+    }
+
+    @Synchronized
+    fun write(context: Context, key: String, text: String) {
+        val kept = sealer.seal(text)
+        prefs(context).edit().putString(key, kept).commit()
+        known[key] = kept to text
+    }
+
+    /** Encrypts what an older version left here, and removes all but [only], if given. */
+    @Synchronized
+    fun tidy(context: Context, only: Set<String>? = null) {
+        for ((key, kept) in prefs(context).all) {
+            if (only != null && key !in only) prefs(context).edit().remove(key).commit()
+            else if (kept is String && isPlain(kept)) write(context, key, kept)
+        }
+    }
+
+    @Synchronized
+    fun remove(context: Context, key: String) {
+        prefs(context).edit().remove(key).commit()
+        known.remove(key)
+    }
+
+    @Synchronized
+    fun clear(context: Context) {
+        prefs(context).edit().clear().commit()
+        known.clear()
+    }
+
+    companion object {
+        /** Replaced in tests, which have no Android Keystore. */
+        var sealer: Sealer = KeystoreSealer
+    }
 }
 
 /** Seals with a key that never leaves the phone's secure hardware. */

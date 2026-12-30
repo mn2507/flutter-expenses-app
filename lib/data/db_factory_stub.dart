@@ -9,3 +9,5 @@ Future<void> writeAttachment(String id, Uint8List bytes) => throw UnsupportedErr
 Future<Uint8List?> readAttachment(String id) => throw UnsupportedError('No file storage on this platform');
 
 Future<void> removeAttachment(String id) => throw UnsupportedError('No file storage on this platform');
+
+Future<void> keepAttachments(Set<String> ids) => throw UnsupportedError('No file storage on this platform');

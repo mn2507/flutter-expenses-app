@@ -35,30 +35,12 @@ import org.json.JSONObject
  * Until then they are kept encrypted, as they are in the app.
  */
 object QuickInbox {
-    private fun prefs(context: Context) = context.getSharedPreferences("quick_inbox", Context.MODE_PRIVATE)
-
-    /** Replaced in tests, which have no Android Keystore. */
-    var sealer: Sealer = KeystoreSealer
-
-    /** What was last read or written, as the widgets ask for it at every tap. */
-    private var known: Pair<String, String>? = null
+    private val prefs = SealedPrefs { it.getSharedPreferences("quick_inbox", Context.MODE_PRIVATE) }
 
     @Synchronized
-    fun read(context: Context): JSONArray {
-        val kept = prefs(context).getString("ops", null) ?: return JSONArray()
-        // Versions before 1.8.0 did not encrypt it.
-        if (kept.startsWith("[")) return JSONArray(kept)
-        val text = known?.takeIf { it.first == kept }?.second ?: sealer.open(kept) ?: return JSONArray()
-        known = kept to text
-        return JSONArray(text)
-    }
+    fun read(context: Context): JSONArray = prefs.read(context, "ops")?.let(::JSONArray) ?: JSONArray()
 
-    private fun write(context: Context, ops: JSONArray) {
-        val text = ops.toString()
-        val kept = sealer.seal(text)
-        prefs(context).edit().putString("ops", kept).commit()
-        known = kept to text
-    }
+    private fun write(context: Context, ops: JSONArray) = prefs.write(context, "ops", ops.toString())
 
     @Synchronized
     fun append(context: Context, op: JSONObject) {
@@ -75,11 +57,40 @@ object QuickInbox {
         write(context, rest)
     }
 
+    @Synchronized
+    fun forget(context: Context) = prefs.clear(context)
+
     /** The entries still waiting, without the ones that were undone. */
     fun waiting(context: Context): List<JSONObject> {
         val ops = read(context).objects()
         val undone = ops.filter { it.getString("op") == "undo" }.map { it.getString("id") }.toSet()
         return ops.filter { it.getString("op") == "add" && it.getString("id") !in undone }
+    }
+}
+
+/** What the app gives the widgets and [MoneyAlerts] to work with, see QuickEntry.updateWidgets. */
+object WidgetData {
+    private val prefs = SealedPrefs(HomeWidgetPlugin::getData)
+
+    /** Null too when the phone can't read it just now. The widget then asks to open the app, which sends it again. */
+    fun read(context: Context, key: String): JSONObject? = runCatching { prefs.read(context, key) }.getOrNull()?.let(::JSONObject)
+
+    fun update(context: Context, pad: String, alerts: String) {
+        val hidden = MoneyAlerts.hides(context)
+        prefs.write(context, "pad", pad)
+        prefs.write(context, "alerts", alerts)
+        prefs.tidy(context, only = setOf("pad", "alerts"))
+        QuickPad.states.tidy(context)
+        // Offers made before this was turned on still say how much and where.
+        if (!hidden && MoneyAlerts.hides(context)) MoneyAlerts.dismiss(context)
+    }
+
+    /** Leaves nothing for whoever logs in next. */
+    fun forget(context: Context) {
+        MoneyAlerts.choose(context, emptySet())
+        prefs.clear(context)
+        QuickPad.states.clear(context)
+        QuickInbox.forget(context)
     }
 }
 
@@ -107,9 +118,8 @@ internal class Money(json: JSONObject) {
  * a widget's id, or the panel) so that it survives the process being stopped.
  */
 class QuickPad(private val context: Context, private val surface: String) {
-    private val prefs = context.getSharedPreferences("quick_pad", Context.MODE_PRIVATE)
-    private val config = HomeWidgetPlugin.getData(context).getString("pad", null)?.let(::JSONObject)
-    private val state = JSONObject(prefs.getString(surface, null) ?: "{}")
+    private val config = WidgetData.read(context, "pad")
+    private val state = JSONObject(runCatching { states.read(context, surface) }.getOrNull() ?: "{}")
 
     /** False until the app has been opened once. */
     val ready get() = config != null
@@ -135,6 +145,9 @@ class QuickPad(private val context: Context, private val surface: String) {
 
     private val categories get() = config?.optJSONArray(if (income) "income" else "expense").objects()
     private val repeats get() = config?.optJSONArray(if (income) "incomeRepeats" else "repeats").objects()
+
+    /** The purchases made most often. */
+    val usual get() = config?.optJSONArray("repeats").objects()
     private val allRepeats get() = listOf("repeats", "incomeRepeats").flatMap { config?.optJSONArray(it).objects() }
 
     /** The category that is open, showing what is inside it in place of all categories. */
@@ -320,9 +333,10 @@ class QuickPad(private val context: Context, private val surface: String) {
             .put("source", entry.optString("source")))
     }
 
-    private fun store() = prefs.edit().putString(surface, state.toString()).apply()
+    // Losing a digit is better than stopping the app.
+    private fun store() { runCatching { states.write(context, surface, state.toString()) } }
 
-    fun forget() = prefs.edit().remove(surface).apply()
+    fun forget() = states.remove(context, surface)
 
     /** Today's and this month's spending: what the app last knew, plus what is still waiting for it. */
     fun totals(discreet: Boolean = false): Pair<String, String> {
@@ -494,6 +508,9 @@ class QuickPad(private val context: Context, private val surface: String) {
     }
 
     companion object {
+        /** What is typed, and what was just saved, on each surface. */
+        internal val states = SealedPrefs { it.getSharedPreferences("quick_pad", Context.MODE_PRIVATE) }
+
         const val COLUMNS = 5
         const val LAST = 2 * COLUMNS - 1
         const val SAVED_MS = 6000L

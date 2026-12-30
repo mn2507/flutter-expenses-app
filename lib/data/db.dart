@@ -345,6 +345,15 @@ class AppDb {
     return fetched;
   }
 
+  /// Deletes every photo on this device but those in [ids].
+  Future<void> keepFiles(Set<String> ids) async {
+    if (inMemory) {
+      _memoryFiles.removeWhere((id, _) => !ids.contains(id));
+    } else {
+      await platform.keepAttachments(ids);
+    }
+  }
+
   Future<void> deleteFile(String id) async {
     if (!isFileId(id)) return;
     if (inMemory) {

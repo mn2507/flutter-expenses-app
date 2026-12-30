@@ -38,9 +38,9 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
             // On the lock screen anyone can read it.
             val discreet = appWidgetManager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY) ==
                 AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD
-            val slim = views(context, widgetData, pad, id, slim = true, discreet = discreet)
-            val buttons = views(context, widgetData, pad, id, discreet = discreet)
-            val full = views(context, widgetData, pad, id, repeats = !discreet, discreet = discreet)
+            val slim = views(context, pad, id, slim = true, discreet = discreet)
+            val buttons = views(context, pad, id, discreet = discreet)
+            val full = views(context, pad, id, repeats = !discreet, discreet = discreet)
             val keys = pad.views(
                 click = { QuickPadReceiver.tap(context, id, it) },
                 open = { link(context, "expensetracker://$it") },
@@ -89,7 +89,6 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
     /** [slim] is for a widget one row tall: the totals in one line, and buttons without names. */
     private fun views(
         context: Context,
-        widgetData: SharedPreferences,
         pad: QuickPad,
         id: Int,
         slim: Boolean = false,
@@ -127,22 +126,17 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
             setOnClickPendingIntent(R.id.widget_scan, link(context, "expensetracker://scan"))
             setOnClickPendingIntent(R.id.widget_split, link(context, "expensetracker://split"))
 
-            var shown = 0
+            val usual = if (repeats) pad.usual else emptyList()
             for ((i, chip) in REPEAT_CHIPS.withIndex()) {
-                val txn = widgetData.getString("repeat${i}_id", null)
-                val name = widgetData.getString("repeat${i}_name", null)
-                if (!repeats || txn == null || name == null) {
-                    setViewVisibility(chip.root, View.GONE)
-                    continue
-                }
-                shown++
-                setViewVisibility(chip.root, View.VISIBLE)
-                setTextViewText(chip.name, name)
-                setTextViewText(chip.amount, widgetData.getString("repeat${i}_amount", null) ?: "")
-                setOnClickPendingIntent(chip.root, QuickPadReceiver.tap(context, id, "repeat:$txn"))
+                val repeat = usual.getOrNull(i)
+                setViewVisibility(chip.root, if (repeat == null) View.GONE else View.VISIBLE)
+                if (repeat == null) continue
+                setTextViewText(chip.name, repeat.getString("name"))
+                setTextViewText(chip.amount, repeat.getString("show"))
+                setOnClickPendingIntent(chip.root, QuickPadReceiver.tap(context, id, "repeat:" + repeat.getString("source")))
             }
-            setViewVisibility(R.id.widget_repeats, if (shown > 0) View.VISIBLE else View.GONE)
-            setViewVisibility(R.id.widget_repeats_hint, if (repeats && shown == 0) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.widget_repeats, if (usual.isNotEmpty()) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.widget_repeats_hint, if (repeats && usual.isEmpty()) View.VISIBLE else View.GONE)
         }
     }
 
