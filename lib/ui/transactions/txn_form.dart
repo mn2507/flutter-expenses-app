@@ -23,6 +23,7 @@ import '../widgets/attachments.dart';
 import '../widgets/common.dart';
 import '../widgets/keypad.dart';
 import '../widgets/pickers.dart';
+import 'again_row.dart';
 import 'category_grid.dart';
 import 'item_chips.dart';
 
@@ -799,46 +800,61 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     ),
   );
 
-  /// The line above the categories. Before an amount is typed it offers the
-  /// purchases made most often, one tap each. After, it asks the one question
-  /// that is left.
+  /// Fills in an amount that is usual for the chosen category, which is all a
+  /// quick entry was still missing.
+  void _chooseAmount(int amount, Offset from) {
+    _tapSaved = _quickSave;
+    _calc.setText(plainAmount(amount, _currency));
+    if (_tapSaved) _save(from: from);
+  }
+
+  /// The line above the categories. Before an amount is typed it offers what
+  /// is recorded most often, one tap each, and once a category is chosen the
+  /// amounts usual there. After, it asks the one question that is left.
   Widget _guide() {
-    final repeats = _isNew && widget.template == null && _type == TxType.expense && !_isShared
-        ? ref.watch(repeatSuggestionsProvider)
-        : const <Txn>[];
+    final offers = _isNew && widget.template == null && _type != TxType.transfer;
     final typed = _amount > 0;
+    final category = _category;
+    final repeats = offers && !typed && category == null && !_isShared
+        ? ref.watch(_type == TxType.income ? incomeRepeatsProvider : repeatSuggestionsProvider)
+        : const <Txn>[];
+    final amounts = offers && !typed && category != null
+        ? usualAmounts(ref.watch(transactionsProvider), category.id, _currency, DateTime.now())
+        : const <int>[];
     final Widget child;
-    if (!typed && repeats.isNotEmpty) {
-      final categories = ref.watch(categoryMapProvider);
+    if (amounts.isNotEmpty) {
       child = ListView.separated(
-        key: const ValueKey('again'),
+        key: ValueKey('amounts ${category!.id}'),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: amounts.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, i) => Center(
+          child: Builder(
+            builder: (context) => ActionChip(
+              label: Text(formatMoney(amounts[i], _currency)),
+              tooltip: 'Usual for ${category.name}',
+              onPressed: () => _chooseAmount(amounts[i], centerOf(context)),
+            ),
+          ),
+        ),
+      );
+    } else if (repeats.isNotEmpty) {
+      child = ListView.separated(
+        key: ValueKey('again $_type'),
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         itemCount: repeats.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, i) {
           final t = repeats[i];
-          final category = categories[t.categoryId];
-          return Center(
-            child: Builder(
-              builder: (context) => ActionChip(
-                avatar: Icon(
-                  category == null ? Icons.replay_rounded : iconFor(category.icon),
-                  size: 18,
-                  color: category == null ? null : Color(category.color),
-                ),
-                label: Text('${repeatName(t, categories)} ${formatMoney(t.amount, t.currency)}'),
-                tooltip: 'Add this again',
-                onPressed: () => _addAgain(t, centerOf(context)),
-              ),
-            ),
-          );
+          return Center(child: AgainChip(t, onTap: (from) => _addAgain(t, from)));
         },
       );
     } else {
       final text = switch (_type) {
         TxType.transfer => 'Between which accounts?',
-        _ when !typed => 'Type the amount first',
+        _ when !typed => category == null ? 'Type the amount, or tap a category' : 'Now type the amount',
         TxType.income => _quickSave ? 'Tap to save, hold for more' : 'What is it? Hold for more',
         TxType.expense => _quickSave ? 'Tap to save, hold for more' : 'What was it for? Hold for more',
       };

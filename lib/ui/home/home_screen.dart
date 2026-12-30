@@ -12,6 +12,7 @@ import '../more/recurring.dart';
 import '../reports/reports_screen.dart';
 import '../settings/settings_screen.dart';
 import '../theme.dart';
+import '../transactions/again_row.dart';
 import '../transactions/transactions_screen.dart';
 import '../transactions/txn_detail.dart';
 import '../transactions/txn_tile.dart';
@@ -65,6 +66,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
     final summary = [
       _Spent(month: month, txns: all),
+      if (month.contains(DateTime.now())) const AgainRow(),
       if (month.contains(DateTime.now())) const _HeadsUp(),
       _WhereItWent(month: month, txns: txns),
     ];

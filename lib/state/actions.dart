@@ -175,6 +175,24 @@ class AppActions {
         },
     ];
 
+    List<Json> repeats(Provider<List<Txn>> offered) => [
+      for (final t in ref.read(offered).take(3))
+        {
+          'source': t.id,
+          'type': t.type.name,
+          'name': repeatName(t, categories),
+          'show': settings.hideOutside ? '' : formatMoney(t.amount, t.currency),
+          'amount': t.amount,
+          'currency': t.currency,
+          'accountId': t.accountId,
+          'accountAmount': t.accountAmount,
+          'categoryId': t.categoryId,
+          'payee': t.payee,
+          'tags': t.tags,
+          'base': fx.txnBase(t, accounts),
+        },
+    ];
+
     return {
       'currency': currency,
       'accountId': account?.id,
@@ -189,22 +207,8 @@ class AppActions {
       'expense': top(CategoryKind.expense),
       'income': top(CategoryKind.income),
       'moreIcon': Icons.apps_rounded.codePoint,
-      'repeats': [
-        for (final t in ref.read(repeatSuggestionsProvider).take(3))
-          {
-            'source': t.id,
-            'name': repeatName(t, categories),
-            'show': settings.hideOutside ? '' : formatMoney(t.amount, t.currency),
-            'amount': t.amount,
-            'currency': t.currency,
-            'accountId': t.accountId,
-            'accountAmount': t.accountAmount,
-            'categoryId': t.categoryId,
-            'payee': t.payee,
-            'tags': t.tags,
-            'base': fx.txnBase(t, accounts),
-          },
-      ],
+      'repeats': repeats(widgetRepeatsProvider),
+      'incomeRepeats': repeats(incomeRepeatsProvider),
     };
   }
 

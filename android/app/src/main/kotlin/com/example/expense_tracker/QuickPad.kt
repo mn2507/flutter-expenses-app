@@ -113,7 +113,8 @@ class QuickPad(private val context: Context, private val surface: String) {
     val savedFor get() = saved?.optLong("for", SAVED_MS) ?: 0
 
     private val categories get() = config?.optJSONArray(if (income) "income" else "expense").objects()
-    private val repeats get() = config?.optJSONArray("repeats").objects()
+    private val repeats get() = config?.optJSONArray(if (income) "incomeRepeats" else "repeats").objects()
+    private val allRepeats get() = listOf("repeats", "incomeRepeats").flatMap { config?.optJSONArray(it).objects() }
 
     /** The category that is open, showing what is inside it in place of all categories. */
     private val opened get() = categories.find { it.getString("id") == state.optString("open") }
@@ -247,12 +248,12 @@ class QuickPad(private val context: Context, private val surface: String) {
                 }
             }
             key.startsWith("repeat:") -> {
-                val repeat = repeats.find { it.getString("source") == key.removePrefix("repeat:") }
+                val repeat = allRepeats.find { it.getString("source") == key.removePrefix("repeat:") }
                 // A double tap adds it once.
                 val again = before?.optString("source") == repeat?.optString("source") &&
                     before != null && System.currentTimeMillis() - before.getLong("at") < 1500
                 if (repeat != null && !again) {
-                    save(repeat.getString("name"), JSONObject(repeat.toString()).put("type", "expense"), repeat.getString("show"))
+                    save(repeat.getString("name"), JSONObject(repeat.toString()).put("type", repeat.optString("type", "expense")), repeat.getString("show"))
                     added = true
                 }
             }

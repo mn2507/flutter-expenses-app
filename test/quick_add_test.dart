@@ -5,6 +5,7 @@ import 'package:expense_tracker/logic/details.dart';
 import 'package:expense_tracker/state/providers.dart';
 import 'package:expense_tracker/ui/app_keys.dart';
 import 'package:expense_tracker/ui/theme.dart';
+import 'package:expense_tracker/ui/transactions/again_row.dart';
 import 'package:expense_tracker/ui/transactions/txn_form.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -169,6 +170,82 @@ void main() {
       app.read(transactionsProvider),
     );
     expect(again.take(4), ['Milk Powder', 'Eggs', 'Durian', 'Milk']);
+  });
+
+  testWidgets('a category tapped first offers its usual amounts, and one of them saves', (tester) async {
+    final app = await openAddScreen(tester);
+    final now = DateTime.now();
+    await tester.runAsync(
+      () => app
+          .read(transactionsProvider.notifier)
+          .upsert(
+            Txn(
+              id: 'last',
+              type: TxType.income,
+              amount: 450000,
+              currency: 'USD',
+              accountId: 'acc',
+              accountAmount: 450000,
+              categoryId: 'cat_salary',
+              date: now.subtract(const Duration(days: 30)),
+              createdAt: now,
+            ),
+          ),
+    );
+    await tester.tap(find.text('Income'));
+    await tester.pumpAndSettle();
+    expect(find.text(r'Salary +$4,500.00'), findsOneWidget, reason: 'last month\'s pay is offered whole');
+
+    await tester.tap(find.text('Salary'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(r'$4,500.00'));
+    await settle(tester);
+    final saved = app.read(sortedTxnsProvider).first;
+    expect((saved.type, saved.categoryId, saved.amount), (TxType.income, 'cat_salary', 450000));
+    expect(app.read(transactionsProvider), hasLength(2));
+  });
+
+  testWidgets('Home records a usual purchase with one tap, once, and can undo it', (tester) async {
+    final app = await openAddScreen(tester);
+    final now = DateTime.now();
+    await tester.runAsync(
+      () => app.read(transactionsProvider.notifier).upsertAll([
+        for (var i = 1; i <= 2; i++)
+          Txn(
+            id: '$i',
+            type: TxType.expense,
+            amount: 450,
+            currency: 'USD',
+            accountId: 'acc',
+            accountAmount: 450,
+            categoryId: 'cat_food_coffee',
+            date: now.subtract(Duration(days: i)),
+            payee: 'Corner Cafe',
+            createdAt: now,
+          ),
+      ]),
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: app,
+        child: MaterialApp(
+          key: UniqueKey(),
+          scaffoldMessengerKey: messengerKey,
+          theme: buildTheme(const Color(0xFFFFC533), Brightness.light),
+          home: const Scaffold(body: AgainRow()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final chip = find.text(r'Corner Cafe $4.50');
+    await tester.tap(chip);
+    await tester.tap(chip);
+    await settle(tester);
+    expect(app.read(transactionsProvider), hasLength(3));
+
+    await tester.tap(find.text('Undo'));
+    await settle(tester);
+    expect(app.read(transactionsProvider), hasLength(2));
   });
 
   testWidgets('a shop used often is offered in its category', (tester) async {
