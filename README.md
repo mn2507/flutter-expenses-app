@@ -28,8 +28,11 @@ phase.
   What you bought can be picked in the same place, such as milk powder and eggs, or typed. It is offered again next time.
 - Paying off a credit card that is kept as an account is saved as a transfer to it, so its purchases count once.
 - "Again" chips for the things you buy often: one tap records one again, with Undo.
-- Receipt scanning: take or choose a photo and the shop, date, total, tax and items are read on the device
-  or in the browser. Receipt text from an email can be pasted instead.
+- Receipts and screenshots: take a photo or choose pictures, and what was paid is read on the device or in the
+  browser. A payment screen becomes an expense or an income, a bank or e-wallet history becomes a list to tick and
+  add together, and a receipt keeps its items. What is already there is left out. Receipt text can be pasted too.
+- On Android, share a screenshot to Whalespend from any app. Several at once work too.
+- Shops and items that come up often are recognised, put in their usual category and offered when it is held.
 - Home screen and lock screen widgets and app icon shortcuts for expense, income, scan and split. The larger
   widget also lists your usual purchases, each added again with one tap.
 - On Android the widget is a number pad: type the amount, tap a category, and it is saved without opening the

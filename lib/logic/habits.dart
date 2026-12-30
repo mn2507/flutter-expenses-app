@@ -104,10 +104,7 @@ Habit _habit(List<Txn> latestFirst) {
 
 /// Each group latest first, the biggest group first, then the most recent.
 List<List<T>> _ranked<T>(Iterable<List<T>> groups, DateTime Function(T) date) =>
-    [
-      for (final g in groups)
-        if (g.length >= _often) g..sort((a, b) => date(b).compareTo(date(a))),
-    ]..sort((a, b) {
+    [for (final g in groups) g..sort((a, b) => date(b).compareTo(date(a)))]..sort((a, b) {
       final c = b.length.compareTo(a.length);
       return c != 0 ? c : date(b.first).compareTo(date(a.first));
     });
