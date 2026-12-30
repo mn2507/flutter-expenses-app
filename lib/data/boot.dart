@@ -54,8 +54,8 @@ List<Category> defaultCategories() {
     _cat('cat_health_fitness', 'Fitness', e, 'fitness', 0xFFEF4444, n++, 'cat_health'),
     _cat('cat_entertainment', 'Entertainment', e, 'movie', 0xFFA855F7, n++),
     _cat('cat_travel', 'Travel', e, 'flight', 0xFF0EA5E9, n++),
-    _cat('cat_education', 'Education', e, 'school', 0xFF6366F1, n++),
     _cat('cat_personal', 'Personal Care', e, 'spa', 0xFFD946EF, n++),
+    _cat('cat_education', 'Education', e, 'school', 0xFF6366F1, n++),
     _cat('cat_family', 'Family & Kids', e, 'child', 0xFFF59E0B, n++),
     _cat('cat_pets', 'Pets', e, 'pet', 0xFF84CC16, n++),
     _cat('cat_insurance', 'Insurance', e, 'insurance', 0xFF14B8A6, n++),
@@ -71,6 +71,8 @@ List<Category> defaultCategories() {
     _cat('cat_refunds', 'Refunds', i, 'refund', 0xFFF59E0B, n++),
     _cat('cat_other_income', 'Other Income', i, 'coins', 0xFF78716C, n++),
     // Added later. New ones go at the end, so the numbers above stay the same.
+    // This one takes the number after Transport's, which only a subcategory has.
+    _cat('cat_vehicle', 'Vehicle Maintenance', e, 'repair', 0xFF0F766E, 7),
     _cat('cat_groceries_supermarket', 'Supermarket', e, 'cart', 0xFF22C55E, n++, 'cat_groceries'),
     _cat('cat_groceries_market', 'Market', e, 'store', 0xFF22C55E, n++, 'cat_groceries'),
     _cat('cat_groceries_bakery', 'Bakery', e, 'bakery', 0xFF22C55E, n++, 'cat_groceries'),
@@ -129,23 +131,55 @@ List<Category> defaultCategories() {
     _cat('cat_other_income_cashback', 'Cashback', i, 'card', 0xFF78716C, n++, 'cat_other_income'),
     _cat('cat_other_income_selling', 'Sold Items', i, 'store', 0xFF78716C, n++, 'cat_other_income'),
     _cat('cat_other_income_prizes', 'Prizes', i, 'star', 0xFF78716C, n++, 'cat_other_income'),
+    _cat('cat_vehicle_service', 'Servicing', e, 'tools', 0xFF0F766E, n++, 'cat_vehicle'),
+    _cat('cat_vehicle_tires', 'Tires', e, 'tire', 0xFF0F766E, n++, 'cat_vehicle'),
+    _cat('cat_vehicle_windscreen', 'Windscreen', e, 'windscreen', 0xFF0F766E, n++, 'cat_vehicle'),
+    _cat('cat_vehicle_repairs', 'Repairs', e, 'build', 0xFF0F766E, n++, 'cat_vehicle'),
+    _cat('cat_vehicle_wash', 'Car Wash', e, 'carwash', 0xFF0F766E, n++, 'cat_vehicle'),
+    _cat('cat_vehicle_battery', 'Battery', e, 'battery', 0xFF0F766E, n++, 'cat_vehicle'),
+    _cat('cat_vehicle_roadtax', 'Road Tax', e, 'tax', 0xFF0F766E, n++, 'cat_vehicle'),
+    _cat('cat_bills_ai', 'AI Subscriptions', e, 'ai', 0xFF06B6D4, n++, 'cat_bills'),
+    _cat('cat_bills_phone', 'Phone Bill', e, 'phone', 0xFF06B6D4, n++, 'cat_bills'),
+    _cat('cat_bills_card', 'Credit Card Payment', e, 'card', 0xFF06B6D4, n++, 'cat_bills'),
+    _cat('cat_personal_toiletries', 'Toiletries', e, 'soap', 0xFFD946EF, n++, 'cat_personal'),
   ];
 }
 
-/// Built-in subcategories that came with a later version than the one this
-/// device started with. A category that was renamed, archived or given
-/// subcategories of its own is left as it is, and nothing deleted comes back.
-Map<String, Json> _newSubcategories(AppDb db, List<Json> stored) {
+/// What a device that started with an earlier version lacks of the built-in
+/// categories, and those built-in ones that have changed since.
+///
+/// A category that was renamed or archived gets nothing new inside it, and
+/// neither does one that already has something of the same name. Nothing the
+/// user changed is touched, and nothing deleted comes back.
+Map<String, Json> _newDefaults(AppDb db, List<Json> stored) {
   final here = {for (final c in stored.map(Category.fromJson)) c.id: c};
-  final parents = {for (final c in here.values) c.parentId};
   final defaults = {for (final c in defaultCategories()) c.id: c};
-  bool untouched(String? id) =>
-      here[id] != null && !here[id]!.archived && here[id]!.name == defaults[id]!.name && !parents.contains(id);
-  return {
-    for (final c in defaults.values)
-      if (c.parentId != null && untouched(c.parentId) && !db.wasStored(Stores.categories, c.id)) c.id: c.toJson(),
-  };
+  final later = defaults.keys.skipWhile((id) => id != 'cat_vehicle').toSet();
+  bool fits(Category c) {
+    if (here.values.any((h) => h.parentId == c.parentId && h.kind == c.kind && _sameName(h, c))) return false;
+    if (c.parentId == null) return true;
+    final parent = here[c.parentId] ?? (later.contains(c.parentId) ? defaults[c.parentId] : null);
+    return parent != null && !parent.archived && parent.name == defaults[c.parentId]!.name;
+  }
+
+  final result = <String, Json>{};
+  for (final c in defaults.values) {
+    // A record with a stamp was changed or deleted, here or on another device.
+    if (db.wasStored(Stores.categories, c.id)) continue;
+    final old = here[c.id];
+    final add = old == null
+        ? later.contains(c.id) && fits(c)
+        : !const DeepCollectionEquality().equals(old.toJson(), c.toJson());
+    if (add) result[c.id] = c.toJson();
+  }
+  // Without its category a subcategory has no place.
+  result.removeWhere(
+    (_, c) => c['parentId'] != null && !here.containsKey(c['parentId']) && !result.containsKey(c['parentId']),
+  );
+  return result;
 }
+
+bool _sameName(Category a, Category b) => a.name.toLowerCase() == b.name.toLowerCase();
 
 /// The device's time zone, such as Asia/Kuala_Lumpur. Set when the app starts.
 String? deviceTimeZone;
@@ -211,10 +245,14 @@ Future<BootData> loadBoot(AppDb db) async {
     await db.putDefaults(Stores.categories, defaults);
     records[Stores.categories] = [...defaults.values];
   } else {
-    final added = _newSubcategories(db, records[Stores.categories]!);
+    final added = _newDefaults(db, records[Stores.categories]!);
     if (added.isNotEmpty) {
       await db.putDefaults(Stores.categories, added);
-      records[Stores.categories] = [...records[Stores.categories]!, ...added.values];
+      records[Stores.categories] = [
+        for (final c in records[Stores.categories]!)
+          if (!added.containsKey(c['id'])) c,
+        ...added.values,
+      ];
     }
   }
   if (!records[Stores.people]!.any((p) => p['isMe'] == true)) {

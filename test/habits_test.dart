@@ -12,6 +12,7 @@ void main() {
     int amount = 1000,
     TxType type = TxType.expense,
     List<String> items = const [],
+    int price = 0,
   }) => Txn(
     id: '${id++}',
     type: type,
@@ -22,7 +23,7 @@ void main() {
     categoryId: category,
     date: now.subtract(Duration(days: daysAgo)),
     payee: payee,
-    items: [for (final i in items) LineItem(name: i, amount: 0)],
+    items: [for (final i in items) LineItem(name: i, amount: price)],
     createdAt: now,
   );
 
@@ -44,13 +45,15 @@ void main() {
     expect(shops.first.last.amount, 700);
   });
 
-  test('items bought at least twice are offered, one count per receipt', () {
+  test('items picked by hand are offered at once, those on receipts when they come up again', () {
     final txns = [
-      txn('', items: ['Eggs', 'Milk']),
-      txn('', items: ['eggs'], daysAgo: 3),
-      txn('', items: ['Bread', 'Bread'], daysAgo: 3),
+      txn('', items: ['Durian']),
+      txn('', items: ['EGGS A', 'MLK 1L'], price: 500),
+      txn('', items: ['Eggs a', 'Eggs a'], price: 500, daysAgo: 3),
+      txn('', items: ['Bread', 'Bread'], price: 500, daysAgo: 3),
+      txn('', items: ['Petrol'], category: 'fuel'),
     ];
-    expect(usualItems(txns, {'food'}, now), ['Eggs']);
+    expect(usualItems(txns, {'food'}), ['EGGS A', 'Durian']);
   });
 
   test('a shop is recognised in other spellings, with its usual category', () {

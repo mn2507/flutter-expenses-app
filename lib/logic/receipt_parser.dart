@@ -296,6 +296,7 @@ const _categoryHints = <String, List<String>>{
     'satay',
     'warung',
   ],
+  'Vehicle Maintenance': ['tyre', 'tayar', 'windscreen', 'car wash', 'carwash', 'workshop', 'bengkel'],
   'Transport': [
     'petrol',
     'fuel',

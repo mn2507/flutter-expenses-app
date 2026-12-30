@@ -62,6 +62,8 @@ object QuickInbox {
     }
 }
 
+private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { getString(it) }
+
 private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
 
 /** How money looks in one currency, as the app would write it. */
@@ -104,7 +106,11 @@ class QuickPad(private val context: Context, private val surface: String) {
 
     /** What was just saved here, for a short while. */
     val saved: JSONObject?
-        get() = state.optJSONObject("saved")?.takeIf { System.currentTimeMillis() - it.getLong("at") in 0..SAVED_MS }
+        get() = state.optJSONObject("saved")
+            ?.takeIf { System.currentTimeMillis() - it.getLong("at") in 0..it.optLong("for", SAVED_MS) }
+
+    /** How long what was just saved stays on show. */
+    val savedFor get() = saved?.optLong("for", SAVED_MS) ?: 0
 
     private val categories get() = config?.optJSONArray(if (income) "income" else "expense").objects()
     private val repeats get() = config?.optJSONArray("repeats").objects()
@@ -117,31 +123,64 @@ class QuickPad(private val context: Context, private val surface: String) {
 
     private fun JSONObject.inside() = optJSONArray("subs").objects()
 
+    private fun JSONObject.opens() = inside().size > 1 || optJSONArray("items").strings().isNotEmpty()
+
+    private fun close() {
+        state.remove("open")
+        state.remove("picked")
+    }
+
     /** Every category that can be tapped somewhere on the pad. */
     private fun find(id: String) = (categories + categories.flatMap { it.inside() }).find { it.getString("id") == id }
 
-    /** What the entry just saved can be narrowed down to: whatever else is in its category's family. */
-    private val narrower: List<JSONObject>
+    /** The category the entry just saved is in, as it was offered here. */
+    private val savedIn: JSONObject?
         get() {
-            val entry = saved?.optJSONObject("entry") ?: return emptyList()
+            val entry = saved?.optJSONObject("entry") ?: return null
             val id = entry.getString("categoryId")
-            val kind = config?.optJSONArray(entry.getString("type")).objects()
-            return kind.map { it.inside() }.find { family -> family.any { it.getString("id") == id } }.orEmpty()
-                .filter { it.getString("id") != id }
+            val all = config?.optJSONArray(entry.getString("type")).objects()
+            return all.find { it.getString("id") == id } ?: all.find { c -> c.inside().any { it.getString("id") == id } }
+        }
+
+    /** What that entry can still be moved to: whatever else is in its category's family. */
+    private val narrower: List<JSONObject>
+        get() = if (saved?.optBoolean("narrowed") != false) emptyList()
+        else savedIn?.inside().orEmpty().filter { it.getString("id") != saved!!.getJSONObject("entry").getString("categoryId") }
+
+    /**
+     * What was bought, to pick from. When [discreet], only what everyone is
+     * offered: the others were recorded before.
+     */
+    private fun items(discreet: Boolean): List<String> =
+        (opened ?: savedIn)?.optJSONArray(if (discreet) "builtInItems" else "items").strings()
+
+    private val picked: List<String>
+        get() = if (isOpen) state.optJSONArray("picked").strings()
+        else saved?.optJSONObject("entry")?.optJSONArray("items").objects().map { it.getString("name") }
+
+    fun itemAt(place: Int, discreet: Boolean): String? = items(discreet).getOrNull(place)
+
+    /** Where the app goes on with this entry, to add something that is not offered. */
+    val moreItems: String
+        get() {
+            saved?.let { return "edit?id=" + it.getString("id") }
+            val type = if (income) "income" else "expense"
+            return "add?type=$type&amount=$typed&category=${Uri.encode(opened?.getString("id"))}" +
+                picked.joinToString("") { "&item=" + Uri.encode(it) }
         }
 
     fun categoryAt(place: Int): String? = shown.getOrNull(place)?.getString("id")
 
     /** The category at [place], if holding it opens something. */
     fun openableAt(place: Int): String? =
-        if (isOpen) null else categories.getOrNull(place)?.takeIf { it.inside().isNotEmpty() }?.getString("id")
+        if (isOpen) null else categories.getOrNull(place)?.takeIf { it.opens() }?.getString("id")
 
     fun repeatAt(place: Int): String? = repeats.getOrNull(place)?.getString("source")
 
     fun reset(income: Boolean) {
         state.remove("typed")
         state.remove("saved")
-        state.remove("open")
+        close()
         this.income = income
         store()
     }
@@ -150,22 +189,23 @@ class QuickPad(private val context: Context, private val surface: String) {
     fun press(key: String): Boolean {
         if (!ready) return false
         val before = saved
-        if (key != "undo" && !key.startsWith("repeat:") && !key.startsWith("sub:")) state.remove("saved")
+        if (key != "undo" && !key.startsWith("repeat:") && !key.startsWith("sub:") && !key.startsWith("item:")) state.remove("saved")
         var added = false
         when {
             key.length == 1 -> type(key)
             key == "back" -> {
                 state.put("typed", typed.dropLast(1))
-                if (typed.isEmpty()) state.remove("open")
+                if (typed.isEmpty()) close()
             }
             key == "type" -> {
                 income = !income
-                state.remove("open")
+                close()
             }
-            key == "close" -> state.remove("open")
+            // "done" does this to the choices for an entry just saved.
+            key == "close" || key == "done" -> close()
             key.startsWith("hold:") -> {
                 val id = key.removePrefix("hold:")
-                if (categories.any { it.getString("id") == id && it.inside().isNotEmpty() }) state.put("open", id)
+                if (categories.any { it.getString("id") == id && it.opens() }) state.put("open", id)
             }
             key == "undo" -> before?.let {
                 QuickInbox.append(context, JSONObject().put("op", "undo").put("id", it.getString("id")))
@@ -182,22 +222,28 @@ class QuickPad(private val context: Context, private val surface: String) {
                         .put("accountId", config.optString("accountId"))
                         .put("categoryId", category.getString("id"))
                         .put("base", base)
+                        .put("items", asItems(picked))
                     save(category.getString("name"), entry, money!!.show(amount))
-                    state.getJSONObject("saved").put("entry", entry)
+                    state.getJSONObject("saved").put("entry", entry).put("narrowed", false)
+                    if (hasItems) state.getJSONObject("saved").put("for", CHOOSING_MS)
                     state.remove("typed")
-                    state.remove("open")
+                    close()
                     income = false
                     added = true
                 }
             }
             key.startsWith("sub:") -> {
                 val category = narrower.find { it.getString("id") == key.removePrefix("sub:") }
-                // The second half of a double tap on the category is not a choice.
-                if (category != null && System.currentTimeMillis() - before!!.getLong("at") > DOUBLE_TAP_MS) {
-                    QuickInbox.append(context, JSONObject().put("op", "undo").put("id", before.getString("id")))
-                    val entry = JSONObject(before.getJSONObject("entry").toString()).put("categoryId", category.getString("id"))
-                    save(category.getString("name"), entry, before.getString("amount"), entry.getLong("time"))
-                    added = true
+                if (category != null) added = correct(before!!, category.getString("name"), narrowed = true) {
+                    it.put("categoryId", category.getString("id"))
+                }
+            }
+            key.startsWith("item:") -> {
+                val name = key.removePrefix("item:")
+                val now = if (name in picked) picked - name else picked + name
+                if (isOpen) state.put("picked", JSONArray(now))
+                else if (before?.optJSONObject("entry") != null) {
+                    added = correct(before, before.getString("name"), before.getBoolean("narrowed")) { it.put("items", asItems(now)) }
                 }
             }
             key.startsWith("repeat:") -> {
@@ -213,6 +259,23 @@ class QuickPad(private val context: Context, private val surface: String) {
         }
         store()
         return added
+    }
+
+    /** Whether there is something to pick for the entry just saved. */
+    private val hasItems get() = savedIn?.optJSONArray("items").strings().isNotEmpty()
+
+    private fun asItems(names: List<String>) = JSONArray(names.map { JSONObject().put("name", it).put("amount", 0) })
+
+    /** Saves [saved] again with a [change] made to it, in place of what was saved. */
+    private fun correct(saved: JSONObject, name: String, narrowed: Boolean, change: (JSONObject) -> Unit): Boolean {
+        val entry = JSONObject(saved.getJSONObject("entry").toString())
+        // The second half of a double tap on the category is not a choice.
+        if (System.currentTimeMillis() - entry.getLong("time") < DOUBLE_TAP_MS) return false
+        QuickInbox.append(context, JSONObject().put("op", "undo").put("id", saved.getString("id")))
+        change(entry)
+        save(name, entry, saved.getString("amount"), entry.getLong("time"))
+        state.getJSONObject("saved").put("entry", entry).put("narrowed", narrowed).put("for", saved.optLong("for", SAVED_MS))
+        return true
     }
 
     private fun type(key: String) {
@@ -277,7 +340,24 @@ class QuickPad(private val context: Context, private val surface: String) {
         val saved = saved
         val typing = amount > 0 || typed.isNotEmpty()
         val narrower = if (narrow && !typing) narrower else emptyList()
-        val choosing = typing || narrower.isNotEmpty()
+        val items = if (isOpen || (narrow && !typing)) items(discreet) else emptyList()
+        val choosing = typing || narrower.isNotEmpty() || items.isNotEmpty()
+
+        // Items take the place of the keys.
+        views.setViewVisibility(R.id.pad_keys, if (items.isEmpty()) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.pad_items, if (items.isEmpty()) View.GONE else View.VISIBLE)
+        for ((row, id) in ITEM_ROWS.withIndex()) {
+            views.removeAllViews(id)
+            if (items.isNotEmpty()) for (i in row * ITEM_COLUMNS until (row + 1) * ITEM_COLUMNS) {
+                val name = items.getOrNull(i)
+                views.addView(id, when {
+                    name != null -> item(name, name in picked, click("item:$name"))
+                    i == items.size -> item("+  " + context.getString(R.string.pad_new), false, open(moreItems))
+                    else -> item(null, false, null)
+                })
+            }
+        }
+        views.setViewVisibility(R.id.pad_done, if (saved != null && items.isNotEmpty()) View.VISIBLE else View.GONE)
 
         views.setViewVisibility(R.id.pad_type, if (saved == null) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.pad_undo, if (saved == null) View.GONE else View.VISIBLE)
@@ -304,6 +384,7 @@ class QuickPad(private val context: Context, private val surface: String) {
         views.setViewVisibility(R.id.pad_categories, if (choosing) View.VISIBLE else View.GONE)
         // One row of choices leaves room to say what they are for.
         val oneRow = !typing && narrower.size <= COLUMNS
+        views.setTextViewText(R.id.pad_narrow, context.getString(if (narrower.isEmpty()) R.string.pad_pick else R.string.pad_narrow))
         views.setViewVisibility(R.id.pad_narrow, if (oneRow) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.pad_row_1, if (oneRow) View.GONE else View.VISIBLE)
         if (choosing) {
@@ -355,6 +436,17 @@ class QuickPad(private val context: Context, private val surface: String) {
         return views
     }
 
+    private fun item(name: String?, on: Boolean, tap: PendingIntent?) =
+        RemoteViews(context.packageName, R.layout.quick_pad_item).apply {
+            setViewVisibility(R.id.pad_item, if (name == null) View.INVISIBLE else View.VISIBLE)
+            setTextViewText(R.id.pad_item, name ?: "")
+            if (on) {
+                setInt(R.id.pad_item, "setBackgroundResource", R.drawable.pad_item_on)
+                setTextColor(R.id.pad_item, context.getColor(R.color.widget_on_accent))
+            }
+            if (tap != null) setOnClickPendingIntent(R.id.pad_item, tap)
+        }
+
     private fun tile(name: String, icon: Int, color: Int, tap: PendingIntent?) =
         RemoteViews(context.packageName, R.layout.quick_pad_category).apply {
             setTextViewText(R.id.pad_category_name, name)
@@ -383,7 +475,11 @@ class QuickPad(private val context: Context, private val surface: String) {
         const val COLUMNS = 5
         const val LAST = 2 * COLUMNS - 1
         const val SAVED_MS = 6000L
+        /** Longer when there are items to pick, and again after each one. */
+        private const val CHOOSING_MS = 10000L
         private const val DOUBLE_TAP_MS = 500
+        const val ITEM_COLUMNS = 3
+        val ITEM_ROWS = listOf(R.id.pad_items_0, R.id.pad_items_1, R.id.pad_items_2, R.id.pad_items_3)
         private const val MAX_DIGITS = 9
         private const val HIDDEN = "••••"
 
@@ -392,7 +488,7 @@ class QuickPad(private val context: Context, private val surface: String) {
             R.id.pad_key_0 to "0", R.id.pad_key_1 to "1", R.id.pad_key_2 to "2", R.id.pad_key_3 to "3",
             R.id.pad_key_4 to "4", R.id.pad_key_5 to "5", R.id.pad_key_6 to "6", R.id.pad_key_7 to "7",
             R.id.pad_key_8 to "8", R.id.pad_key_9 to "9", R.id.pad_key_dot to ".", R.id.pad_key_back to "back",
-            R.id.pad_type to "type", R.id.pad_undo to "undo",
+            R.id.pad_type to "type", R.id.pad_undo to "undo", R.id.pad_done to "done",
         )
 
         /** Drawn once, as the pad is drawn again for every digit. */
@@ -417,7 +513,7 @@ class QuickPadReceiver : BroadcastReceiver() {
         // that, the next refresh of the widget does it.
         if (QuickPad(context, "$widget").saved != null) {
             val app = context.applicationContext
-            Handler(Looper.getMainLooper()).postDelayed({ redrawWidgets(app, widget) }, QuickPad.SAVED_MS + 100)
+            Handler(Looper.getMainLooper()).postDelayed({ redrawWidgets(app, widget) }, QuickPad(context, "$widget").savedFor + 100)
         }
     }
 

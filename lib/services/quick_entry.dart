@@ -9,20 +9,25 @@ import 'package:quick_actions/quick_actions.dart';
 import '../core/dates.dart';
 
 /// What a quick entry point can ask for.
-enum QuickKind { expense, income, transfer, scan, split, repeat, shared }
+enum QuickKind { expense, income, transfer, scan, split, repeat, edit, shared }
 
 /// What a tap on a home screen widget, lock screen widget, quick settings
 /// tile or app icon shortcut asks the app to do.
 class QuickLink {
-  const QuickLink(this.kind, {this.id, this.amount});
+  const QuickLink(this.kind, {this.id, this.amount, this.category, this.items = const []});
 
   final QuickKind kind;
 
-  /// For [QuickKind.repeat]: the transaction to record again.
+  /// For [QuickKind.repeat] the transaction to record again, for
+  /// [QuickKind.edit] the one to add details to.
   final String? id;
 
   /// What was already typed on a widget before the app was asked for, if anything.
   final String? amount;
+
+  /// The id of the category held on a widget, and the items picked there.
+  final String? category;
+  final List<String> items;
 }
 
 /// One purchase a widget offers to record again with a single tap.
@@ -63,19 +68,27 @@ abstract final class QuickEntry {
   static QuickLink? parse(Uri? uri) {
     if (uri == null) return null;
     final query = uri.queryParameters;
-    return _link(uri.host == 'add' ? (query['type'] ?? 'expense') : uri.host, query['id'], amount: query['amount']);
+    return _link(
+      uri.host == 'add' ? (query['type'] ?? 'expense') : uri.host,
+      query['id'],
+      amount: query['amount'],
+      category: query['category'],
+      items: uri.queryParametersAll['item'] ?? const [],
+    );
   }
 
   /// Reads `?quick=expense` from the address the web app was opened with.
   static QuickLink? fromWebAddress(Uri address) =>
       _link(address.queryParameters['quick'], address.queryParameters['id']);
 
-  static QuickLink? _link(String? name, String? id, {String? amount}) {
+  static QuickLink? _link(String? name, String? id, {String? amount, String? category, List<String> items = const []}) {
     final kind = QuickKind.values.where((k) => k.name == name).firstOrNull;
     if (kind == null) return null;
     // Pictures come from ShareActivity, never from a link.
     if (kind == QuickKind.shared) return null;
-    if (kind != QuickKind.repeat) return QuickLink(kind, amount: amount);
+    if (kind != QuickKind.repeat && kind != QuickKind.edit) {
+      return QuickLink(kind, amount: amount, category: category, items: items);
+    }
     return id == null || id.isEmpty ? null : QuickLink(kind, id: id);
   }
 

@@ -16,40 +16,37 @@ class Habit {
 /// How often something has to come up before it is a habit.
 const _often = 2;
 
-/// Entries that say something about habits: shared bills and repeating
-/// transactions are recorded in their own ways.
-bool _counts(Txn t, DateTime since, DateTime now) =>
-    t.type != TxType.transfer &&
-    t.sharedExpenseId == null &&
-    t.recurringId == null &&
-    !t.date.isBefore(since) &&
-    !t.date.isAfter(now);
-
 /// The shops used most in [categoryIds], most frequent first.
 List<Habit> usualShops(Iterable<Txn> txns, Set<String> categoryIds, DateTime now, {int limit = 6, int days = 90}) {
   final since = now.subtract(Duration(days: days));
   final groups = <String, List<Txn>>{};
   for (final t in txns) {
     final key = shopKey(t.payee);
-    if (key.isEmpty || !categoryIds.contains(t.categoryId) || !_counts(t, since, now)) continue;
+    if (key.isEmpty || !categoryIds.contains(t.categoryId)) continue;
+    // Shared bills and repeating transactions are recorded in their own ways.
+    if (t.sharedExpenseId != null || t.recurringId != null) continue;
+    if (t.date.isBefore(since) || t.date.isAfter(now)) continue;
     (groups[key] ??= []).add(t);
   }
-  return [for (final g in _ranked(groups.values, (t) => t.date).take(limit)) _habit(g)];
+  final often = groups.values.where((g) => g.length >= _often);
+  return [for (final g in _ranked(often, (t) => t.date).take(limit)) _habit(g)];
 }
 
-/// The items bought most in [categoryIds], such as Eggs, most frequent first.
-List<String> usualItems(Iterable<Txn> txns, Set<String> categoryIds, DateTime now, {int limit = 8, int days = 90}) {
-  final since = now.subtract(Duration(days: days));
-  final groups = <String, List<(String, DateTime)>>{};
+/// The items recorded in [categoryIds], such as Eggs, most frequent first. One
+/// that was picked or typed counts right away. One that was only read from a
+/// receipt has to come up again, because names there can be cryptic.
+List<String> usualItems(Iterable<Txn> txns, Set<String> categoryIds) {
+  final groups = <String, List<(LineItem, DateTime)>>{};
   for (final t in txns) {
-    if (!categoryIds.contains(t.categoryId) || !_counts(t, since, now)) continue;
+    if (!categoryIds.contains(t.categoryId)) continue;
     // Two of the same on one receipt are one purchase.
-    final names = {for (final i in t.items) i.name.trim().toLowerCase(): i.name.trim()}..remove('');
-    for (final e in names.entries) {
+    final items = {for (final i in t.items) i.name.trim().toLowerCase(): i}..remove('');
+    for (final e in items.entries) {
       (groups[e.key] ??= []).add((e.value, t.date));
     }
   }
-  return [for (final g in _ranked(groups.values, (i) => i.$2).take(limit)) g.first.$1];
+  final known = groups.values.where((g) => g.length >= _often || g.any((i) => i.$1.amount == 0));
+  return [for (final g in _ranked(known, (i) => i.$2)) g.first.$1.name.trim()];
 }
 
 /// The shop [name] read from a picture stands for, when the user has been
@@ -105,8 +102,7 @@ Habit _habit(List<Txn> latestFirst) {
   return Habit(payee: latestFirst.first.payee.trim(), categoryId: category, last: latestFirst.first);
 }
 
-/// The groups that come up often, each latest first: the biggest first, then
-/// the most recent.
+/// Each group latest first, the biggest group first, then the most recent.
 List<List<T>> _ranked<T>(Iterable<List<T>> groups, DateTime Function(T) date) =>
     [
       for (final g in groups)

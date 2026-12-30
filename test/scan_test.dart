@@ -106,10 +106,10 @@ void main() {
     expect(find.textContaining('Top-up, not income'), findsOneWidget);
     await press(tester, 'Add 2');
     final added = container.read(transactionsProvider).where((t) => t.payee != 'Shell');
-    expect({for (final t in added) (t.payee, t.type, t.categoryId)}, {
-      ('Starbucks', TxType.expense, 'cat_food'),
-      ('Salary ACME', TxType.income, 'cat_salary'),
-    });
+    expect(
+      {for (final t in added) (t.payee, t.type, t.categoryId)},
+      {('Starbucks', TxType.expense, 'cat_food'), ('Salary ACME', TxType.income, 'cat_salary')},
+    );
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
