@@ -31,7 +31,7 @@ import '../widgets/pickers.dart';
 import 'rates_screen.dart';
 
 /// The same as in pubspec.yaml, which a test checks.
-const appVersion = '1.5.0';
+const appVersion = '1.6.0';
 
 /// Settings: the few that people look for first. The rest are one tap away,
 /// on the same screen opened with [more].
