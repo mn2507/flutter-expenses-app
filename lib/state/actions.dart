@@ -35,6 +35,9 @@ class AppActions {
     }
   }
 
+  /// Records several transactions at once.
+  Future<void> addTxns(List<Txn> txns) => _txns.upsertAll(txns);
+
   /// Records [source] again as of now: same amount, account, category, payee
   /// and tags, without its note, photos or line items.
   Future<Txn> repeatTxn(Txn source) async {
@@ -138,7 +141,7 @@ class AppActions {
     final settings = ref.read(settingsProvider);
     final accounts = ref.read(accountMapProvider);
     final categories = ref.read(categoryMapProvider);
-    final account = _defaultAccount();
+    final account = defaultAccount();
     final currency = account?.currency ?? fx.base;
     final recent = ref.read(sortedTxnsProvider).take(recentForCategories);
 
@@ -203,7 +206,7 @@ class AppActions {
       for (final e in entries)
         if (e['op'] == 'undo') e['id'],
     };
-    final fallback = _defaultAccount();
+    final fallback = defaultAccount();
     if (fallback != null) {
       final known = {for (final t in ref.read(transactionsProvider)) t.id};
       await _txns.upsertAll([
@@ -222,7 +225,7 @@ class AppActions {
   }
 
   /// The account a new entry goes on.
-  Account? _defaultAccount() =>
+  Account? defaultAccount() =>
       ref.read(accountMapProvider)[ref.read(settingsProvider).defaultAccountId] ??
       ref.read(activeAccountsProvider).firstOrNull;
 

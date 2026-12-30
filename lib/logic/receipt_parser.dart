@@ -2,10 +2,13 @@ import '../core/currencies.dart';
 import '../core/money.dart';
 import '../data/models.dart';
 
+part 'screenshot_parser.dart';
+
 /// What could be read from a receipt. Every field is a best guess that the
 /// user reviews before saving.
 class ParsedReceipt {
   ParsedReceipt({
+    this.type = TxType.expense,
     this.merchant,
     this.date,
     this.total,
@@ -20,6 +23,8 @@ class ParsedReceipt {
     required this.rawText,
   });
 
+  /// Money out or money in. Never a transfer.
+  final TxType type;
   final String? merchant;
   final DateTime? date;
 
@@ -39,6 +44,11 @@ class ParsedReceipt {
   /// text gives a clue.
   final String? categoryHint;
   final String rawText;
+
+  /// Money moved into the user's own wallet, which is not income.
+  bool get isTopUp =>
+      type == TxType.income &&
+      RegExp(r'\b(?:reload|top[ -]?up|cash in|tambah nilai)\b').hasMatch(rawText.toLowerCase());
 
   bool get isEmpty => total == null && merchant == null && items.isEmpty;
 }
@@ -248,6 +258,7 @@ const _categoryHints = <String, List<String>>{
     'fairprice',
     'jaya grocer',
     'mydin',
+    'pasar',
   ],
   'Food & Drink': [
     'restaurant',
@@ -280,6 +291,10 @@ const _categoryHints = <String, List<String>>{
     'tea',
     'dessert',
     'food',
+    'nasi ',
+    'roti ',
+    'satay',
+    'warung',
   ],
   'Transport': [
     'petrol',
@@ -333,6 +348,21 @@ const _categoryHints = <String, List<String>>{
     'decathlon',
   ],
   'Entertainment': ['cinema', 'movie', 'theatre', 'theater', 'karaoke', 'bowling', 'museum', 'arcade'],
+  'Bills & Subscriptions': [
+    'netflix',
+    'spotify',
+    'youtube',
+    'icloud',
+    'openai',
+    'chatgpt',
+    'anthropic',
+    'claude.ai',
+    'maxis',
+    'celcom',
+    'unifi',
+    'tenaga nasional',
+    'air selangor',
+  ],
 };
 
 /// Symbols and words that name a currency on a receipt, most specific first.
@@ -465,6 +495,7 @@ ParsedReceipt parseReceipt(String text, {required String defaultCurrency, bool m
         name = name.substring(0, trail.start).trim();
       }
     }
+    name = _withoutCurrency(name);
     // Drop a unit price left between the name and the line total.
     name = name.replaceFirst(RegExp(r'\s+@?\s*[\d.,]+$'), '').trim();
     name = name.replaceAll(RegExp(r'^[^a-zA-Z\u00C0-\uFFFF\d]+|[^a-zA-Z\u00C0-\uFFFF\d)%]+$'), '');
@@ -639,18 +670,21 @@ DateTime? _receiptDate(List<String> lines, bool monthFirst, DateTime? now) {
     final d = _findDate(line, monthFirst, now);
     if (d == null) continue;
     // Pick up the time when it is printed on the same line.
-    final t = RegExp(r'(?<!\d)(\d{1,2}):(\d{2})(?::\d{2})?\s*([aApP][mM])?').firstMatch(line);
-    if (t != null) {
-      var h = int.parse(t[1]!);
-      final min = int.parse(t[2]!);
-      final ampm = t[3]?.toLowerCase();
-      if (ampm == 'pm' && h < 12) h += 12;
-      if (ampm == 'am' && h == 12) h = 0;
-      if (h < 24 && min < 60) return DateTime(d.year, d.month, d.day, h, min);
-    }
-    return d;
+    return _withTime(d, line);
   }
   return null;
+}
+
+/// [day] at the time of day found in [line], if there is one.
+DateTime _withTime(DateTime day, String line) {
+  final t = RegExp(r'(?<!\d)(\d{1,2}):(\d{2})(?::\d{2})?\s*([aApP][mM])?').firstMatch(line);
+  if (t == null) return day;
+  var h = int.parse(t[1]!);
+  final min = int.parse(t[2]!);
+  final ampm = t[3]?.toLowerCase();
+  if (ampm == 'pm' && h < 12) h += 12;
+  if (ampm == 'am' && h == 12) h = 0;
+  return h < 24 && min < 60 ? DateTime(day.year, day.month, day.day, h, min) : day;
 }
 
 String? _merchant(List<String> lines, List<String> lower, bool monthFirst, DateTime? now) {

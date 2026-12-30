@@ -199,6 +199,11 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
         _addThenLeave(TxType.transfer);
       case QuickKind.scan:
         startScanFlow(context, ref);
+      case QuickKind.shared:
+        final pictures = await QuickEntry.takeShared();
+        if (pictures.isEmpty || !mounted) return;
+        final saved = await startScanFlow(context, ref, pictures: pictures);
+        if (saved != null) await QuickEntry.leave(saved);
       case QuickKind.split:
         _addThenLeave(TxType.expense, split: true);
       case QuickKind.repeat:

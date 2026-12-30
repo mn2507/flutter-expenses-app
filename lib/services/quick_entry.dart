@@ -9,7 +9,7 @@ import 'package:quick_actions/quick_actions.dart';
 import '../core/dates.dart';
 
 /// What a quick entry point can ask for.
-enum QuickKind { expense, income, transfer, scan, split, repeat }
+enum QuickKind { expense, income, transfer, scan, split, repeat, shared }
 
 /// What a tap on a home screen widget, lock screen widget, quick settings
 /// tile or app icon shortcut asks the app to do.
@@ -73,6 +73,8 @@ abstract final class QuickEntry {
   static QuickLink? _link(String? name, String? id, {String? amount}) {
     final kind = QuickKind.values.where((k) => k.name == name).firstOrNull;
     if (kind == null) return null;
+    // Pictures come from ShareActivity, never from a link.
+    if (kind == QuickKind.shared) return null;
     if (kind != QuickKind.repeat) return QuickLink(kind, amount: amount);
     return id == null || id.isEmpty ? null : QuickLink(kind, id: id);
   }
@@ -85,9 +87,17 @@ abstract final class QuickEntry {
       return;
     }
     if (!supported) return;
+    if (_android) {
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == 'shared') pending.value = const QuickLink(QuickKind.shared);
+      });
+    }
     try {
       await HomeWidget.setAppGroupId(iosAppGroup);
       pending.value = parse(await HomeWidget.initiallyLaunchedFromHomeWidget()) ?? pending.value;
+      if (_android && (await _channel.invokeMethod<bool>('hasShared') ?? false)) {
+        pending.value = const QuickLink(QuickKind.shared);
+      }
       _clicks ??= HomeWidget.widgetClicked.listen((uri) {
         final link = parse(uri);
         if (link != null) pending.value = link;
@@ -143,6 +153,9 @@ abstract final class QuickEntry {
       debugPrint('Could not update widgets: $e');
     }
   }
+
+  /// The paths of pictures shared from another app, each handed out once.
+  static Future<List<String>> takeShared() async => await _channel.invokeListMethod<String>('takeShared') ?? const [];
 
   static Future<void>? _taking;
 
