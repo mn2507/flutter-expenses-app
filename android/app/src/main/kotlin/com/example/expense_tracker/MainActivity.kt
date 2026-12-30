@@ -4,7 +4,9 @@ import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.view.WindowManager
 import android.widget.Toast
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -14,10 +16,22 @@ import io.flutter.plugin.common.MethodChannel
 // A fragment activity, because the fingerprint and face unlock prompt needs one.
 class MainActivity : FlutterFragmentActivity() {
     private var channel: MethodChannel? = null
+    private var speech: Speech? = null
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == SharedPictures.ACTION) channel?.invokeMethod("shared", null)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        speech?.onPermission(requestCode, grantResults)
+    }
+
+    override fun onStop() {
+        // Never listen while the app is not on screen.
+        speech?.interrupt()
+        super.onStop()
     }
 
     override fun onResume() {
@@ -41,6 +55,7 @@ class MainActivity : FlutterFragmentActivity() {
         // The Dart side is lib/services/quick_entry.dart.
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "expense_tracker/quick")
         this.channel = channel
+        speech = Speech(this, flutterEngine.dartExecutor.binaryMessenger)
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 // A quick entry was saved: confirm it and get out of the way.
@@ -58,6 +73,21 @@ class MainActivity : FlutterFragmentActivity() {
                 "inbox" -> result.success(QuickInbox.read(this).toString())
                 "clearInbox" -> {
                     QuickInbox.clear(this, call.argument<Int>("count") ?: 0)
+                    result.success(null)
+                }
+                // Payments read from bank notifications, see MoneyAlerts.
+                "alerts" -> result.success(mapOf("access" to MoneyAlerts.hasAccess(this), "apps" to MoneyAlerts.apps(this).toList()))
+                "alertApps" -> result.success(MoneyAlerts.installed(this))
+                "setAlerts" -> {
+                    MoneyAlerts.choose(this, call.argument<List<String>>("apps").orEmpty().toSet())
+                    result.success(null)
+                }
+                "openAlertAccess" -> {
+                    MoneyAlerts.openAccess(this)
+                    result.success(null)
+                }
+                "openAppInfo" -> {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
                     result.success(null)
                 }
                 // Pictures shared from another app, see ShareActivity.

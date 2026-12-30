@@ -32,17 +32,38 @@ import org.json.JSONObject
  * The app's database has one writer, the app itself. So nothing here touches
  * it: entries are added to this list, and the app moves them into the database
  * when it is next opened (importWidgetEntries in lib/state/actions.dart).
+ * Until then they are kept encrypted, as they are in the app.
  */
 object QuickInbox {
     private fun prefs(context: Context) = context.getSharedPreferences("quick_inbox", Context.MODE_PRIVATE)
 
+    /** Replaced in tests, which have no Android Keystore. */
+    var sealer: Sealer = KeystoreSealer
+
+    /** What was last read or written, as the widgets ask for it at every tap. */
+    private var known: Pair<String, String>? = null
+
     @Synchronized
-    fun read(context: Context) = JSONArray(prefs(context).getString("ops", null) ?: "[]")
+    fun read(context: Context): JSONArray {
+        val kept = prefs(context).getString("ops", null) ?: return JSONArray()
+        // Versions before 1.8.0 did not encrypt it.
+        if (kept.startsWith("[")) return JSONArray(kept)
+        val text = known?.takeIf { it.first == kept }?.second ?: sealer.open(kept) ?: return JSONArray()
+        known = kept to text
+        return JSONArray(text)
+    }
+
+    private fun write(context: Context, ops: JSONArray) {
+        val text = ops.toString()
+        val kept = sealer.seal(text)
+        prefs(context).edit().putString("ops", kept).commit()
+        known = kept to text
+    }
 
     @Synchronized
     fun append(context: Context, op: JSONObject) {
         // Written to disk before the tap is answered, so nothing shown as saved can be lost.
-        prefs(context).edit().putString("ops", read(context).put(op).toString()).commit()
+        write(context, read(context).put(op))
     }
 
     /** Drops the first [count] entries, which the app now has. */
@@ -51,7 +72,7 @@ object QuickInbox {
         val ops = read(context)
         val rest = JSONArray()
         for (i in count until ops.length()) rest.put(ops.get(i))
-        prefs(context).edit().putString("ops", rest.toString()).commit()
+        write(context, rest)
     }
 
     /** The entries still waiting, without the ones that were undone. */
@@ -67,7 +88,7 @@ private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() e
 private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
 
 /** How money looks in one currency, as the app would write it. */
-private class Money(json: JSONObject) {
+internal class Money(json: JSONObject) {
     val decimals = json.getInt("decimals")
     val prefix: String = json.getString("prefix")
     val suffix: String = json.getString("suffix")

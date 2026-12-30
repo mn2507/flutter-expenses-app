@@ -151,3 +151,47 @@ Txn txnFromWidget(
   if (accounts.containsKey(t.accountId)) return t;
   return t.copyWith(accountId: fallback.id, accountAmount: fx.convert(t.amount, t.currency, fallback.currency));
 }
+
+/// Finds a category by the name a receipt suggests.
+Category? categoryNamed(List<Category> categories, String? hint, [CategoryKind kind = CategoryKind.expense]) {
+  if (hint == null) return null;
+  final h = hint.toLowerCase();
+  for (final c in categories) {
+    if (c.kind == kind && !c.archived && c.name.toLowerCase() == h) return c;
+  }
+  final word = h.split(' ').first;
+  for (final c in categories) {
+    if (c.kind == kind && !c.archived && c.name.toLowerCase().contains(word)) return c;
+  }
+  return null;
+}
+
+/// An entry as far as it could be made out from a notification or from
+/// something said.
+class Found {
+  const Found({
+    required this.type,
+    this.amount,
+    this.currency,
+    this.payee = '',
+    this.categoryId,
+    this.items = const [],
+    this.date,
+    this.sure = false,
+  });
+
+  final TxType type;
+  final int? amount;
+
+  /// Null for the account's own.
+  final String? currency;
+  final String payee;
+  final String? categoryId;
+  final List<LineItem> items;
+
+  /// Null for now.
+  final DateTime? date;
+
+  /// Whether nothing is missing or doubtful, so it can be saved as it is.
+  final bool sure;
+}

@@ -42,6 +42,7 @@ Future<String?> openTxnForm(
   String? amount,
   Category? hold,
   List<LineItem> items = const [],
+  Found? found,
 }) => openModal<String>(
   context,
   TxnForm(
@@ -56,6 +57,7 @@ Future<String?> openTxnForm(
     amount: amount,
     hold: hold,
     items: items,
+    found: found,
   ),
 );
 
@@ -73,6 +75,7 @@ class TxnForm extends ConsumerStatefulWidget {
     this.amount,
     this.hold,
     this.items = const [],
+    this.found,
     this.onSubmit,
   });
 
@@ -104,6 +107,9 @@ class TxnForm extends ConsumerStatefulWidget {
 
   /// What was already picked, on a widget.
   final List<LineItem> items;
+
+  /// What was understood of a notification or of something said.
+  final Found? found;
 
   /// When set, the finished transaction is handed here instead of being
   /// saved. Used to edit what a repeating transaction records.
@@ -171,11 +177,12 @@ class _TxnFormState extends ConsumerState<TxnForm> {
         accounts[settings.defaultAccountId] ??
         active.firstOrNull;
     _toAccount = accounts[src?.toAccountId];
-    _currency = src?.currency ?? _account?.currency ?? settings.baseCurrency;
-    _currencyChosen = src != null;
-    _category = ref.read(categoryMapProvider)[src?.categoryId];
-    _date = src?.date ?? widget.date ?? DateTime.now();
-    _payee.text = src?.payee ?? '';
+    final found = widget.found;
+    _currency = src?.currency ?? found?.currency ?? _account?.currency ?? settings.baseCurrency;
+    _currencyChosen = src != null || found?.currency != null;
+    _category = ref.read(categoryMapProvider)[src?.categoryId ?? found?.categoryId];
+    _date = src?.date ?? widget.date ?? found?.date ?? DateTime.now();
+    _payee.text = src?.payee ?? found?.payee ?? '';
     _note.text = src?.note ?? '';
     _tags = [...?src?.tags];
     _items = [...?src?.items, ...widget.items];
@@ -191,7 +198,10 @@ class _TxnFormState extends ConsumerState<TxnForm> {
     }
     _calc = CalcController(
       decimals: currencyOf(_currency).decimals,
-      initial: src == null || src.amount == 0 ? widget.amount ?? '' : plainAmount(src.amount, _currency),
+      initial: switch (src?.amount ?? found?.amount ?? 0) {
+        0 => widget.amount ?? '',
+        final amount => plainAmount(amount, _currency),
+      },
     )..addListener(_onAmount);
     if (_sharing.groupId != null) _useGroupCurrency();
     final hold = widget.hold;
@@ -1486,18 +1496,4 @@ String savedMessage(WidgetRef ref, Txn txn) {
     if (s.isNearLimit) return '$saved. ${b.name} budget is ${(s.ratio * 100).round()}% used.';
   }
   return saved;
-}
-
-/// Finds a category by the name a receipt suggests.
-Category? matchCategory(List<Category> categories, String? hint, [CategoryKind kind = CategoryKind.expense]) {
-  if (hint == null) return null;
-  final h = hint.toLowerCase();
-  for (final c in categories) {
-    if (c.kind == kind && !c.archived && c.name.toLowerCase() == h) return c;
-  }
-  final word = h.split(' ').first;
-  for (final c in categories) {
-    if (c.kind == kind && !c.archived && c.name.toLowerCase().contains(word)) return c;
-  }
-  return null;
 }

@@ -28,10 +28,11 @@ import '../widgets/common.dart';
 import '../widgets/files.dart';
 import '../widgets/password_dialog.dart';
 import '../widgets/pickers.dart';
+import 'alerts_screen.dart';
 import 'rates_screen.dart';
 
 /// The same as in pubspec.yaml, which a test checks.
-const appVersion = '1.7.0';
+const appVersion = '1.8.0';
 
 /// Settings: the few that people look for first. The rest are one tap away,
 /// on the same screen opened with [more].
@@ -331,6 +332,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   toast('Long-press your home screen, choose Widgets and find Whalespend.');
                 }
               },
+            ),
+          if (QuickEntry.hasAlerts)
+            ListTile(
+              leading: const Icon(Icons.notifications_rounded),
+              title: const Text('Add from bank notifications'),
+              subtitle: const Text('Offers to add a payment when your bank or e-wallet tells you about it.'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => openPage<void>(context, const AlertsScreen()),
             ),
           if (QuickEntry.hasTile)
             ListTile(

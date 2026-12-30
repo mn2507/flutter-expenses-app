@@ -11,6 +11,7 @@ import '../app_keys.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'category_grid.dart';
+import 'speak.dart';
 import 'txn_form.dart';
 
 /// Something recorded often: tapping it records it again.
@@ -43,7 +44,8 @@ class AgainChip extends ConsumerWidget {
   }
 }
 
-/// On Home: the short way to add income, then what is usually recorded around
+/// On Home: the short ways to add income and to
+/// add by speaking, then what is usually recorded around
 /// now, one tap each.
 class AgainRow extends ConsumerStatefulWidget {
   const AgainRow({super.key});
@@ -79,7 +81,7 @@ class _AgainRowState extends ConsumerState<AgainRow> {
         child: ListView(
           scrollDirection: Axis.horizontal,
           children: [
-            // Always first, so it never moves.
+            // These come first, so they never move.
             Center(
               child: ActionChip(
                 avatar: Icon(Icons.add_rounded, size: 18, color: context.colors.income),
@@ -88,6 +90,18 @@ class _AgainRowState extends ConsumerState<AgainRow> {
                 onPressed: () => openTxnForm(context, type: TxType.income),
               ),
             ),
+            if (ref.watch(speechAvailableProvider).value ?? false)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Center(
+                  child: ActionChip(
+                    avatar: const Icon(Icons.mic_rounded, size: 18),
+                    label: const Text('Say it'),
+                    tooltip: 'Add by speaking',
+                    onPressed: () => addBySpeaking(context, ref),
+                  ),
+                ),
+              ),
             for (final t in repeats)
               Padding(
                 padding: const EdgeInsets.only(left: 8),

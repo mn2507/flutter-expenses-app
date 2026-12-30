@@ -59,7 +59,10 @@ class QuickPadTest {
     private fun today() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     @Before
-    fun prepare() = setUpPad()
+    fun prepare() {
+        QuickInbox.sealer = FakeSealer
+        setUpPad()
+    }
 
     @Test
     fun `typing an amount and tapping a category saves it`() {

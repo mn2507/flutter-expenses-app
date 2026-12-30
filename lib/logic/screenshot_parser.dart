@@ -167,7 +167,7 @@ List<ParsedReceipt> _history(List<String> lines, String currency, bool detected,
         total: fromMajor(amount, currency),
         currency: currency,
         currencyDetected: detected,
-        categoryHint: _paymentHint(name, _incoming(line) == true),
+        categoryHint: paymentHint(name, _incoming(line) == true),
         rawText: line,
       ),
     );
@@ -297,7 +297,7 @@ ParsedReceipt? _payment(List<String> lines, ParsedReceipt r, bool monthFirst, Da
     total: main.$2,
     currency: r.currency,
     currencyDetected: r.currencyDetected,
-    categoryHint: _paymentHint(name, incoming),
+    categoryHint: paymentHint(name, incoming),
     rawText: r.rawText,
   );
 }
@@ -308,7 +308,7 @@ bool _isStatusBar(String line) =>
 
 /// Here only the name is a clue. The rest of a screen is full of words such as
 /// "bank" and "card" that say nothing about what was bought.
-String? _paymentHint(String? name, bool incoming) {
+String? paymentHint(String? name, bool incoming) {
   if (name == null) return null;
   final lower = name.toLowerCase();
   if (!incoming) return _categoryHint(lower);

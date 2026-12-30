@@ -29,6 +29,9 @@ phase.
 - Paying off a credit card that is kept as an account is saved as a transfer to it, so its purchases count once.
 - "Again" chips on Home and on the add screen: one tap records a usual purchase again, with Undo. What you usually buy
   around this time of day comes first, and regular income shows up when it is about due.
+- On Android, speak: "twelve fifty lunch" is saved, turned into text by the phone itself and never sent anywhere.
+- On Android, add from bank notifications: when an app you picked tells you about a payment, one tap adds it. Off until
+  turned on, and only the picked apps are read, on the phone.
 - Tap a category before typing and it offers the amounts usual there, such as last month's salary. One tap saves it.
 - Receipts and screenshots: take a photo or choose pictures, and what was paid is read on the device or in the
   browser. A payment screen becomes an expense or an income, a bank or e-wallet history becomes a list to tick and
