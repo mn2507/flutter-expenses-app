@@ -265,7 +265,9 @@ abstract final class QuickEntry {
   }
 
   /// Whether payments can be read from the notifications of other apps.
-  static bool get hasAlerts => _android;
+  /// Not in ordinary builds, because Play Protect blocks installing those
+  /// that can, see android/app/build.gradle.kts.
+  static bool get hasAlerts => _android && const bool.fromEnvironment('BANK_NOTIFICATIONS');
 
   /// Whether Android allows it, and the ids of the apps that were picked.
   static Future<({bool access, Set<String> apps})> alerts() async {

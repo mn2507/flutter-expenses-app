@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -9,6 +10,15 @@ plugins {
 // Where the permanent signing key is and its passwords. Not in git: see docs/google-drive-sync.md.
 val keyFile = rootProject.file("key.properties")
 val key = Properties().apply { if (keyFile.exists()) keyFile.inputStream().use { load(it) } }
+
+// Play Protect blocks installing an app from outside a store when its manifest has a notification listener, even one
+// that is off. So payments from bank notifications are only in builds made with --dart-define=BANK_NOTIFICATIONS=true.
+val bankNotifications = (project.findProperty("dart-defines") as String?).orEmpty().split(",")
+    .any { String(Base64.getDecoder().decode(it)) == "BANK_NOTIFICATIONS=true" }
+
+androidComponents {
+    onVariants { if (bankNotifications) it.sources.manifests.addStaticManifestFile("src/bankNotifications/AndroidManifest.xml") }
+}
 
 android {
     namespace = "com.example.expense_tracker"

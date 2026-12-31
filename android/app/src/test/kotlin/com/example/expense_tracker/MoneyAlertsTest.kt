@@ -14,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +67,8 @@ class MoneyAlertsTest {
 
     @Test
     fun `it is disabled until an app is picked, and again when none is left`() {
+        // Only in builds made with BANK_NOTIFICATIONS=true.
+        assumeTrue(MoneyAlerts.included(context))
         val name = ComponentName(context, MoneyListener::class.java)
         assertFalse(context.packageManager.getServiceInfo(name, PackageManager.MATCH_DISABLED_COMPONENTS).enabled)
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, context.packageManager.getComponentEnabledSetting(name))

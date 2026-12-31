@@ -31,7 +31,8 @@ phase.
   around this time of day comes first, and regular income shows up when it is about due.
 - On Android, speak: "twelve fifty lunch" is saved, turned into text by the phone itself and never sent anywhere.
 - On Android, add from bank notifications: when an app you picked tells you about a payment, one tap adds it. Off until
-  turned on, and only the picked apps are read, on the phone.
+  turned on, and only the picked apps are read, on the phone. Left out of the releases on GitHub, because Play Protect
+  blocks installing apps with it from outside a store. Build with `--dart-define=BANK_NOTIFICATIONS=true` to have it.
 - Tap a category before typing and it offers the amounts usual there, such as last month's salary. One tap saves it.
 - Receipts and screenshots: take a photo or choose pictures, and what was paid is read on the device or in the
   browser. A payment screen becomes an expense or an income, a bank or e-wallet history becomes a list to tick and

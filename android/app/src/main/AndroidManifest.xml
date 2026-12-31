@@ -110,25 +110,7 @@
             </intent-filter>
         </service>
 
-        <!-- Payments from bank notifications. Disabled until the user turns it on
-             and picks the apps, see MoneyAlerts.kt. Android never hands it
-             conversations. -->
-        <service
-            android:name=".MoneyListener"
-            android:enabled="false"
-            android:exported="false"
-            android:label="@string/alerts_channel"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService"/>
-            </intent-filter>
-            <meta-data
-                android:name="android.service.notification.default_filter_types"
-                android:value="alerting|silent"/>
-            <meta-data
-                android:name="android.service.notification.disabled_filter_types"
-                android:value="conversations|ongoing"/>
-        </service>
+        <!-- The listener that goes with this is in src/bankNotifications, see build.gradle.kts. -->
         <receiver
             android:name=".MoneyAlertReceiver"
             android:exported="false"/>
@@ -167,11 +149,6 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
-        </intent>
-        <!-- The apps to pick from for payments from notifications. The list stays on the phone. -->
-        <intent>
-            <action android:name="android.intent.action.MAIN"/>
-            <category android:name="android.intent.category.LAUNCHER"/>
         </intent>
         <intent>
             <action android:name="android.speech.RecognitionService"/>
