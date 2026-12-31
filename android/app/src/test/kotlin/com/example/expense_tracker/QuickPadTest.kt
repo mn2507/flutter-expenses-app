@@ -61,7 +61,7 @@ class QuickPadTest {
 
     @Before
     fun prepare() {
-        QuickInbox.sealer = FakeSealer
+        SealedPrefs.sealer = FakeSealer
         setUpPad()
     }
 
@@ -401,5 +401,16 @@ class QuickPadTest {
 
         QuickAddWidgetProvider().onDisabled(context)
         assertTrue(shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms.isEmpty())
+    }
+
+    @Test
+    fun `what was typed and saved is encrypted, also when an older version left it`() {
+        val states = context.getSharedPreferences("quick_pad", Context.MODE_PRIVATE)
+        states.edit().putString("old", """{"typed":"12"}""").commit()
+        press("4", "cat:bus")
+        WidgetData.update(context, HomeWidgetPlugin.getData(context).getString("pad", null)!!, """{"hide":false}""")
+        assertEquals(setOf("test", "old"), states.all.keys)
+        assertTrue(states.all.values.all { (it as String).startsWith("sealed") })
+        assertEquals("12", QuickPad(context, "old").typed)
     }
 }

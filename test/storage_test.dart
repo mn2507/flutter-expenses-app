@@ -156,6 +156,18 @@ void main() {
     expect(file('other').readAsStringSync(), 'other');
   });
 
+  test('photos nothing refers to anymore are removed', () async {
+    final db = await open();
+    for (final id in ['kept', 'lost']) {
+      await db.writeFile(id, Uint8List.fromList([1, 2, 3]));
+    }
+    await db.keepFiles({'kept'});
+    expect(await db.readLocalFile('kept'), [1, 2, 3]);
+    expect(Directory('${dir.path}/photos').listSync().length, 1);
+    await db.keepFiles(const {});
+    expect(Directory('${dir.path}/photos').listSync(), isEmpty);
+  });
+
   test('erased entries do not linger in the file', () async {
     final db = await open();
     for (var i = 0; i < 5; i++) {

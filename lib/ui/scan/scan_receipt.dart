@@ -220,6 +220,14 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
   }
 
   Future<void> _read(List<XFile> files) async {
+    try {
+      await _readEach(files);
+    } finally {
+      await clearTempFiles();
+    }
+  }
+
+  Future<void> _readEach(List<XFile> files) async {
     final found = <Scanned>[];
     final earlier = [...ref.read(transactionsProvider)];
     for (final (i, file) in files.indexed) {
@@ -251,8 +259,7 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
       earlier.addAll(seen);
       found.addAll(here);
     }
-    await clearTempFiles();
-    if (mounted) _show(found);
+    _show(found);
   }
 
   Txn _asTxn(Scanned s) => s.txn(

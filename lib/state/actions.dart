@@ -182,7 +182,7 @@ class AppActions {
         {
           'source': t.id,
           'type': t.type.name,
-          'name': repeatName(t, categories),
+          'name': repeatName(t, categories, hidden: settings.hideOutside),
           'show': settings.hideOutside ? '' : formatMoney(t.amount, t.currency),
           'amount': t.amount,
           'currency': t.currency,

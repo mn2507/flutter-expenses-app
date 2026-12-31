@@ -40,7 +40,7 @@ export default {
 		const url = new URL(request.url);
 		switch (`${request.method} ${url.pathname}`) {
 			case "GET /auth/login":
-				return login(url);
+				return fromElsewhere(request) ? redirect("/") : login(url);
 			case "GET /auth/callback":
 				return callback(request, url);
 			case "POST /auth/token":
@@ -54,6 +54,12 @@ export default {
 		}
 	},
 } satisfies ExportedHandler;
+
+/** Whether a link on another site led here. Only the app starts a login. */
+function fromElsewhere(request: Request): boolean {
+	const site = request.headers.get("Sec-Fetch-Site");
+	return site === "cross-site" || site === "same-site";
+}
 
 /** Sends the user to Google. */
 async function login(url: URL): Promise<Response> {

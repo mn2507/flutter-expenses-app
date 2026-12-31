@@ -103,7 +103,7 @@ Future<void> logOut(BuildContext context) async {
   rootNavigatorKey.currentState?.popUntil((r) => r.isFirst);
   app.read(tabProvider.notifier).go(AppTab.home);
   await QuickEntry.clearWidgets();
-  await Reminders.sync(app.read(settingsProvider), const []);
+  await Reminders.clear();
   if (locked) await AppLock.apply();
   toast('Logged out');
 }

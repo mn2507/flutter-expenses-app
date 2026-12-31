@@ -14,11 +14,15 @@ import android.widget.Toast
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 // A fragment activity, because the fingerprint and face unlock prompt needs one.
 class MainActivity : FlutterFragmentActivity() {
     private var channel: MethodChannel? = null
     private var speech: Speech? = null
+
+    /** Encrypting takes a moment that would show as a stutter. One at a time, so the latest wins. */
+    private val widgets = Executors.newSingleThreadExecutor()
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -75,6 +79,14 @@ class MainActivity : FlutterFragmentActivity() {
         setDisplayMode(best.modeId)
     }
 
+    private fun changeWidgets(result: MethodChannel.Result, change: () -> Unit) = widgets.execute {
+        val done = runCatching(change)
+        runOnUiThread {
+            redrawWidgets(applicationContext)
+            done.fold({ result.success(null) }, { result.error("widgets", it.toString(), null) })
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // The Dart side is lib/services/quick_entry.dart.
@@ -100,6 +112,10 @@ class MainActivity : FlutterFragmentActivity() {
                     QuickInbox.clear(this, call.argument<Int>("count") ?: 0)
                     result.success(null)
                 }
+                "setWidgets" -> changeWidgets(result) {
+                    WidgetData.update(applicationContext, call.argument<String>("pad")!!, call.argument<String>("alerts")!!)
+                }
+                "clearWidgets" -> changeWidgets(result) { WidgetData.forget(applicationContext) }
                 // Payments read from bank notifications, see MoneyAlerts.
                 "alerts" -> result.success(mapOf("access" to MoneyAlerts.hasAccess(this), "apps" to MoneyAlerts.apps(this).toList()))
                 "alertApps" -> result.success(MoneyAlerts.installed(this))

@@ -57,7 +57,7 @@ class MoneyAlertsTest {
 
     @Before
     fun prepare() {
-        QuickInbox.sealer = FakeSealer
+        SealedPrefs.sealer = FakeSealer
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         config()
         MoneyAlerts.choose(context, setOf("my.bank", "my.wallet"))
@@ -167,5 +167,31 @@ class MoneyAlertsTest {
         tap(shown.single().tapAction())
         assertEquals(2, QuickInbox.waiting(context).size)
         assertTrue(prefs.getString("ops", "")!!.startsWith("sealed"))
+    }
+
+    @Test
+    fun `offers that say how much go away once amounts are hidden, and what is kept is encrypted`() {
+        val alerts = HomeWidgetPlugin.getData(context).getString("alerts", null)!!
+        HomeWidgetPlugin.getData(context).edit().putString("today", "$9.99").commit()
+        post("You paid RM12.50 to Cafe")
+        WidgetData.update(context, "{}", alerts)
+        assertEquals(1, shown.size)
+        WidgetData.update(context, "{}", alerts.replace("\"hide\":false", "\"hide\":true"))
+        assertTrue(shown.isEmpty())
+
+        val kept = HomeWidgetPlugin.getData(context).all
+        assertEquals(setOf("pad", "alerts"), kept.keys)
+        assertTrue(kept.values.all { (it as String).startsWith("sealed") })
+    }
+
+    @Test
+    fun `logging out leaves nothing for the next person`() {
+        post("You paid RM12.50 to Cafe")
+        tap(shown.single().tapAction())
+        WidgetData.forget(context)
+        assertTrue(shown.isEmpty())
+        assertTrue(MoneyAlerts.apps(context).isEmpty())
+        assertEquals(0, QuickInbox.read(context).length())
+        assertTrue(HomeWidgetPlugin.getData(context).all.isEmpty())
     }
 }

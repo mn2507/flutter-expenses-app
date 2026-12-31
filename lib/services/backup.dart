@@ -16,6 +16,7 @@ import '../data/models.dart';
 import '../data/vault.dart';
 import '../state/providers.dart';
 import 'demo_data.dart';
+import 'sync/sync.dart';
 
 const _appId = 'expense_tracker';
 const _backupVersion = 1;
@@ -84,12 +85,8 @@ class Backup {
   /// included so a backup restores completely on another device. With a
   /// [password] the file can only be read by someone who knows it.
   Future<Uint8List> exportJson({String password = ''}) async {
-    final attachmentIds = <String>{
-      for (final t in ref.read(transactionsProvider)) ...t.attachmentIds,
-      for (final e in ref.read(sharedExpensesProvider)) ...e.attachmentIds,
-    };
     final files = <String, String>{};
-    for (final id in attachmentIds) {
+    for (final id in _attachmentIds()) {
       final bytes = await _db.readFile(id);
       if (bytes != null) files[id] = base64Encode(bytes);
     }
@@ -116,6 +113,11 @@ class Backup {
     final bytes = utf8.encode(jsonEncode(doc));
     return password.isEmpty ? bytes : await compute(_protect, (bytes, password));
   }
+
+  Set<String> _attachmentIds() => {
+    for (final t in ref.read(transactionsProvider)) ...t.attachmentIds,
+    for (final e in ref.read(sharedExpensesProvider)) ...e.attachmentIds,
+  };
 
   /// Whether [bytes] is a backup that needs a password.
   static bool isProtected(Uint8List bytes) =>
@@ -174,6 +176,7 @@ class Backup {
     for (final e in content.entries) {
       await e.key.replaceAll(e.value);
     }
+    await _db.keepFiles(_attachmentIds());
 
     final settings = decoded['settings'];
     if (settings is Map) {
@@ -211,13 +214,7 @@ class Backup {
 
   /// Deletes everything and starts again with the default categories.
   Future<void> eraseAll() async {
-    final files = <String>{
-      for (final t in ref.read(transactionsProvider)) ...t.attachmentIds,
-      for (final e in ref.read(sharedExpensesProvider)) ...e.attachmentIds,
-    };
-    for (final id in files) {
-      await _db.deleteFile(id);
-    }
+    await _db.keepFiles(const {});
     await _db.removeDocument(DemoData.marker);
     final me = ref.read(meProvider);
     await ref.read(accountsProvider.notifier).replaceAll(const []);
@@ -234,6 +231,8 @@ class Backup {
         .read(settingsProvider.notifier)
         .change((s) => AppSettings.fromJson({...s.toJson(), 'defaultAccountId': null}));
     await _db.compact();
+    await ref.read(syncProvider.notifier).purge();
+    _db.restartOtherTabs();
   }
 
   // -------------------------------------------------------------------------

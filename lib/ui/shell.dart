@@ -174,7 +174,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
         for (final t in ref.read(widgetRepeatsProvider).take(QuickEntry.widgetRepeats))
           (
             id: t.id,
-            name: repeatName(t, categories),
+            name: repeatName(t, categories, hidden: settings.hideOutside),
             amount: settings.hideOutside ? hiddenAmount : formatMoney(t.amount, t.currency),
           ),
       ],

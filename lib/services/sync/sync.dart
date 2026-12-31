@@ -105,8 +105,14 @@ class Sync extends Notifier<SyncState> {
   /// The content last read of each device file, by file id.
   Map<String, String> _seen = {};
 
+  /// Whether Google access was seen to be for the account in [state].
+  bool _sameAccount = false;
+
   /// The last change made here that has reached Google Drive.
   String _uploaded = '';
+
+  /// Whether everything was erased here, and what Google Drive still holds of it has to go.
+  bool _purge = false;
 
   /// Picks up where the last run of the app left off.
   Future<void> start() async {
@@ -115,6 +121,8 @@ class Sync extends Notifier<SyncState> {
     // Copied, because what the database returns cannot be changed.
     _seen = {...(saved['seen']! as Map).cast<String, String>()};
     _uploaded = str(saved, 'uploaded');
+    _sameAccount = false;
+    _purge = saved['purge'] == true;
     _turnOn(str(saved, 'email'), dtOrNull(saved, 'lastSync'));
     await sync();
   }
@@ -152,7 +160,7 @@ class Sync extends Notifier<SyncState> {
   /// What [_save] last wrote, apart from the time, and the time it wrote.
   String? _stored;
   DateTime? _storedAt;
-  String get _progress => jsonEncode([_seen, _uploaded]);
+  String get _progress => jsonEncode([_seen, _uploaded, _purge]);
 
   /// Most checks find nothing new. Writing to storage for each of them, every
   /// minute, would only cost power.
@@ -168,6 +176,7 @@ class Sync extends Notifier<SyncState> {
       'email': state.email,
       'seen': _seen,
       'uploaded': _uploaded,
+      if (_purge) 'purge': true,
       'lastSync': state.lastSync == null ? null : iso(state.lastSync!),
     });
   }
@@ -214,9 +223,21 @@ class Sync extends Notifier<SyncState> {
     }
     _seen = {};
     _uploaded = '';
+    _sameAccount = true;
+    _purge = false;
     _turnOn(email);
     await _save();
     await sync();
+  }
+
+  /// Removes the photos and the files of other devices from Google Drive, now
+  /// or once it can be reached, after everything was erased here. A device
+  /// that is still in use puts its own file back, without what was erased.
+  Future<void> purge() async {
+    if (!state.isOn) return;
+    _purge = true;
+    await _save();
+    unawaited(sync());
   }
 
   /// Whether something entered here has not reached the account yet.
@@ -226,10 +247,16 @@ class Sync extends Notifier<SyncState> {
   /// Google Drive and on other devices always stays. In a browser this throws
   /// [DriveUnavailable] without a connection.
   Future<void> logOut() async {
-    await ref.read(googleAuthProvider).signOut();
-    await _running;
     _soon?.cancel();
     _regular?.cancel();
+    // A sync under way could otherwise renew the access that ends here.
+    await _running;
+    try {
+      await ref.read(googleAuthProvider).signOut();
+    } catch (_) {
+      setActive(true);
+      rethrow;
+    }
     _db.onLocalChange = null;
     _db.fetchFile = null;
     state = const SyncState(SyncStatus.off);
@@ -239,9 +266,7 @@ class Sync extends Notifier<SyncState> {
 
   /// Returns this device to how it was before first use.
   Future<void> _eraseHere() async {
-    for (final id in _receiptIds()) {
-      await _db.deleteFile(id);
-    }
+    await _db.keepFiles(const {});
     await _db.wipe();
     final fresh = await loadBoot(_db);
     for (final e in ref.read(collectionsProvider).entries) {
@@ -249,6 +274,7 @@ class Sync extends Notifier<SyncState> {
     }
     ref.read(ratesProvider.notifier).show(fresh.rates);
     ref.read(settingsProvider.notifier).show(fresh.settings);
+    _db.restartOtherTabs();
   }
 
   /// Brings this device and Google Drive up to date with each other.
@@ -295,6 +321,11 @@ class Sync extends Notifier<SyncState> {
   }
 
   Future<void> _exchange() async {
+    // A login that was not finished here can leave access to another account.
+    // Syncing would mix the two.
+    if (!_sameAccount && await _drive.email() != state.email) throw SignInExpired();
+    _sameAccount = true;
+
     final files = await _drive.list();
     final devices = [
       for (final f in files)
@@ -320,7 +351,8 @@ class Sync extends Notifier<SyncState> {
 
     final own = devices.where((f) => f.name == '$_device${_db.deviceId}').firstOrNull;
     final latest = _db.lastLocalStamp;
-    if (own != null && latest.compareTo(_uploaded) <= 0) return;
+    final purge = _purge;
+    if (own != null && latest.compareTo(_uploaded) <= 0 && !purge) return;
     final content = const GZipEncoder().encodeBytes(
       utf8.encode(jsonEncode({'version': _version, 'stores': await _db.snapshot(_preferences())})),
     );
@@ -332,9 +364,10 @@ class Sync extends Notifier<SyncState> {
 
     final referenced = {for (final id in _receiptIds()) '$_receipt$id'};
     for (final f in files) {
-      if (f.id == written.id || written.modified.difference(f.modified) < _keepUnused) continue;
+      if (f.id == written.id || (!purge && written.modified.difference(f.modified) < _keepUnused)) continue;
       if (!referenced.contains(f.name)) await _drive.delete(f.id);
     }
+    if (purge) _purge = false;
   }
 
   Json _preferences() => {

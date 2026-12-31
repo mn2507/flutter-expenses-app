@@ -49,11 +49,11 @@ Future<Uint8List?> pickPhoto(BuildContext context) async {
   }
   try {
     final file = await ImagePicker().pickImage(source: source, maxWidth: 1800, imageQuality: 80);
-    final bytes = await file?.readAsBytes();
-    await clearTempFiles();
-    return bytes;
+    return await file?.readAsBytes();
   } catch (_) {
     return null;
+  } finally {
+    await clearTempFiles();
   }
 }
 

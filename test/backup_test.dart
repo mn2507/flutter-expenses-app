@@ -78,6 +78,22 @@ void main() {
 
     test('a backup cannot write outside the photos', () async {
       final source = await freshApp();
+      await addAccount(source);
+      await source
+          .read(transactionsProvider.notifier)
+          .upsert(
+            Txn(
+              id: 't',
+              type: TxType.expense,
+              amount: 500,
+              currency: 'USD',
+              accountId: 'acc',
+              accountAmount: 500,
+              date: DateTime(2026),
+              attachmentIds: const ['ok', '../expense_tracker.db'],
+              createdAt: DateTime(2026),
+            ),
+          );
       final doc = jsonDecode(utf8.decode(await source.read(backupProvider).exportJson())) as Map<String, Object?>;
       final target = await freshApp();
       await target
@@ -86,12 +102,14 @@ void main() {
             utf8.encode(
               jsonEncode({
                 ...doc,
-                'files': {'../expense_tracker.db': 'AAAA', 'ok': 'AAAA'},
+                'files': {'../expense_tracker.db': 'AAAA', 'ok': 'AAAA', 'stray': 'AAAA'},
               }),
             ),
           );
       expect(await target.read(dbProvider).readFile('ok'), isNotNull);
       expect(await target.read(dbProvider).readFile('../expense_tracker.db'), isNull);
+      // Nothing would ever delete a photo that no entry has.
+      expect(await target.read(dbProvider).readFile('stray'), isNull);
     });
 
     test('names that look like formulas are exported as text, and come back as they were', () async {

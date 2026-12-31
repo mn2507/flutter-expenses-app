@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'backup_test.dart' show addAccount, freshApp;
 
 void main() {
-  test('with the app lock on, widgets are given no totals or shown amounts', () async {
+  test('with the app lock on, widgets are given no totals, and no amounts or names to show', () async {
     final app = await freshApp();
     await addAccount(app);
     final now = DateTime.now();
@@ -36,5 +36,9 @@ void main() {
     await app.read(settingsProvider.notifier).change((s) => s.copyWith(lockEnabled: true));
     expect(pad()['hide'], isTrue);
     expect(jsonEncode(pad()), isNot(anyOf(contains('987.65'), contains('43210'), contains('54321'))));
+    // The shop is only there to be recorded again, not to be shown.
+    final repeats = (pad()['repeats']! as List).cast<Json>();
+    expect(repeats.map((r) => r['name']), isNotEmpty);
+    expect(repeats.map((r) => r['name']), isNot(contains('Clinic')));
   });
 }

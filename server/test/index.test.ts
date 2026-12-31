@@ -75,6 +75,16 @@ it("refuses a return from Google that this browser did not start", async () => {
 	expect(asked).toHaveLength(0);
 });
 
+it("does not start a login for a link on another site", async () => {
+	for (const site of ["cross-site", "same-site"]) {
+		const r = await call("/auth/login", { headers: { "Sec-Fetch-Site": site } });
+		expect(r.headers.get("Location")).toBe("/");
+		expect(r.headers.getSetCookie()).toEqual([]);
+	}
+	const own = await call("/auth/login", { headers: { "Sec-Fetch-Site": "same-origin" } });
+	expect(own.headers.get("Location")).toContain("https://accounts.google.com/");
+});
+
 it("does not sign in when access to Drive was left unticked", async () => {
 	google.scope = "openid";
 	expect((await signIn()).back.headers.get("Location")).toBe("/?signin=failed");
