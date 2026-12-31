@@ -19,7 +19,6 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
-import es.antonborri.home_widget.HomeWidgetPlugin
 import java.util.UUID
 import org.json.JSONObject
 
@@ -45,11 +44,15 @@ object MoneyAlerts {
             if (apps.isEmpty()) PackageManager.COMPONENT_ENABLED_STATE_DISABLED else PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
             PackageManager.DONT_KILL_APP,
         )
-        if (apps.isEmpty()) {
-            manager(context).activeNotifications.filter { it.tag?.startsWith(TAG) == true }.forEach { manager(context).cancel(it.tag, it.id) }
-        }
+        if (apps.isEmpty()) dismiss(context)
         if (apps.isNotEmpty() && hasAccess(context)) NotificationListenerService.requestRebind(listener(context))
     }
+
+    /** Takes away the offers that are showing. */
+    fun dismiss(context: Context) =
+        manager(context).activeNotifications.filter { it.tag?.startsWith(TAG) == true }.forEach { manager(context).cancel(it.tag, it.id) }
+
+    fun hides(context: Context) = config(context)?.getBoolean("hide") == true
 
     fun hasAccess(context: Context) = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
 
@@ -76,7 +79,7 @@ object MoneyAlerts {
     }
 
     /** The user's currency and how money is written, from AppActions.alertConfig. */
-    private fun config(context: Context) = HomeWidgetPlugin.getData(context).getString("alerts", null)?.let(::JSONObject)
+    private fun config(context: Context) = WidgetData.read(context, "alerts")
 
     /** What is in [notification], which must be from a picked app. */
     fun read(context: Context, notification: Notification): Payment? {

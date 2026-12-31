@@ -27,3 +27,14 @@ Future<Uint8List?> readAttachment(String id) async {
 Future<void> removeAttachment(String id) async {
   await _store.record(id).delete(await _db());
 }
+
+Future<void> keepAttachments(Set<String> ids) async {
+  final db = await _db();
+  final gone = [
+    for (final id in await _store.findKeys(db))
+      if (!ids.contains(id)) id,
+  ];
+  await _store.records(gone).delete(db);
+}
+
+void restartOtherTabs() => WebStorage.restartOtherTabs();

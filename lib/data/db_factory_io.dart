@@ -160,3 +160,16 @@ Future<void> removeAttachment(String id) async {
     if (await f.exists()) await f.delete();
   }
 }
+
+Future<void> keepAttachments(Set<String> ids) async {
+  for (final folder in ['photos', 'attachments']) {
+    final dir = Directory(p.join((await _root()).path, folder));
+    if (!await dir.exists()) continue;
+    await for (final f in dir.list()) {
+      if (!ids.contains(p.basename(f.path))) await f.delete(recursive: true);
+    }
+  }
+}
+
+/// There is only one of the app on a phone.
+void restartOtherTabs() {}
