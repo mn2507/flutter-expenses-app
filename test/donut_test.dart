@@ -58,4 +58,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Food'), findsOneWidget);
   });
+
+  testWidgets('a pen that points at a slice and then taps it keeps it', (tester) async {
+    final center = await pump(tester);
+    final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+    await pen.addPointer(location: Offset.zero);
+    await pen.moveTo(center + const Offset(85, 0));
+    await tester.pump();
+    await pen.down(center + const Offset(85, 0));
+    await pen.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
+  });
 }
