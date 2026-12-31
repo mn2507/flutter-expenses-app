@@ -12,6 +12,7 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
       // QuickEntry.pending, kept on purpose for as long as the app runs.
       'ValueNotifier<QuickLink?>',
       // Flutter's image cache still holds them when a test ends. See photo_test.dart.
+      '_CachedImage',
       'Image',
       'ImageInfo',
       'ImageStreamCompleterHandle',

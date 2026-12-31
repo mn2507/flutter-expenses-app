@@ -8,8 +8,12 @@ import 'package:material_ui/material_ui.dart';
 Future<Uint8List> picture(int width, int height) async {
   final recorder = ui.PictureRecorder();
   Canvas(recorder).drawColor(Colors.teal, BlendMode.src);
-  final image = await recorder.endRecording().toImage(width, height);
-  return (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+  final drawn = recorder.endRecording();
+  final image = await drawn.toImage(width, height);
+  drawn.dispose();
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  return bytes!.buffer.asUint8List();
 }
 
 void main() {
