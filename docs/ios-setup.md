@@ -20,7 +20,7 @@ Already in the project:
 
 ## 2. Receipt text recognition
 
-The text recognition plugin ships its language model separately.
+The text recognition plugin ships its language model separately. Without it the app reads no receipts.
 
 1. Download `LatinOCRResources.bundle` from the
    [google-mlkit-swiftpm 9.0.3 release](https://github.com/d-date/google-mlkit-swiftpm/releases/tag/9.0.3).
