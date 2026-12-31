@@ -527,7 +527,8 @@ class QuickPad(private val context: Context, private val surface: String) {
 class QuickPadReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val widget = intent.getIntExtra("widget", 0)
-        val key = intent.getStringExtra("key") ?: return
+        // Without a key it is only time to draw them again: see redrawLater, or the clock was changed.
+        val key = intent.getStringExtra("key") ?: return redrawWidgets(context)
         val added = QuickPad(context, "$widget").press(key)
         // A digit only changes this widget. The others show the same totals.
         if (added || key == "undo") redrawWidgets(context) else redrawWidgets(context, widget)
@@ -540,6 +541,10 @@ class QuickPadReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        fun redraw(context: Context): PendingIntent = PendingIntent.getBroadcast(
+            context, 0, Intent(context, QuickPadReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
         fun tap(context: Context, widget: Int, key: String): PendingIntent {
             val intent = Intent(context, QuickPadReceiver::class.java)
                 .setData(Uri.fromParts("pad", "$widget/$key", null))

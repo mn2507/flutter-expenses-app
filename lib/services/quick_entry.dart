@@ -159,6 +159,10 @@ abstract final class QuickEntry {
     }
   }
 
+  /// What the widgets were last given, and when.
+  static String? _sent;
+  static DateTime? _sentAt;
+
   /// Sends the figures and one-tap repeats the widgets display and redraws
   /// them.
   ///
@@ -175,6 +179,22 @@ abstract final class QuickEntry {
     List<WidgetRepeat> repeats = const [],
   }) async {
     if (!supported) return;
+    // Opening the app asks for this twice in a row, usually with nothing new
+    // the second time. Later on it is sent again all the same, in case a
+    // widget could not read it before.
+    final sent = jsonEncode([
+      today,
+      month,
+      zero,
+      dayKey(day),
+      pad,
+      alerts,
+      for (final r in repeats) [r.id, r.name, r.amount],
+    ]);
+    final last = _sentAt;
+    if (sent == _sent && last != null && day.difference(last).abs() < const Duration(minutes: 1)) return;
+    _sent = sent;
+    _sentAt = day;
     try {
       await HomeWidget.saveWidgetData<String>('today', today);
       await HomeWidget.saveWidgetData<String>('month', month);
@@ -192,6 +212,7 @@ abstract final class QuickEntry {
         await HomeWidget.updateWidget(qualifiedAndroidName: androidClass(name), iOSName: _iosWidget);
       }
     } catch (e) {
+      _sent = null;
       debugPrint('Could not update widgets: $e');
     }
   }
@@ -200,6 +221,7 @@ abstract final class QuickEntry {
   /// out. They then say to open the app.
   static Future<void> clearWidgets() async {
     if (!supported) return;
+    _sent = null;
     try {
       // Whoever logs in next has to turn it on for themselves.
       if (_android) await setAlerts(const {});

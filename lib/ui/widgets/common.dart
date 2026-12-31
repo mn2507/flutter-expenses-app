@@ -640,25 +640,50 @@ Future<String?> promptText(
   String confirmLabel = 'Save',
   TextInputType? keyboardType,
 }) {
-  final controller = TextEditingController(text: initial);
   return showDialog<String>(
     context: context,
     useRootNavigator: true,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        keyboardType: keyboardType,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: InputDecoration(hintText: hint),
-        onSubmitted: (v) => Navigator.pop(context, v.trim()),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: Text(confirmLabel)),
-      ],
+    builder: (context) => _TextPrompt(title, initial, hint, confirmLabel, keyboardType),
+  );
+}
+
+class _TextPrompt extends StatefulWidget {
+  const _TextPrompt(this.title, this.initial, this.hint, this.confirmLabel, this.keyboardType);
+
+  final String title;
+  final String initial;
+  final String? hint;
+  final String confirmLabel;
+  final TextInputType? keyboardType;
+
+  @override
+  State<_TextPrompt> createState() => _TextPromptState();
+}
+
+class _TextPromptState extends State<_TextPrompt> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      controller: _controller,
+      autofocus: true,
+      keyboardType: widget.keyboardType,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: InputDecoration(hintText: widget.hint),
+      onSubmitted: (v) => Navigator.pop(context, v.trim()),
     ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      FilledButton(onPressed: () => Navigator.pop(context, _controller.text.trim()), child: Text(widget.confirmLabel)),
+    ],
   );
 }
 

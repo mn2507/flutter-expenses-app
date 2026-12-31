@@ -149,12 +149,28 @@ class Sync extends Notifier<SyncState> {
     }
   }
 
-  Future<void> _save() => _db.putDocument('sync', {
-    'email': state.email,
-    'seen': _seen,
-    'uploaded': _uploaded,
-    'lastSync': state.lastSync == null ? null : iso(state.lastSync!),
-  });
+  /// What [_save] last wrote, apart from the time, and the time it wrote.
+  String? _stored;
+  DateTime? _storedAt;
+  String get _progress => jsonEncode([_seen, _uploaded]);
+
+  /// Most checks find nothing new. Writing to storage for each of them, every
+  /// minute, would only cost power.
+  bool get _worthSaving {
+    final last = _storedAt;
+    return _stored != _progress || last == null || DateTime.now().difference(last) > const Duration(hours: 1);
+  }
+
+  Future<void> _save() {
+    _stored = _progress;
+    _storedAt = state.lastSync;
+    return _db.putDocument('sync', {
+      'email': state.email,
+      'seen': _seen,
+      'uploaded': _uploaded,
+      'lastSync': state.lastSync == null ? null : iso(state.lastSync!),
+    });
+  }
 
   /// Asks the user to sign in with Google and turns the sync on. In the
   /// browser this leaves the page, and [finishSignIn] runs when it is back.
@@ -265,7 +281,7 @@ class Sync extends Notifier<SyncState> {
       }
       if (result == SyncStatus.upToDate) {
         state = state.copyWith(status: result, lastSync: DateTime.now());
-        await _save();
+        if (_worthSaving) await _save();
         // On a new device, someone who has used the app before goes straight
         // to their entries.
         if (!ref.read(settingsProvider).onboarded && ref.read(accountsProvider).isNotEmpty) {

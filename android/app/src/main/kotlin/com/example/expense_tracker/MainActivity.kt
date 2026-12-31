@@ -6,6 +6,8 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.WindowManager
 import android.widget.Toast
@@ -39,15 +41,38 @@ class MainActivity : FlutterFragmentActivity() {
         useFullRefreshRate()
     }
 
-    /** Many phones with a 90 or 120 Hz screen hold an app at 60 unless it asks for more. */
+    override fun onPause() {
+        calm.removeCallbacks(letGo)
+        letGo.run()
+        super.onPause()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        useFullRefreshRate()
+    }
+
+    private val calm = Handler(Looper.getMainLooper())
+    private val letGo = Runnable { setDisplayMode(0) }
+
+    private fun setDisplayMode(id: Int) {
+        if (window.attributes.preferredDisplayModeId != id) window.attributes = window.attributes.apply { preferredDisplayModeId = id }
+    }
+
+    /**
+     * Many phones with a 90 or 120 Hz screen hold an app at 60 unless it asks for more. Asking keeps the screen from
+     * slowing down while nothing moves, which costs power, so it ends a while after the last touch.
+     */
     private fun useFullRefreshRate() {
+        calm.removeCallbacks(letGo)
+        calm.postDelayed(letGo, CALM_MS)
         @Suppress("DEPRECATION")
         val screen = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay) ?: return
         val now = screen.mode
         val best = screen.supportedModes
             .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
             .maxByOrNull { it.refreshRate } ?: return
-        window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+        setDisplayMode(best.modeId)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -110,5 +135,10 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private companion object {
+        /** Longer than the water on Home takes to come to rest. */
+        const val CALM_MS = 10_000L
     }
 }

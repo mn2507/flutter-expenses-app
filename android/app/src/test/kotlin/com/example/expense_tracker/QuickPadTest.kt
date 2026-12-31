@@ -1,5 +1,6 @@
 package com.example.expense_tracker
 
+import android.app.AlarmManager
 import android.app.KeyguardManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -378,5 +379,27 @@ class QuickPadTest {
 
         assertTrue(QuickInbox.read(context).length() == 0)
         assertTrue(context.getString(R.string.pad_setup) in show().texts())
+    }
+
+    /** The one time the widgets are drawn again by themselves. It must never wake the phone. */
+    private fun nextRedraw(): Long {
+        val alarm = shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms.single()
+        assertEquals(AlarmManager.RTC, alarm.type)
+        return alarm.triggerAtMs
+    }
+
+    @Test
+    fun `widgets are drawn again at midnight, or once what was saved has been shown`() {
+        val id = shadowOf(AppWidgetManager.getInstance(context)).createWidget(QuickAddWidgetProvider::class.java, R.layout.quick_pad)
+        redrawWidgets(context, id)
+        assertEquals("00:00:01", SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(nextRedraw())))
+        assertTrue(nextRedraw() - System.currentTimeMillis() in 1..TimeUnit.HOURS.toMillis(25))
+
+        QuickPad(context, "$id").apply { press("5"); press("cat:bus") }
+        redrawWidgets(context, id)
+        assertTrue(nextRedraw() - System.currentTimeMillis() < TimeUnit.MINUTES.toMillis(1))
+
+        QuickAddWidgetProvider().onDisabled(context)
+        assertTrue(shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms.isEmpty())
     }
 }

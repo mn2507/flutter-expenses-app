@@ -92,6 +92,20 @@ class SeaView {
     );
   }
 
+  // A screen that is built again with the same figures must not wake the water.
+  @override
+  bool operator ==(Object other) =>
+      other is SeaView &&
+      whaleX == other.whaleX &&
+      whaleY == other.whaleY &&
+      dive == other.dive &&
+      swell == other.swell &&
+      listEquals(front, other.front) &&
+      listEquals(back, other.back);
+
+  @override
+  int get hashCode => Object.hash(whaleX, whaleY, dive, swell, Object.hashAll(front), Object.hashAll(back));
+
   double _furthest(SeaView other) {
     var most = math.max((whaleX - other.whaleX).abs(), (dive - other.dive).abs());
     for (var i = 0; i < samples; i++) {

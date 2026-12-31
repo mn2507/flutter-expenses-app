@@ -1,5 +1,6 @@
 package com.example.expense_tracker
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -14,6 +15,7 @@ import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
+import java.util.Calendar
 
 // Opens the app on one of its quick entry screens. The app reads the link in
 // lib/services/quick_entry.dart.
@@ -68,6 +70,26 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
             }
             appWidgetManager.updateAppWidget(id, views)
         }
+        redrawLater(context, appWidgetIds.maxOfOrNull { QuickPad(context, "$it").savedFor } ?: 0)
+    }
+
+    override fun onDisabled(context: Context) =
+        context.getSystemService(AlarmManager::class.java).cancel(QuickPadReceiver.redraw(context))
+
+    /**
+     * Draws the widgets again once what they show is out of date: at midnight, when "Spent today" starts from zero,
+     * or once the line about what was just saved has been up for [savedFor]. It never wakes the phone: that can wait
+     * until someone looks at it.
+     */
+    private fun redrawLater(context: Context, savedFor: Long) {
+        val midnight = Calendar.getInstance().apply {
+            add(Calendar.DATE, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 1)
+        }.timeInMillis
+        val at = if (savedFor > 0) minOf(midnight, System.currentTimeMillis() + savedFor + 1000) else midnight
+        context.getSystemService(AlarmManager::class.java).set(AlarmManager.RTC, at, QuickPadReceiver.redraw(context))
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {

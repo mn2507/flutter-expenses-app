@@ -421,4 +421,23 @@ void main() {
     expect((web.read(meProvider).id, web.read(meProvider).name), (ownerId, 'John'));
     expect(web.read(friendsProvider).single.name, 'Maya');
   });
+
+  test('a check that finds nothing new writes nothing to storage', () async {
+    final google = FakeGoogle();
+    final db = await AppDb.memory();
+    final phone = await device(google, db: db);
+    await phone.read(syncProvider.notifier).connect();
+    final stored = await db.get(Stores.kv, 'sync');
+    final uploads = google.writes;
+
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await phone.read(syncProvider.notifier).sync();
+    expect(phone.read(syncProvider).status, SyncStatus.upToDate);
+    expect(await db.get(Stores.kv, 'sync'), stored);
+    expect(google.writes, uploads);
+
+    await phone.read(transactionsProvider.notifier).upsert(expense('new', 500));
+    await phone.read(syncProvider.notifier).sync();
+    expect(await db.get(Stores.kv, 'sync'), isNot(stored));
+  });
 }
