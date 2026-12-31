@@ -42,7 +42,6 @@ typedef WidgetRepeat = ({String id, String name, String amount});
 /// Home and lock screen widgets, the quick settings tile and the long-press
 /// shortcuts on the app icon. On the web, the installed app's shortcuts.
 abstract final class QuickEntry {
-  static const _androidWidgets = ['QuickAddWidgetProvider', 'AddButtonWidgetProvider'];
   static const _iosWidget = 'ExpenseWidgets';
 
   /// The full class name of a widget. It holds even when the app is installed
@@ -160,7 +159,7 @@ abstract final class QuickEntry {
   }
 
   /// Sends the figures and one-tap repeats the widgets display and redraws
-  /// them.
+  /// them. On Android all of it is in [pad], and kept encrypted.
   ///
   /// [day] and [zero] let a widget show a fresh zero once the day or month has
   /// rolled over, instead of yesterday's figure, until the app is opened again.
@@ -176,41 +175,49 @@ abstract final class QuickEntry {
   }) async {
     if (!supported) return;
     try {
-      await HomeWidget.saveWidgetData<String>('today', today);
-      await HomeWidget.saveWidgetData<String>('month', month);
-      await HomeWidget.saveWidgetData<String>('zero', zero);
-      await HomeWidget.saveWidgetData<String>('day', dayKey(day));
-      await HomeWidget.saveWidgetData<String>('pad', jsonEncode(pad));
-      if (_android) await HomeWidget.saveWidgetData<String>('alerts', jsonEncode(alerts));
-      for (var i = 0; i < widgetRepeats; i++) {
-        final repeat = i < repeats.length ? repeats[i] : null;
-        await HomeWidget.saveWidgetData<String>('repeat${i}_id', repeat?.id);
-        await HomeWidget.saveWidgetData<String>('repeat${i}_name', repeat?.name);
-        await HomeWidget.saveWidgetData<String>('repeat${i}_amount', repeat?.amount);
+      if (_android) {
+        await _channel.invokeMethod<void>('setWidgets', {'pad': jsonEncode(pad), 'alerts': jsonEncode(alerts)});
+        return;
       }
-      for (final name in _androidWidgets) {
-        await HomeWidget.updateWidget(qualifiedAndroidName: androidClass(name), iOSName: _iosWidget);
-      }
+      // Widgets read this unencrypted, so without one it isn't there.
+      final shown = (await HomeWidget.getInstalledWidgets()).isNotEmpty;
+      await _saveIos({
+        'today': today,
+        'month': month,
+        'zero': zero,
+        'day': dayKey(day),
+        for (final (i, r) in repeats.take(widgetRepeats).indexed) ...{
+          'repeat${i}_id': r.id,
+          'repeat${i}_name': r.name,
+          'repeat${i}_amount': r.amount,
+        },
+      }, keep: shown);
     } catch (e) {
       debugPrint('Could not update widgets: $e');
     }
   }
 
+  static Future<void> _saveIos(Map<String, String> data, {bool keep = true}) async {
+    for (final key in [
+      // Earlier versions also left "pad", which no iPhone widget uses.
+      ...['today', 'month', 'zero', 'day', 'pad'],
+      for (var i = 0; i < widgetRepeats; i++) ...['repeat${i}_id', 'repeat${i}_name', 'repeat${i}_amount'],
+    ]) {
+      await HomeWidget.saveWidgetData<String>(key, keep ? data[key] : null);
+    }
+    await HomeWidget.updateWidget(iOSName: _iosWidget);
+  }
+
   /// Removes everything the widgets show and work with, once the user logged
-  /// out. They then say to open the app.
+  /// out. They then say to open the app. Payments from notifications are off
+  /// until whoever logs in next turns them on.
   static Future<void> clearWidgets() async {
     if (!supported) return;
     try {
-      // Whoever logs in next has to turn it on for themselves.
-      if (_android) await setAlerts(const {});
-      for (final key in [
-        ...['today', 'month', 'zero', 'day', 'pad', 'alerts'],
-        for (var i = 0; i < widgetRepeats; i++) ...['repeat${i}_id', 'repeat${i}_name', 'repeat${i}_amount'],
-      ]) {
-        await HomeWidget.saveWidgetData<String>(key, null);
-      }
-      for (final name in _androidWidgets) {
-        await HomeWidget.updateWidget(qualifiedAndroidName: androidClass(name), iOSName: _iosWidget);
+      if (_android) {
+        await _channel.invokeMethod<void>('clearWidgets');
+      } else {
+        await _saveIos(const {});
       }
     } catch (e) {
       debugPrint('Could not clear the widgets: $e');

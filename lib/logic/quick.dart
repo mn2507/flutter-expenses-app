@@ -89,8 +89,8 @@ List<int> usualAmounts(
 }
 
 /// What to call a repeat suggestion: where the money went, else its category.
-String repeatName(Txn t, Map<String, Category> categories) =>
-    t.payee.trim().isNotEmpty ? t.payee.trim() : (categories[t.categoryId]?.name ?? 'Expense');
+String repeatName(Txn t, Map<String, Category> categories, {bool hidden = false}) =>
+    t.payee.trim().isNotEmpty && !hidden ? t.payee.trim() : (categories[t.categoryId]?.name ?? 'Expense');
 
 /// How many of the latest transactions decide which categories come first.
 const recentForCategories = 300;

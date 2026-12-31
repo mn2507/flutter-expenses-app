@@ -1,21 +1,24 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-DateTime? _sharedAt;
+Timer? _shared;
 
 /// The app a file was shared with may still be reading it for a while.
-void keepTempFilesForSharing() => _sharedAt = DateTime.now();
+void keepTempFilesForSharing() {
+  _shared?.cancel();
+  _shared = Timer(const Duration(minutes: 10), clearTempFiles);
+}
 
 /// Removes the unencrypted copies that the camera, the file chooser and the
 /// share sheet leave behind: receipt photos, backups and exports. Done when
 /// the app starts and after each use of a picked file.
 Future<void> clearTempFiles() async {
   if (!Platform.isAndroid && !Platform.isIOS) return;
-  final shared = _sharedAt;
-  if (shared != null && DateTime.now().difference(shared) < const Duration(minutes: 10)) return;
+  if (_shared?.isActive ?? false) return;
   try {
     // On iOS these are two different folders, and plugins use both.
     for (final dir in {(await getTemporaryDirectory()).path, Directory.systemTemp.path}) {
