@@ -128,8 +128,8 @@ class _DonutState extends ConsumerState<Donut> with TickerProviderStateMixin {
         excludeFromSemantics: true,
         onTapUp: (d) {
           final i = _sliceAt(d.localPosition);
-          // A mouse already chose it by pointing.
-          if (d.kind != PointerDeviceKind.mouse) _choose(i == _chosen ? null : i);
+          // A mouse or a pen already chose it by pointing.
+          _choose(d.kind == PointerDeviceKind.touch && i == _chosen ? null : i);
         },
         child: RepaintBoundary(
           child: CustomPaint(
