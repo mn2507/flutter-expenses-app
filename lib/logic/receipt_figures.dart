@@ -6,7 +6,7 @@ part of 'receipt_parser.dart';
 
 /// What a label says about the figure beside it. All that match count.
 final _totalLabels = <RegExp, double>{
-  RegExp(r'total'): 4,
+  RegExp(r'total|\btot\b'): 4,
   RegExp(r'\b(?:amount|amt|balance) (?:due|payable|to pay)|to (?:be )?pa(?:y|id)\b|^(?:balance )?due\b'): 5,
   RegExp(
     r'grand total|(?:total|nett?) (?:due|payable|amount|amt|sales?)|nett? total|total (?:to pay|ttc)|(?:invoice|bill) total',
@@ -141,12 +141,17 @@ List<(RegExpMatch, int)> _prices(String line, String currency) {
   for (final v in {...spent, ...paid}) {
     if (spent.contains(v) ? printed.containsKey(v) : (printed[v] ?? 0) > 1) offer(v, 0.5, 0);
   }
+  for (final MapEntry(key: v, value: count) in sums.entries) {
+    if (count > 0 && printed.containsKey(v)) offer(v, 0.5, 0);
+  }
 
   bool proven(int v) =>
       spent.contains(v) ||
-      (sums[v] ?? 0) > 0 ||
-      (itemsTotal > 0 && (itemsTotal - v).abs() <= 5) ||
-      rounding.any((r) => (sums[v - r] ?? 0) > 0);
+      // Where tax comes on top, the sum before it is not it.
+      (v != subtotal || parts.every((p) => p <= 0)) &&
+          ((sums[v] ?? 0) > 0 ||
+              (itemsTotal > 0 && (itemsTotal - v).abs() <= 5) ||
+              rounding.any((r) => (sums[v - r] ?? 0) > 0));
   final ranked = [
     for (final MapEntry(key: v, value: label) in scores.entries)
       (
