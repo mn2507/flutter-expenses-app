@@ -32,7 +32,7 @@ import 'alerts_screen.dart';
 import 'rates_screen.dart';
 
 /// The same as in pubspec.yaml, which a test checks.
-const appVersion = '1.9.2';
+const appVersion = '1.9.3';
 
 /// Settings: the few that people look for first. The rest are one tap away,
 /// on the same screen opened with [more].
