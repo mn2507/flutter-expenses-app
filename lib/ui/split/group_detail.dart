@@ -94,92 +94,94 @@ class GroupDetail extends ConsumerWidget {
           icon: const Icon(Icons.add_rounded),
           label: const Text('Add expense'),
         ),
-        body: NestedScrollView(
-          headerSliverBuilder: (context, _) => [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: Panel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          IconBadge(icon: iconFor(group.type.icon), color: Color(group.color), size: 56),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (mine.isEmpty)
-                                  Text(
-                                    bills.isEmpty ? 'No bills yet' : 'You are settled up',
-                                    style: context.text.titleLarge,
-                                  )
-                                else
-                                  for (final e in mine.entries) ...[
+        body: ContentWidth(
+          child: NestedScrollView(
+            headerSliverBuilder: (context, _) => [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Panel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            IconBadge(icon: iconFor(group.type.icon), color: Color(group.color), size: 56),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (mine.isEmpty)
                                     Text(
-                                      e.value > 0 ? 'You are owed' : 'You owe',
-                                      style: context.text.labelMedium?.copyWith(color: muted),
-                                    ),
-                                    MoneyText(
-                                      e.value.abs(),
-                                      e.key,
-                                      style: context.text.headlineSmall,
-                                      color: e.value > 0 ? context.colors.income : context.colors.expense,
-                                      animate: true,
-                                    ),
-                                  ],
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${group.type.label} · ${members.length} members',
-                                  style: context.text.bodySmall?.copyWith(color: muted),
-                                ),
-                              ],
+                                      bills.isEmpty ? 'No bills yet' : 'You are settled up',
+                                      style: context.text.titleLarge,
+                                    )
+                                  else
+                                    for (final e in mine.entries) ...[
+                                      Text(
+                                        e.value > 0 ? 'You are owed' : 'You owe',
+                                        style: context.text.labelMedium?.copyWith(color: muted),
+                                      ),
+                                      MoneyText(
+                                        e.value.abs(),
+                                        e.key,
+                                        style: context.text.headlineSmall,
+                                        color: e.value > 0 ? context.colors.income : context.colors.expense,
+                                        animate: true,
+                                      ),
+                                    ],
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${group.type.label} · ${members.length} members',
+                                    style: context.text.bodySmall?.copyWith(color: muted),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          AvatarStack(members, size: 30),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: () => openSettleUp(context, ref, groupId: groupId),
-                          icon: const Icon(Icons.handshake_rounded),
-                          label: const Text('Settle up'),
+                            AvatarStack(members, size: 30),
+                          ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () => openSettleUp(context, ref, groupId: groupId),
+                            icon: const Icon(Icons.handshake_rounded),
+                            label: const Text('Settle up'),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SliverToBoxAdapter(
-              child: TabBar(
-                tabs: [
-                  Tab(text: 'Bills'),
-                  Tab(text: 'Balances'),
-                  Tab(text: 'Totals'),
-                ],
+              const SliverToBoxAdapter(
+                child: TabBar(
+                  tabs: [
+                    Tab(text: 'Bills'),
+                    Tab(text: 'Balances'),
+                    Tab(text: 'Totals'),
+                  ],
+                ),
               ),
-            ),
-          ],
-          body: TabBarView(
-            children: [
-              bills.isEmpty
-                  ? const EmptyState(
-                      icon: Icons.receipt_long_rounded,
-                      title: 'No bills yet',
-                      message: 'Add the first bill and choose how to split it.',
-                    )
-                  : ListView(
-                      padding: EdgeInsets.fromLTRB(8, 0, 8, bottomInset(context)),
-                      children: [BillList(bills: bills, onOpen: (b) => openBill(context, b))],
-                    ),
-              _Balances(group: group, bills: bills),
-              _Totals(group: group, bills: bills),
             ],
+            body: TabBarView(
+              children: [
+                bills.isEmpty
+                    ? const EmptyState(
+                        icon: Icons.receipt_long_rounded,
+                        title: 'No bills yet',
+                        message: 'Add the first bill and choose how to split it.',
+                      )
+                    : ListView(
+                        padding: EdgeInsets.fromLTRB(8, 0, 8, bottomInset(context)),
+                        children: [BillList(bills: bills, onOpen: (b) => openBill(context, b))],
+                      ),
+                _Balances(group: group, bills: bills),
+                _Totals(group: group, bills: bills),
+              ],
+            ),
           ),
         ),
       ),

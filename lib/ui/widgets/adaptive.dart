@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/services.dart';
@@ -20,16 +21,28 @@ bool isShort(BuildContext context) => MediaQuery.sizeOf(context).height < 480 &&
 
 bool isCompact(BuildContext context) => windowSizeOf(context) == WindowSize.compact;
 
-/// The vertical hinge or fold of an open foldable, if the screen has one.
-Rect? verticalHingeOf(BuildContext context) {
+/// The hinge or half-open fold that parts the window in two, with room on both
+/// sides of it.
+Rect? _partingOf(BuildContext context, {required bool vertical}) {
+  final size = MediaQuery.sizeOf(context);
   for (final f in MediaQuery.displayFeaturesOf(context)) {
     final separates =
         f.type == DisplayFeatureType.hinge ||
         (f.type == DisplayFeatureType.fold && f.state == DisplayFeatureState.postureHalfOpened);
-    if (separates && f.bounds.height > f.bounds.width) return f.bounds;
+    final b = f.bounds;
+    if (!separates || (b.height > b.width) != vertical) continue;
+    final (before, after) = vertical ? (b.left, size.width - b.right) : (b.top, size.height - b.bottom);
+    if (before >= 200 && after >= 200) return b;
   }
   return null;
 }
+
+/// The vertical hinge or fold of a foldable held open like a book, if the
+/// screen has one.
+Rect? verticalHingeOf(BuildContext context) => _partingOf(context, vertical: true);
+
+/// The horizontal fold of a foldable that stands half open on a table.
+Rect? tableFoldOf(BuildContext context) => _partingOf(context, vertical: false);
 
 /// Whether there is room for a list and its detail side by side: a wide
 /// window, or a foldable opened flat like a book.
@@ -47,6 +60,13 @@ class TwoPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hinge = verticalHingeOf(context);
+    // Within a pane there is no hinge left to keep clear of.
+    Widget pane(Widget child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(displayFeatures: const []),
+      child: child,
+    );
+    final list = pane(this.list);
+    final detail = pane(this.detail);
     return LayoutBuilder(
       builder: (context, constraints) {
         if (hinge != null) {
@@ -74,7 +94,8 @@ class TwoPane extends StatelessWidget {
   }
 }
 
-/// Centers [child] and keeps it from stretching too wide on large screens.
+/// Centers [child] and keeps it from stretching too wide on large screens. On
+/// a foldable held like a book it stays on the left page.
 class ContentWidth extends StatelessWidget {
   const ContentWidth({super.key, required this.child, this.maxWidth = 720});
 
@@ -82,16 +103,35 @@ class ContentWidth extends StatelessWidget {
   final double maxWidth;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topCenter,
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      child: child,
-    ),
+  Widget build(BuildContext context) {
+    final hinge = verticalHingeOf(context);
+    return Align(
+      alignment: hinge == null ? Alignment.topCenter : Alignment.topLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: hinge == null ? maxWidth : math.min(maxWidth, hinge.left)),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// A form that fills the screen of a phone. It keeps to the width of a dialog
+/// when the phone is unfolded while it is open.
+class ModalPage extends StatelessWidget {
+  const ModalPage({super.key, required this.child, this.maxWidth = 560});
+
+  final Widget child;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: ContentWidth(maxWidth: usesDialogs(context) ? maxWidth : double.infinity, child: child),
   );
 }
 
-/// Lays [children] out in as many balanced columns as fit, for dashboards.
+/// Lays [children] out in as many balanced columns as fit, for dashboards. On
+/// a foldable held like a book that is one on each side of the hinge.
 class ColumnsLayout extends StatelessWidget {
   const ColumnsLayout({
     super.key,
@@ -99,6 +139,7 @@ class ColumnsLayout extends StatelessWidget {
     this.minColumnWidth = 360,
     this.maxColumns = 3,
     this.gap = 16,
+    this.margin = 16,
   });
 
   final List<Widget> children;
@@ -106,10 +147,15 @@ class ColumnsLayout extends StatelessWidget {
   final int maxColumns;
   final double gap;
 
+  /// What is left free between the columns and the right edge of the screen.
+  final double margin;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final count = (constraints.maxWidth / minColumnWidth).floor().clamp(1, maxColumns);
+      final hinge = verticalHingeOf(context);
+      final origin = MediaQuery.sizeOf(context).width - margin - constraints.maxWidth;
+      final count = hinge != null ? 2 : (constraints.maxWidth / minColumnWidth).floor().clamp(1, maxColumns);
       if (count == 1) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -128,10 +174,16 @@ class ColumnsLayout extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final (i, column) in columns.indexed) ...[
-            if (i > 0) SizedBox(width: gap),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: column),
-            ),
+            if (i > 0) SizedBox(width: gap + (hinge?.width ?? 0)),
+            if (i == 0 && hinge != null)
+              SizedBox(
+                width: hinge.left - origin - gap / 2,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: column),
+              )
+            else
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: column),
+              ),
           ],
         ],
       );
@@ -169,7 +221,12 @@ Future<T?> _openDialog<T>(BuildContext context, WidgetBuilder builder, double ma
 Future<T?> openModal<T>(BuildContext context, Widget page, {double maxWidth = 560, double maxHeight = 820}) =>
     usesDialogs(context)
     ? _openDialog<T>(context, (_) => page, maxWidth, maxHeight)
-    : Navigator.of(context, rootNavigator: true).push<T>(SmoothPageRoute(fullscreenDialog: true, builder: (_) => page));
+    : Navigator.of(context, rootNavigator: true).push<T>(
+        SmoothPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => ModalPage(maxWidth: maxWidth, child: page),
+        ),
+      );
 
 /// Opens a short choice: a bottom sheet on phones, a dialog where there is
 /// room for one.

@@ -32,6 +32,9 @@ class _SplitScreenState extends ConsumerState<SplitScreen> {
   String? _friendId;
   String? _groupId;
 
+  /// Keeps the list where it was when a second pane comes or goes.
+  final _list = GlobalKey();
+
   void _openFriend(String id) {
     if (hasTwoPanes(context)) {
       setState(() {
@@ -58,6 +61,7 @@ class _SplitScreenState extends ConsumerState<SplitScreen> {
   Widget build(BuildContext context) {
     final twoPanes = hasTwoPanes(context);
     final list = _SplitLists(
+      key: _list,
       onFriend: _openFriend,
       onGroup: _openGroup,
       selectedFriend: twoPanes ? _friendId : null,
@@ -89,7 +93,13 @@ class _SplitScreenState extends ConsumerState<SplitScreen> {
 }
 
 class _SplitLists extends ConsumerWidget {
-  const _SplitLists({required this.onFriend, required this.onGroup, this.selectedFriend, this.selectedGroup});
+  const _SplitLists({
+    super.key,
+    required this.onFriend,
+    required this.onGroup,
+    this.selectedFriend,
+    this.selectedGroup,
+  });
 
   final ValueChanged<String> onFriend;
   final ValueChanged<String> onGroup;

@@ -174,6 +174,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       useRootNavigator: true,
       initialTime: TimeOfDay(hour: s.reminderHour, minute: s.reminderMinute),
+      builder: fitShort,
     );
     if (t == null) return;
     await _change((x) => x.copyWith(reminderHour: t.hour, reminderMinute: t.minute));

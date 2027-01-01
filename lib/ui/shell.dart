@@ -49,6 +49,10 @@ class HomeShell extends ConsumerStatefulWidget {
 }
 
 class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
+  /// Keeps the tabs as they are when the bar turns into a rail, such as when a
+  /// phone is unfolded.
+  final _tabs = GlobalKey();
+
   // The other tabs are built in quiet moments after Home, so that opening one
   // for the first time doesn't stutter, and then kept alive.
   final _visited = <AppTab>{AppTab.home};
@@ -294,6 +298,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     }
 
     final body = _TabStack(
+      key: _tabs,
       index: tab.index,
       children: [
         for (final t in AppTab.values)
@@ -304,8 +309,11 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     // Adding from the Friends tab starts by asking who shares the cost.
     final split = tab == AppTab.friends;
 
+    // On a small foldable held like a book, a rail would leave too little of
+    // the left page.
+    final hinge = verticalHingeOf(context);
     final Widget content;
-    if (isCompact(context)) {
+    if (isCompact(context) || (hinge != null && hinge.left < 400)) {
       content = Scaffold(
         body: Stack(
           fit: StackFit.expand,
@@ -322,6 +330,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       );
     } else {
       final extended = MediaQuery.sizeOf(context).width >= 1240;
+      // Without the logo everything fits beside a phone held sideways, and above
+      // the fold of one that stands on a table.
+      final tight = isShort(context) || tableFoldOf(context) != null;
       void add() => openTxnForm(context, split: split);
       content = Scaffold(
         body: Row(
@@ -330,17 +341,17 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
               right: false,
               child: NavigationRail(
                 extended: extended,
+                scrollable: tight,
                 minExtendedWidth: 220,
                 minWidth: 88,
                 selectedIndex: tab.index,
                 onDestinationSelected: select,
                 labelType: extended ? NavigationRailLabelType.none : NavigationRailLabelType.all,
                 leading: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  padding: EdgeInsets.symmetric(vertical: tight ? 4 : 16),
                   child: Column(
                     children: [
-                      _Logo(name: extended),
-                      const SizedBox(height: 20),
+                      if (!tight) ...[_Logo(name: extended), const SizedBox(height: 20)],
                       extended
                           ? FloatingActionButton.extended(
                               heroTag: 'rail-add',
@@ -355,7 +366,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                               onPressed: add,
                               child: const Icon(Icons.add_rounded, size: 28),
                             ),
-                      const SizedBox(height: 12),
+                      SizedBox(height: tight ? 8 : 12),
                       const _ScanButton(),
                     ],
                   ),
@@ -366,7 +377,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                       icon: Icon(icon),
                       selectedIcon: Icon(selected),
                       label: Text(label),
-                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      padding: EdgeInsets.symmetric(vertical: tight ? 0 : 4),
                     ),
                 ],
               ),
@@ -383,7 +394,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) ref.read(tabProvider.notifier).go(AppTab.home);
       },
-      child: content,
+      child: WindowSized(child: content),
     );
   }
 }
@@ -461,7 +472,7 @@ class _BottomBar extends StatelessWidget {
                 // The button grows into the screen it opens.
                 GrowButton(
                   color: colors.accent,
-                  page: TxnForm(split: split),
+                  page: ModalPage(child: TxnForm(split: split)),
                   child: SizedBox(
                     height: 56,
                     child: Padding(
@@ -588,7 +599,7 @@ class _BarItem extends StatelessWidget {
 
 /// Keeps every tab alive and tells the newly chosen one to come in.
 class _TabStack extends StatefulWidget {
-  const _TabStack({required this.index, required this.children});
+  const _TabStack({super.key, required this.index, required this.children});
 
   final int index;
   final List<Widget> children;
