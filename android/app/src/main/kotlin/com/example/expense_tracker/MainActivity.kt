@@ -141,6 +141,7 @@ class MainActivity : FlutterFragmentActivity() {
                         "SpendingWidgetProvider" -> R.drawable.preview_spending
                         "BudgetsWidgetProvider" -> R.drawable.preview_budgets
                         "ComingWidgetProvider" -> R.drawable.preview_coming
+                        "ScanButtonWidgetProvider" -> R.drawable.preview_scan
                         else -> R.drawable.preview_button
                     }
                     result.success(resources.openRawResource(picture).use { it.readBytes() })

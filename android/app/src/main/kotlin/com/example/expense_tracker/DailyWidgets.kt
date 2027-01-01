@@ -139,10 +139,14 @@ class SpendingWidgetProvider : DailyWidget(*everySize(listOf(100, NARROWEST, WID
         return RemoteViews(context.packageName, R.layout.widget_spending).apply {
             setTextViewText(R.id.spending_today, today)
             setTextViewText(R.id.spending_month, month)
+            setTextViewText(R.id.spending_month_above, month)
+            // The month goes beside the button, or above it where the widget is too narrow for that.
+            val above = size.width < NARROWEST && size.height >= 200
             setViewVisibility(R.id.spending_month_box, if (size.height < TALL || size.width < NARROWEST) View.INVISIBLE else View.VISIBLE)
+            setViewVisibility(R.id.spending_month_box_above, if (above) View.VISIBLE else View.GONE)
             // The sea stays below today's amount and covers the month's.
             val level = week.lastOrNull()?.let { it.second.toFloat() / most } ?: 0.4f
-            val low = (if (size.height < TALL) 40 else 62) / size.height
+            val low = (if (above) 102 else if (size.height < TALL) 40 else 62) / size.height
             val high = ((size.height - 76) / size.height).coerceAtLeast(low)
             setImageViewBitmap(R.id.spending_water, water(context, size, low + (high - low) * level))
             setOnClickPendingIntent(android.R.id.background, link(context, "expensetracker://home"))
@@ -225,12 +229,13 @@ class SpendingWidgetProvider : DailyWidget(*everySize(listOf(100, NARROWEST, WID
 }
 
 /** One row of buttons: every way to add. */
-class BarWidgetProvider : DailyWidget(SizeF(180f, 40f), SizeF(FOUR_AND_TOTAL, 40f), SizeF(FIVE_AND_TOTAL, 40f)) {
+class BarWidgetProvider : DailyWidget(*everySize(listOf(180, FOUR_AND_TOTAL, FIVE_AND_TOTAL), listOf(40, NAMED))) {
     override fun draw(context: Context, id: Int, size: SizeF, discreet: Boolean) =
         RemoteViews(context.packageName, R.layout.widget_bar).apply {
             val speaks = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
             val room = size.width >= if (speaks) FIVE_AND_TOTAL else FOUR_AND_TOTAL
             setViewVisibility(R.id.bar_total, if (room) View.VISIBLE else View.GONE)
+            for (name in NAMES) setViewVisibility(name, if (size.height >= NAMED) View.VISIBLE else View.GONE)
             setTextViewText(R.id.bar_today, QuickPad(context, "$id").totals(discreet).first)
             setOnClickPendingIntent(R.id.bar_total, link(context, "expensetracker://home"))
             setOnClickPendingIntent(R.id.bar_expense, QuickPadActivity.pending(context))
@@ -242,8 +247,11 @@ class BarWidgetProvider : DailyWidget(SizeF(180f, 40f), SizeF(FOUR_AND_TOTAL, 40
         }
 
     private companion object {
-        const val FOUR_AND_TOTAL = 270f
-        const val FIVE_AND_TOTAL = 320f
+        const val FOUR_AND_TOTAL = 270
+        const val FIVE_AND_TOTAL = 320
+        /** The height from which the buttons have their names under them. */
+        const val NAMED = 68
+        val NAMES = listOf(R.id.bar_expense_name, R.id.bar_income_name, R.id.bar_speak_name, R.id.bar_scan_name, R.id.bar_split_name)
     }
 }
 
@@ -255,6 +263,9 @@ class UsualWidgetProvider : DailyWidget(*everySize(listOf(100, 220, 330), listOf
         val rows = when { size.height < 112 -> 1; size.height < 168 -> 2; else -> 3 }
         val saved = pad.saved
         val usual = if (discreet) emptyList() else pad.usual
+        // The last place is for what is not in the list. With few places, every one is for a purchase.
+        val other = usual.isNotEmpty() && rows * columns >= 4
+        val places = if (other) usual.take(rows * columns - 1) + null else usual
         return RemoteViews(context.packageName, R.layout.widget_usual).apply {
             // What was just added takes the first row for a moment, with a way back.
             setViewVisibility(R.id.usual_saved, if (saved == null) View.GONE else View.VISIBLE)
@@ -267,15 +278,24 @@ class UsualWidgetProvider : DailyWidget(*everySize(listOf(100, 220, 330), listOf
             setOnClickPendingIntent(android.R.id.background, QuickPadActivity.pending(context))
             for ((row, view) in ROWS.withIndex()) {
                 removeAllViews(view)
-                val here = usual.drop(row * columns).take(columns)
+                val here = places.drop(row * columns).take(columns)
                 val covered = saved != null && row == 0
                 setViewVisibility(view, if (row < rows && here.isNotEmpty() && !covered) View.VISIBLE else View.GONE)
                 if (row >= rows || here.isEmpty() || covered) continue
                 for (i in 0 until columns) {
-                    val repeat = here.getOrNull(i)
+                    if (i >= here.size) {
+                        addView(view, RemoteViews(context.packageName, R.layout.widget_usual_chip).apply { setViewVisibility(R.id.usual_chip, View.INVISIBLE) })
+                        continue
+                    }
+                    val repeat = here[i]
                     addView(view, RemoteViews(context.packageName, R.layout.widget_usual_chip).apply {
-                        setViewVisibility(R.id.usual_chip, if (repeat == null) View.INVISIBLE else View.VISIBLE)
-                        if (repeat == null) return@apply
+                        if (repeat == null) {
+                            setTextViewText(R.id.usual_name, context.getString(R.string.widget_other))
+                            setViewVisibility(R.id.usual_amount, View.GONE)
+                            setImageViewResource(R.id.usual_icon, R.drawable.ic_bar_add)
+                            setOnClickPendingIntent(R.id.usual_chip, QuickPadActivity.pending(context))
+                            return@apply
+                        }
                         setTextViewText(R.id.usual_name, repeat.getString("name"))
                         setTextViewText(R.id.usual_amount, repeat.getString("show"))
                         setViewVisibility(R.id.usual_amount, if (repeat.getString("show").isEmpty()) View.GONE else View.VISIBLE)
