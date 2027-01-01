@@ -301,6 +301,12 @@ class QuickPadTest {
         widget.measure(width, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         assertTrue(widget.measuredHeight <= 100 * context.resources.displayMetrics.density)
         assertTrue(widget.texts().any { it.contains("$10.00") })
+
+        // Made taller, it shows the totals in full instead of in one line.
+        manager.updateAppWidgetOptions(id, Bundle().apply { putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 160) })
+        redrawWidgets(context)
+        assertEquals(View.GONE, shadowOf(manager).getViewFor(id).findViewById<View>(R.id.widget_line).visibility)
+        assertTrue("$10.00" in shadowOf(manager).getViewFor(id).texts())
     }
 
     @Test

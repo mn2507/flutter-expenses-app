@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
@@ -19,8 +20,48 @@ import java.util.Calendar
 
 // Opens the app on one of its quick entry screens. The app reads the link in
 // lib/services/quick_entry.dart.
-private fun link(context: Context, uri: String): PendingIntent =
+internal fun link(context: Context, uri: String): PendingIntent =
     HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, Uri.parse(uri))
+
+/** Every widget that shows figures. */
+private val PROVIDERS: List<HomeWidgetProvider> by lazy {
+    listOf(
+        QuickAddWidgetProvider(), SpendingWidgetProvider(), BarWidgetProvider(), UsualWidgetProvider(),
+        BudgetsWidgetProvider(), ComingWidgetProvider(),
+    )
+}
+
+private fun AppWidgetManager.idsOf(context: Context, provider: HomeWidgetProvider) = getAppWidgetIds(ComponentName(context, provider.javaClass))
+
+/** Draws the widgets again, or [only] one of them. */
+fun redrawWidgets(context: Context, only: Int? = null) {
+    val manager = AppWidgetManager.getInstance(context)
+    for (provider in PROVIDERS) {
+        val ids = manager.idsOf(context, provider).filter { only == null || it == only }
+        if (ids.isNotEmpty()) provider.onUpdate(context, manager, ids.toIntArray(), HomeWidgetPlugin.getData(context))
+    }
+}
+
+/**
+ * Draws the widgets again once what they show is out of date: at midnight, when "Spent today" starts from zero, or
+ * once the line about what was just saved has been up long enough. It never wakes the phone: that can wait until
+ * someone looks at it. [gone] is a kind of widget whose last one was just removed.
+ */
+internal fun redrawLater(context: Context, gone: HomeWidgetProvider? = null) {
+    val manager = AppWidgetManager.getInstance(context)
+    val ids = PROVIDERS.filter { it.javaClass != gone?.javaClass }.flatMap { manager.idsOf(context, it).toList() }
+    val alarms = context.getSystemService(AlarmManager::class.java)
+    if (ids.isEmpty()) return alarms.cancel(QuickPadReceiver.redraw(context))
+    val savedFor = ids.maxOf { QuickPad(context, "$it").savedFor }
+    val midnight = Calendar.getInstance().apply {
+        add(Calendar.DATE, 1)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 1)
+    }.timeInMillis
+    val at = if (savedFor > 0) minOf(midnight, System.currentTimeMillis() + savedFor + 1000) else midnight
+    alarms.set(AlarmManager.RTC, at, QuickPadReceiver.redraw(context))
+}
 
 /**
  * Adds an expense or income right on the home screen. Tall enough, it is a
@@ -70,27 +111,10 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
             }
             appWidgetManager.updateAppWidget(id, views)
         }
-        redrawLater(context, appWidgetIds.maxOfOrNull { QuickPad(context, "$it").savedFor } ?: 0)
+        redrawLater(context)
     }
 
-    override fun onDisabled(context: Context) =
-        context.getSystemService(AlarmManager::class.java).cancel(QuickPadReceiver.redraw(context))
-
-    /**
-     * Draws the widgets again once what they show is out of date: at midnight, when "Spent today" starts from zero,
-     * or once the line about what was just saved has been up for [savedFor]. It never wakes the phone: that can wait
-     * until someone looks at it.
-     */
-    private fun redrawLater(context: Context, savedFor: Long) {
-        val midnight = Calendar.getInstance().apply {
-            add(Calendar.DATE, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 1)
-        }.timeInMillis
-        val at = if (savedFor > 0) minOf(midnight, System.currentTimeMillis() + savedFor + 1000) else midnight
-        context.getSystemService(AlarmManager::class.java).set(AlarmManager.RTC, at, QuickPadReceiver.redraw(context))
-    }
+    override fun onDisabled(context: Context) = redrawLater(context, gone = this)
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         for (id in appWidgetIds) QuickPad(context, "$id").forget()
@@ -134,12 +158,13 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
                 setTextViewText(R.id.widget_month_value, context.getString(R.string.pad_undo))
                 setOnClickPendingIntent(R.id.widget_month_box, QuickPadReceiver.tap(context, id, "undo"))
             }
+            // Both ways, as the home screen may put this on what another size left.
+            setViewVisibility(R.id.widget_line, if (slim) View.VISIBLE else View.GONE)
+            for (v in listOf(R.id.widget_stats, R.id.widget_expense_name, R.id.widget_income_name, R.id.widget_scan_name, R.id.widget_split_name)) {
+                setViewVisibility(v, if (slim) View.GONE else View.VISIBLE)
+            }
             if (slim) {
                 setTextViewText(R.id.widget_line, context.getString(R.string.widget_line, today, month))
-                setViewVisibility(R.id.widget_line, View.VISIBLE)
-                for (v in listOf(R.id.widget_stats, R.id.widget_expense_name, R.id.widget_income_name, R.id.widget_scan_name, R.id.widget_split_name)) {
-                    setViewVisibility(v, View.GONE)
-                }
                 setOnClickPendingIntent(R.id.widget_line, QuickPadActivity.pending(context))
             }
             setOnClickPendingIntent(R.id.widget_stats, QuickPadActivity.pending(context))

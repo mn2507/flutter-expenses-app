@@ -14,6 +14,14 @@
     <color name="quick_scan">#FF4F4C8A</color>
     <color name="quick_split_back">#FFD9F2F0</color>
     <color name="quick_split">#FF17857C</color>
+    <color name="sea_sky">#FFB4E0F3</color>
+    <color name="sea_sky_low">#FFE9F7FA</color>
+    <color name="sea_water">#FF1C7F9F</color>
+    <color name="sea_ink">#FF15171C</color>
+    <color name="sea_ink_muted">#FF3F5560</color>
+    <color name="sea_card">#D9FFFFFF</color>
+    <color name="widget_bar_track">#FFE3E6EB</color>
+    <color name="widget_bar_rest">#FF8BB9C9</color>
     <dimen name="widget_radius">24dp</dimen>
 
     <string name="widget_quick_add_name">Quick add</string>
@@ -29,6 +37,31 @@
     <string name="widget_scan">Scan</string>
     <string name="widget_split">Split</string>
     <string name="widget_repeats_hint">Things you buy often show up here. One tap adds one again.</string>
+    <string name="widget_spending_name">Spending</string>
+    <string name="widget_spending_description">What you spent today and this month. Make it wider to see the last seven days.</string>
+    <string name="widget_bar_name">Quick bar</string>
+    <string name="widget_bar_description">One slim row with every way to add: type, income, speak, scan or split.</string>
+    <string name="widget_usual_name">Add again</string>
+    <string name="widget_usual_description">The things you buy most. One tap adds one again, without opening the app.</string>
+    <string name="widget_budgets_name">Budgets</string>
+    <string name="widget_budgets_description">What is left of each budget, the fullest first.</string>
+    <string name="widget_budgets_empty">No budgets yet. Tap to set one in Wallet.</string>
+    <string name="widget_coming_name">Coming up</string>
+    <string name="widget_coming_description">The bills and income that are due next.</string>
+    <string name="widget_coming_empty">Nothing due in the next month.</string>
+    <string name="widget_left">%1$s left</string>
+    <string name="widget_over">%1$s over</string>
+    <string name="widget_due">Due now</string>
+    <string name="widget_due_today">Today</string>
+    <string name="widget_due_tomorrow">Tomorrow</string>
+    <string name="widget_due_in">In %1$d days</string>
+    <string name="widget_hidden">Hidden while App lock or Hide amounts is on.</string>
+    <string name="widget_locked">Hidden on the lock screen. Tap to add.</string>
+    <string name="widget_speak">Add by speaking</string>
+    <string name="widget_week">The last seven days</string>
+    <string name="lock_button_channel">Lock screen button</string>
+    <string name="lock_button_title">Add an expense</string>
+    <string name="lock_button_text">Tap to open the number pad</string>
     <string name="tile_add_expense">Add expense</string>
     <string name="share_failed">The picture could not be opened</string>
 </resources>

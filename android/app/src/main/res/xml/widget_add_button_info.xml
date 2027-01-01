@@ -5,6 +5,7 @@
     android:initialLayout="@layout/widget_add_button"
     android:minHeight="40dp"
     android:minWidth="40dp"
+    android:previewImage="@drawable/preview_button"
     android:previewLayout="@layout/widget_add_button"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="1"

@@ -12,7 +12,7 @@ import '../data/models.dart' show TxType;
 import '../logic/quick.dart';
 
 /// What a quick entry point can ask for.
-enum QuickKind { expense, income, transfer, scan, split, repeat, edit, shared }
+enum QuickKind { expense, income, transfer, scan, split, speak, repeat, edit, shared, home, wallet }
 
 /// What a tap on a home screen widget, lock screen widget, quick settings
 /// tile or app icon shortcut asks the app to do.
@@ -311,6 +311,28 @@ abstract final class QuickEntry {
   static Future<void> openAlertAccess() => _channel.invokeMethod('openAlertAccess');
 
   static Future<void> openAppInfo() => _channel.invokeMethod('openAppInfo');
+
+  /// Whether adding from the lock screen can be set up in the app, and how
+  /// that is now (LockScreen.kt). `brand` is the phone's maker.
+  static bool get hasLockScreen => _android;
+
+  static Future<({bool button, bool icon, String brand})> lockScreen() async {
+    final state = (await _channel.invokeMapMethod<String, Object?>('lockScreen'))!;
+    return (button: state['button']! as bool, icon: state['icon']! as bool, brand: state['brand']! as String);
+  }
+
+  /// A picture of one of the Android widgets.
+  static Future<Uint8List> widgetPicture(String name) async =>
+      (await _channel.invokeMethod<Uint8List>('widgetPicture', {'name': name}))!;
+
+  /// A silent notification that stays and opens the number pad.
+  static Future<void> setLockButton(bool on) => _channel.invokeMethod('setLockButton', {'on': on});
+
+  /// A second app icon that opens the number pad.
+  static Future<void> setLockIcon(bool on) => _channel.invokeMethod('setLockIcon', {'on': on});
+
+  /// Where some brands let an app show over the lock screen.
+  static Future<void> openLockPermissions() => _channel.invokeMethod('openLockPermissions');
 
   /// Whether the quick settings panel can hold an "Add expense" tile.
   static bool get hasTile => _android;

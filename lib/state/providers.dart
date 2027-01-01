@@ -323,7 +323,7 @@ final widgetRepeatsProvider = Provider<List<Txn>>((ref) {
   final now = DateTime.now();
   return [
     ...repeatSuggestions(txns, now, type: TxType.income, dueOnly: true, limit: 1),
-    ...repeatSuggestions(txns, now),
+    ...repeatSuggestions(txns, now, limit: 6),
   ];
 });
 
