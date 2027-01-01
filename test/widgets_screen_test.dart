@@ -15,7 +15,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-
 import 'backup_test.dart' show addAccount, freshApp;
 
 final _pixel = base64Decode(
