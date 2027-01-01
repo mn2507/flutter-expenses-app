@@ -68,6 +68,9 @@ class AppDb {
     return db;
   }
 
+  /// False on a phone that cannot keep a key, where entries are not encrypted by the app.
+  bool get isProtected => inMemory || platform.storageProtected;
+
   StoreRef<String, Json> _store(String name) => stringMapStoreFactory.store(name);
 
   // -------------------------------------------------------------------------

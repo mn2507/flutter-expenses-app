@@ -5,6 +5,9 @@ import 'package:sembast_web/sembast_web.dart';
 
 import '../services/app_lock_web.dart';
 
+/// The app lock is what encrypts in a browser, and says so itself.
+bool get storageProtected => true;
+
 Future<Database> openAppDatabase() => WebStorage.openMain();
 
 // In the browser, receipt photos live in their own IndexedDB database so

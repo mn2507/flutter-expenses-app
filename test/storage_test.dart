@@ -80,6 +80,7 @@ void main() {
     final again = await open();
     expect(await again.get(Stores.transactions, 't1'), {'id': 't1', 'payee': 'Clinic'});
     expect(utf8.decode((await again.readFile('photo-1'))!), 'secret photo');
+    expect(again.isProtected, isTrue);
   });
 
   test('an update encrypts what is there and keeps all of it', () async {
@@ -110,6 +111,8 @@ void main() {
     expect(await db.all(Stores.transactions), hasLength(50));
     await db.writeFile('photo-2', Uint8List.fromList([1, 2]));
     expect(await db.readFile('photo-2'), [1, 2]);
+    // Settings then says so.
+    expect(db.isProtected, isFalse);
   });
 
   test('when the phone does not answer, encrypted entries are left alone', () async {

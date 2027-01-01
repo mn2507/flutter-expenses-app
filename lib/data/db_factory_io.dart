@@ -24,6 +24,8 @@ const _keys = FlutterSecureStorage(
 /// by the phone's own encryption alone, as in earlier versions.
 Vault? _vault;
 
+bool get storageProtected => _vault != null;
+
 Future<Directory> _root() async {
   final dir = await getApplicationDocumentsDirectory();
   return dir.create(recursive: true);
@@ -47,6 +49,7 @@ Future<Uint8List?> _makeKey() async {
 }
 
 Future<Database> openAppDatabase() async {
+  _vault = null;
   final root = (await _root()).path;
   final plain = File(p.join(root, 'expense_tracker.db'));
   final sealed = File(p.join(root, 'whalespend.db'));

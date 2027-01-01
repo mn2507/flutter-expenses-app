@@ -367,6 +367,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ]),
       ...group('Keep it safe', [
+        if (!ref.read(dbProvider).isProtected)
+          ListTile(
+            leading: Icon(Icons.gpp_maybe_rounded, color: context.scheme.error),
+            title: const Text('Entries are not encrypted'),
+            subtitle: const Text('This phone could not keep a key for it. Only the phone\'s own lock protects them.'),
+          ),
         ListTile(
           leading: const Icon(Icons.cloud_download_rounded),
           title: const Text('Save a backup'),
