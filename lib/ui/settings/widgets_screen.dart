@@ -44,10 +44,11 @@ LockGuide lockGuide(String maker) {
       return (
         name: 'Samsung Galaxy',
         steps: [
-          'For real widgets, install Good Lock from the Galaxy Store, then its LockStar part. Edit the lock screen there '
-              'and choose App Widgets.',
-          'For a corner of the lock screen, turn on the Add expense icon above, then pick it in Settings, Lock screen, '
-              'Shortcuts.',
+          'For real widgets, install Good Lock from the Galaxy Store, then its LockStar part. Hold the lock screen, tap '
+              'LockStar and choose App Widgets.',
+          'For a corner, turn on the Add expense icon above. Hold the lock screen, tap a shortcut in a bottom corner and '
+              'pick Add expense.',
+          'For the side button, turn on the same icon, then open Settings, Advanced features, Side button, Double press.',
         ],
         asks: false,
       );
