@@ -219,10 +219,14 @@ class _Header extends ConsumerWidget {
         IconButton(
           tooltip: 'Settings',
           icon: Badge(
-            isLabelVisible: switch (ref.watch(syncProvider).status) {
-              SyncStatus.signIn || SyncStatus.updateNeeded || SyncStatus.failed => true,
-              _ => false,
-            },
+            isLabelVisible: ref.watch(
+              syncProvider.select(
+                (s) => switch (s.status) {
+                  SyncStatus.signIn || SyncStatus.updateNeeded || SyncStatus.failed => true,
+                  _ => false,
+                },
+              ),
+            ),
             child: const Icon(Icons.settings_rounded),
           ),
           onPressed: () => openPage<void>(context, const SettingsScreen()),

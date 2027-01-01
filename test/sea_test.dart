@@ -60,4 +60,17 @@ void main() {
     expect(tester.hasRunningAnimations, isTrue);
     await tester.pumpAndSettle(const Duration(milliseconds: 33));
   });
+
+  testWidgets('it stays at rest when the screen is built again with the same figures', (tester) async {
+    await tester.pumpWidget(app());
+    for (var i = 0; i < 300; i++) {
+      await tester.pump(const Duration(milliseconds: 33));
+    }
+    expect(tester.hasRunningAnimations, isFalse);
+    await tester.pumpWidget(app());
+    // The new theme takes a moment to fade in.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isFalse);
+  });
 }

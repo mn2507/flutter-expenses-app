@@ -676,7 +676,7 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
                             onTap: () => showPhoto(context, _pendingPhoto!),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(16),
-                              child: Image.memory(_pendingPhoto!, width: 72, height: 72, fit: BoxFit.cover),
+                              child: SizedBox.square(dimension: 72, child: Photo(_pendingPhoto!, size: 72)),
                             ),
                           ),
                         ActionChip(
