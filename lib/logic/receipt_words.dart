@@ -97,7 +97,8 @@ final _alonePattern = RegExp(
 
 /// [line] in lower case with the labels it has in other languages in English.
 String _inEnglish(String line) {
-  final lower = line.toLowerCase();
+  // Faded print reads as "T0TAL" or "T8TAL".
+  final lower = line.toLowerCase().replaceAll(RegExp('(?<=[a-z])[08](?=[a-z])'), 'o');
   // "Bar" is cash on a German bill and a place to drink elsewhere.
   return lower
       .replaceAllMapped(_insidePattern, (m) => ' ${_wordsInside[m[0]]} ')

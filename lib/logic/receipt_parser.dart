@@ -427,9 +427,12 @@ ParsedReceipt parseReceipt(String text, {required String defaultCurrency, bool m
     subtotal: subtotal,
     parts: [?tax, ?tip, if (discount != null) -discount],
   );
-  total ??= items.isNotEmpty
-      ? (subtotal ?? itemsTotal) + (tax ?? 0) + (tip ?? 0)
-      : _largestAmount(lines, lower, currency, decimals);
+  if (total == null) {
+    final largest = _largestAmount(lines, lower, currency, decimals);
+    total = items.isNotEmpty ? (subtotal ?? itemsTotal) + (tax ?? 0) + (tip ?? 0) : largest;
+    // Without a label it is a guess.
+    others = [if (largest != null && largest != total) largest];
+  }
   // Items that add up to far more than the bill were misread; better to show
   // none than nonsense.
   final keepItems = total == null || itemsTotal <= total * 1.5;
