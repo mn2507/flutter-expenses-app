@@ -24,7 +24,16 @@ if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
 }
 
 // Text recognition runs in this browser: the photo is not uploaded. Its files
-// are big, so they load the first time a receipt is read.
+// are big, so they load the first time a receipt is read, and those of another
+// language the first time there is a receipt in it.
+const languages = {
+  // Before Chinese, whose characters it shares.
+  'jpn+eng': /[\u3040-\u9fff]/,
+  'chi_sim+eng': /[\u3400-\u9fff]/,
+  'kor+eng': /[\uac00-\ud7af]/,
+  'tam+eng': /[\u0b80-\u0bff]/,
+  'hin+eng': /[\u0900-\u097f]/,
+};
 let reader;
 async function openReader() {
   await new Promise((resolve, reject) => {
@@ -54,6 +63,27 @@ function columns({ words }) {
   return parts;
 }
 
+const linesOf = (data) => (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines));
+
+/** The lines of text in a picture, in whichever language it is. */
+async function readInAnyLanguage(worker, url) {
+  const read = async (language) => {
+    await worker.reinitialize(language);
+    return (await worker.recognize(url, { rotateAuto: true }, { blocks: true })).data;
+  };
+  const english = await read('eng');
+  // Malay, Indonesian and others in the same letters read well enough as
+  // English. Foreign letters don't, and neither does a blurred photo.
+  if (english.confidence >= 65) return linesOf(english);
+  for (const [language, letters] of Object.entries(languages)) {
+    const lines = linesOf(await read(language));
+    const own = lines.flatMap((l) => l.words).filter((w) => letters.test(w.text));
+    // Only the right language is sure of its own letters.
+    if (own.length >= 3 && own.reduce((sum, w) => sum + w.confidence, 0) / own.length >= 80) return lines;
+  }
+  return linesOf(english);
+}
+
 /** The pieces of text in a picture, as JSON: [[text, left, top, right, bottom], ...]. */
 window.readReceiptText = async (url) => {
   reader ??= openReader();
@@ -64,13 +94,13 @@ window.readReceiptText = async (url) => {
     reader = undefined;
     throw e;
   }
-  const { data } = await worker.recognize(url, {}, { blocks: true });
-  const lines = (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines));
+  const lines = await readInAnyLanguage(worker, url);
   return JSON.stringify(
     lines.flatMap(columns).map((words) => {
       const boxes = words.map((w) => w.bbox);
       return [
-        words.map((w) => w.text).join(' '),
+        // Chinese and Japanese have no spaces between words.
+        words.map((w) => w.text).join(' ').replace(/(?<=[\u3040-\u9fff]) (?=[\u3040-\u9fff])/g, ''),
         boxes[0].x0,
         Math.min(...boxes.map((b) => b.y0)),
         boxes.at(-1).x1,

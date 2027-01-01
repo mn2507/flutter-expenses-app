@@ -129,4 +129,15 @@ void main() {
     expect(find.text('Income'), findsOneWidget);
     expect(find.byIcon(Icons.document_scanner_rounded), findsOneWidget);
   });
+
+  testWidgets('another total can be picked when it is not clear', (tester) async {
+    final container = await scan(tester, 'KEDAI KITA\nTotal   18.00\nTotal   16.20\n');
+    final chip = find.descendant(of: find.byType(ActionChip), matching: find.byType(Text));
+    final other = tester.widget<Text>(chip.first).data!;
+    await tester.tap(chip.first);
+    await tester.pumpAndSettle();
+    await press(tester, 'Save');
+    final saved = container.read(sortedTxnsProvider).first.amount;
+    expect(other, contains((saved / 100).toStringAsFixed(2)));
+  });
 }

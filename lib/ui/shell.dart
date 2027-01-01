@@ -355,6 +355,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                               onPressed: add,
                               child: const Icon(Icons.add_rounded, size: 28),
                             ),
+                      const SizedBox(height: 12),
+                      const _ScanButton(),
                     ],
                   ),
                 ),
@@ -408,7 +410,7 @@ class _BottomBar extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
+            padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
             child: Row(
               children: [
                 Expanded(
@@ -453,6 +455,8 @@ class _BottomBar extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(width: 6),
+                const _ScanButton(),
                 const SizedBox(width: 8),
                 // The button grows into the screen it opens.
                 GrowButton(
@@ -461,7 +465,7 @@ class _BottomBar extends StatelessWidget {
                   child: SizedBox(
                     height: 56,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 0, 24, 0),
+                      padding: const EdgeInsets.fromLTRB(14, 0, 20, 0),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -480,6 +484,45 @@ class _BottomBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scans a receipt from any tab.
+class _ScanButton extends ConsumerWidget {
+  const _ScanButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Tooltip(
+    message: 'Scan a receipt',
+    child: Material(
+      color: context.scheme.primaryContainer,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          tapFeedback(ref);
+          startScanFlow(context, ref);
+        },
+        child: SizedBox(
+          width: 56,
+          height: 56,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.document_scanner_rounded, size: 24, color: context.scheme.onPrimaryContainer),
+              const SizedBox(height: 3),
+              Text(
+                'Scan',
+                style: context.text.labelMedium?.copyWith(
+                  color: context.scheme.onPrimaryContainer,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// The whale, with the app's name where there is room for it.

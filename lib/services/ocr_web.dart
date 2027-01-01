@@ -19,3 +19,6 @@ Future<String> recognizeReceiptText(String imagePath) async {
     for (final l in lines.cast<List<Object?>>()) OcrLine(l[0]! as String, at(l[1]), at(l[2]), at(l[3]), at(l[4])),
   ]);
 }
+
+/// Browsers have no document camera.
+Future<List<String>?> scanPages() async => null;
