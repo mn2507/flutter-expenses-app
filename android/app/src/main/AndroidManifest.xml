@@ -73,7 +73,13 @@
             android:theme="@style/QuickPadTheme"/>
         <receiver
             android:name=".QuickPadReceiver"
-            android:exported="false"/>
+            android:exported="false">
+            <!-- "Spent today" follows the clock. -->
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".QuickAddWidgetProvider"

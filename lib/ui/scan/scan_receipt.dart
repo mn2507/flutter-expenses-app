@@ -463,7 +463,7 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Image.memory(_image!, fit: BoxFit.cover),
+                  Photo(_image!, size: 300),
                   // A light bar sweeping down the receipt while it is read.
                   Align(
                     alignment: Alignment.topCenter,
@@ -562,7 +562,7 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
                       onTap: () => showPhoto(context, _image!),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(18),
-                        child: Image.memory(_image!, width: 96, height: 128, fit: BoxFit.cover),
+                        child: SizedBox(width: 96, height: 128, child: Photo(_image!, size: 128)),
                       ),
                     ),
                     const SizedBox(width: 16),

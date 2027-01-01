@@ -57,6 +57,62 @@ Future<Uint8List?> pickPhoto(BuildContext context) async {
   }
 }
 
+/// A photo that fills its place, or with no [size] shows all of it.
+///
+/// A receipt takes some 15 MB of memory at its full size, however small it is
+/// shown. So a preview is only unpacked as large as it needs to be, and what
+/// was unpacked is let go of as soon as it is off the screen.
+class Photo extends StatefulWidget {
+  const Photo(this.bytes, {super.key, this.size});
+
+  final Uint8List bytes;
+
+  /// The longer side of a preview.
+  final double? size;
+
+  @override
+  State<Photo> createState() => _PhotoState();
+}
+
+class _PhotoState extends State<Photo> {
+  ImageProvider? _image;
+
+  void _load() {
+    final size = widget.size;
+    final full = MemoryImage(widget.bytes);
+    // Twice the size keeps a long receipt sharp across its short side.
+    final side = size == null ? null : (size * 2 * MediaQuery.devicePixelRatioOf(context)).round();
+    final ImageProvider next = side == null
+        ? full
+        : ResizeImage(full, width: side, height: side, policy: ResizeImagePolicy.fit);
+    if (next == _image) return;
+    _image?.evict();
+    _image = next;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(Photo old) {
+    super.didUpdateWidget(old);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _image?.evict();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Image(image: _image!, fit: widget.size == null ? null : BoxFit.cover, gaplessPlayback: true);
+}
+
 /// A small square preview of a stored photo that opens full screen.
 class AttachmentThumb extends ConsumerWidget {
   const AttachmentThumb(this.id, {super.key, this.size = 72, this.onRemove});
@@ -81,7 +137,7 @@ class AttachmentThumb extends ConsumerWidget {
               color: context.scheme.surfaceContainerHighest,
               child: bytes == null
                   ? Icon(Icons.image_rounded, color: context.scheme.onSurfaceVariant)
-                  : Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true),
+                  : Photo(bytes, size: size),
             ),
           ),
         ),
@@ -111,7 +167,7 @@ void showPhoto(BuildContext context, Uint8List bytes) {
       builder: (context) => Scaffold(
         backgroundColor: Colors.black,
         appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: const Text('Receipt')),
-        body: InteractiveViewer(maxScale: 6, child: Center(child: Image.memory(bytes))),
+        body: InteractiveViewer(maxScale: 6, child: Center(child: Photo(bytes))),
       ),
     ),
   );
