@@ -44,6 +44,6 @@ class ProblemReportsTest {
         }
         val json = StringWriter().also { JsonSerializer(SentryOptions()).serialize(ProblemReports.clean(event), it) }.toString()
         assertFalse(json, json.contains("Klinik"))
-        for (kept in listOf("IllegalStateException", "onNotificationPosted", "alerts.read", "Pixel 9")) assertTrue(kept, json.contains(kept))
+        for (kept in listOf("IllegalStateException", "onNotificationPosted", "alerts.read", "Pixel 9", "\"user\":{\"geo\":{}}")) assertTrue(kept, json.contains(kept))
     }
 }

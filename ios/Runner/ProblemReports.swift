@@ -90,7 +90,10 @@ enum ProblemReports {
     }
     event.message = nil
     event.breadcrumbs = nil
-    event.user = nil
+    // Without an empty place, Sentry works out the country and city from the
+    // sender's address.
+    event.user = User()
+    event.user?.geo = Geo()
     event.serverName = nil
     event.request = nil
     event.transaction = nil

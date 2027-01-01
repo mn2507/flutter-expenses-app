@@ -98,7 +98,8 @@ void main() {
       expect(all, contains(kept));
     }
     expect(all, contains('"infer_ip":"never"'));
-    for (final left in ['"user"', 'breadcrumbs', 'server_name', '"extra"', 'message']) {
+    expect('"user":{"geo":{}}'.allMatches(all), hasLength(errors.length));
+    for (final left in ['breadcrumbs', 'server_name', '"extra"', 'message']) {
       expect(all, isNot(contains(left)));
     }
   });

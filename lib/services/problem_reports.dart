@@ -246,6 +246,11 @@ class ProblemReports {
         ),
         null => null,
       },
+      // Without an empty place, Sentry works out the country and city from the
+      // sender's address. SentryUser leaves an empty one out.
+      unknown: const {
+        'user': {'geo': <String, Object>{}},
+      },
       tags: {'area': ?area},
       // Without this, Sentry takes different failures of a plugin for one.
       fingerprint: error is PlatformException ? ['{{ default }}', area ?? '', describe(error)] : null,

@@ -66,7 +66,8 @@
     <li><b>Cloudflare</b> hosts the web app. Like any web host, it handles technical details of each visit, such as your
       IP address, and we keep short-lived logs to find faults. The logs do not contain your entries.</li>
     <li><b>Sentry</b> (Functional Software, Inc.) keeps the problem reports, on servers in the European Union. A phone sends
-      them there directly, so Sentry's servers see its IP address while it does. The reports ask for it not to be noted.
+      them there directly, so Sentry's servers see its IP address while it does. The reports ask for it not to be noted,
+      and for no country or city to be worked out from it.
       From the web app they pass through our server, and Sentry does not see where they come from. Our server also reports
       its own faults, with nothing about you or your visit.</li>
     <li><b>ExchangeRate-API</b> supplies exchange rates. It receives the request for rates and your IP address, but

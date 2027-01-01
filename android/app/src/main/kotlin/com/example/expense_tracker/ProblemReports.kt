@@ -6,7 +6,9 @@ import io.sentry.Sentry
 import io.sentry.SentryEvent
 import io.sentry.android.core.SentryAndroid
 import io.sentry.protocol.Device
+import io.sentry.protocol.Geo
 import io.sentry.protocol.OperatingSystem
+import io.sentry.protocol.User
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -101,7 +103,8 @@ internal object ProblemReports {
         }
         event.message = null
         event.breadcrumbs = null
-        event.user = null
+        // Without an empty place, Sentry works out the country and city from the sender's address.
+        event.user = User().apply { geo = Geo() }
         event.serverName = null
         event.request = null
         event.transaction = null
