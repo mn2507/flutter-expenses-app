@@ -97,6 +97,11 @@ String _mend(String line) => line
       RegExp(r'(\d) ?\. (\d{2})(?![\d.,])|(\d) \.(\d{2})(?![\d.,])'),
       (m) => '${m[1] ?? m[3]}.${m[2] ?? m[4]}',
     )
+    // A faint point leaves a gap: "S8 20" is $8.20.
+    .replaceAllMapped(
+      RegExp(r'(?<![A-Za-z])(RM ?|[$S])(\d{1,4}) (\d{2})\s*$'),
+      (m) => '${m[1]!.startsWith('RM') ? 'RM ' : r'$'}${m[2]}.${m[3]}',
+    )
     // Some countries write 1 234,50.
     .replaceAllMapped(RegExp(r'(?<![\d.,])(\d{1,3}) (\d{3},\d{2})(?!\d)'), (m) => '${m[1]}${m[2]}')
     .replaceAllMapped(
@@ -527,6 +532,8 @@ String? _detectCurrency(String text, String fallback) {
     return fallback == 'CNY' || RegExp(r'[\u4E00-\u9FFF]').hasMatch(text) ? 'CNY' : 'JPY';
   }
   if (RegExp(r'\$\s?\d|\d\s?\$').hasMatch(text)) {
+    // Some shops in Malaysia print it for ringgit.
+    if (RegExp(r'\bSDN\.? ?BHD\b', caseSensitive: false).hasMatch(text)) return 'MYR';
     // A bare dollar sign means the local dollar when the user has one.
     return currencyOf(fallback).symbol.contains(r'$') ? fallback : 'USD';
   }
