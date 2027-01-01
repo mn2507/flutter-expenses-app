@@ -98,6 +98,10 @@ const recentForCategories = 300;
 /// How many categories the number pad on a widget has room for, next to "More".
 const padCategories = 9;
 
+/// How many usual purchases, and how many budgets or bills, a widget has room for.
+const widgetUsuals = 6;
+const widgetLines = 5;
+
 /// And how many items inside a category, next to "New".
 const padItems = 11;
 

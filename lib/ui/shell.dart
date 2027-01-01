@@ -18,11 +18,13 @@ import '../state/providers.dart';
 import 'app_keys.dart';
 import 'home/home_screen.dart';
 import 'lock_gate.dart';
+import 'more/budgets.dart';
 import 'nav.dart';
 import 'scan/scan_receipt.dart';
 import 'sea/whale.dart';
 import 'split/split_screen.dart';
 import 'theme.dart';
+import 'transactions/speak.dart';
 import 'transactions/transactions_screen.dart';
 import 'transactions/txn_form.dart';
 import 'wallet/wallet_screen.dart';
@@ -168,7 +170,10 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       month: show(month),
       zero: show(0),
       day: now,
-      pad: ref.read(actionsProvider).quickPad(now: now, today: day, month: month, monthEnd: thisMonth.end),
+      pad: {
+        ...ref.read(actionsProvider).quickPad(now: now, today: day, month: month, monthEnd: thisMonth.end),
+        ...ref.read(actionsProvider).widgetFigures(now: now, budgets: ref.read(budgetStatusesProvider)),
+      },
       alerts: ref.read(actionsProvider).alertConfig(),
       repeats: [
         for (final t in ref.read(widgetRepeatsProvider).take(QuickEntry.widgetRepeats))
@@ -213,6 +218,10 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
         if (saved != null) await QuickEntry.leave(saved);
       case QuickKind.split:
         _addThenLeave(TxType.expense, split: true);
+      case QuickKind.speak:
+        addBySpeaking(context, ref);
+      case QuickKind.home || QuickKind.wallet:
+        ref.read(tabProvider.notifier).go(link.kind == QuickKind.home ? AppTab.home : AppTab.wallet);
       case QuickKind.edit:
         // It may only just have been saved on the widget.
         await QuickEntry.takeEntries(ref.read(actionsProvider).importWidgetEntries);
@@ -272,6 +281,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     ref.listen(transactionsProvider, (_, _) => _updateWidgetsSoon());
     ref.listen(categoriesProvider, (_, _) => _updateWidgetsSoon());
     ref.listen(accountsProvider, (_, _) => _updateWidgetsSoon());
+    ref.listen(budgetsProvider, (_, _) => _updateWidgetsSoon());
+    ref.listen(recurringProvider, (_, _) => _updateWidgetsSoon());
     ref.listen(
       settingsProvider.select((s) => (s.hideOutside, s.defaultAccountId, s.baseCurrency, s.monthStartDay)),
       (_, _) => _updateWidgetsSoon(),

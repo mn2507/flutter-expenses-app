@@ -42,6 +42,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        LockScreen.showButton(this)
         useFullRefreshRate()
     }
 
@@ -125,6 +126,35 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 "openAlertAccess" -> {
                     MoneyAlerts.openAccess(this)
+                    result.success(null)
+                }
+                // The lock screen button and the second app icon, see LockScreen.
+                "lockScreen" -> result.success(
+                    mapOf("button" to LockScreen.hasButton(this), "icon" to LockScreen.hasIcon(this), "brand" to Build.MANUFACTURER),
+                )
+                // The same pictures as in the phone's own list of widgets.
+                "widgetPicture" -> {
+                    val picture = when (call.argument<String>("name")) {
+                        "QuickAddWidgetProvider" -> R.drawable.preview_pad
+                        "BarWidgetProvider" -> R.drawable.preview_bar
+                        "UsualWidgetProvider" -> R.drawable.preview_usual
+                        "SpendingWidgetProvider" -> R.drawable.preview_spending
+                        "BudgetsWidgetProvider" -> R.drawable.preview_budgets
+                        "ComingWidgetProvider" -> R.drawable.preview_coming
+                        else -> R.drawable.preview_button
+                    }
+                    result.success(resources.openRawResource(picture).use { it.readBytes() })
+                }
+                "setLockButton" -> {
+                    LockScreen.setButton(this, call.argument<Boolean>("on") == true)
+                    result.success(null)
+                }
+                "setLockIcon" -> {
+                    LockScreen.setIcon(this, call.argument<Boolean>("on") == true)
+                    result.success(null)
+                }
+                "openLockPermissions" -> {
+                    LockScreen.openPermissions(this)
                     result.success(null)
                 }
                 "openAppInfo" -> {

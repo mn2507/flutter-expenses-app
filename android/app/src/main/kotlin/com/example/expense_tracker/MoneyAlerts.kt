@@ -34,16 +34,23 @@ object MoneyAlerts {
     private fun prefs(context: Context) = context.getSharedPreferences("money_alerts", Context.MODE_PRIVATE)
     private fun listener(context: Context) = ComponentName(context, MoneyListener::class.java)
 
+    /** Whether this build has the listener at all, see build.gradle.kts. Android throws when one that is missing is changed. */
+    fun included(context: Context) = runCatching {
+        context.packageManager.getServiceInfo(listener(context), PackageManager.MATCH_DISABLED_COMPONENTS)
+    }.isSuccess
+
     fun apps(context: Context): Set<String> = prefs(context).getStringSet("apps", null).orEmpty().toSet()
 
     /** Reads notifications of [apps] from now on, or of none at all when it is empty. */
     fun choose(context: Context, apps: Set<String>) {
         prefs(context).edit().putStringSet("apps", apps).apply()
-        context.packageManager.setComponentEnabledSetting(
-            listener(context),
-            if (apps.isEmpty()) PackageManager.COMPONENT_ENABLED_STATE_DISABLED else PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-            PackageManager.DONT_KILL_APP,
-        )
+        if (included(context)) {
+            context.packageManager.setComponentEnabledSetting(
+                listener(context),
+                if (apps.isEmpty()) PackageManager.COMPONENT_ENABLED_STATE_DISABLED else PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
         if (apps.isEmpty()) dismiss(context)
         if (apps.isNotEmpty() && hasAccess(context)) NotificationListenerService.requestRebind(listener(context))
     }

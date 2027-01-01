@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:home_widget/home_widget.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -30,9 +29,10 @@ import '../widgets/password_dialog.dart';
 import '../widgets/pickers.dart';
 import 'alerts_screen.dart';
 import 'rates_screen.dart';
+import 'widgets_screen.dart';
 
 /// The same as in pubspec.yaml, which a test checks.
-const appVersion = '1.9.1';
+const appVersion = '1.10.0';
 
 /// Settings: the few that people look for first. The rest are one tap away,
 /// on the same screen opened with [more].
@@ -319,20 +319,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ]),
       if (QuickEntry.supported)
         ...group('Add without opening the app', [
-          if (defaultTargetPlatform == TargetPlatform.android)
+          if (QuickEntry.hasLockScreen)
             ListTile(
               leading: const Icon(Icons.widgets_rounded),
-              title: const Text('Add the quick-add widget'),
-              subtitle: const Text('A number pad on your home screen: type the amount, tap what it was for, done.'),
-              onTap: () async {
-                if (await HomeWidget.isRequestPinWidgetSupported() ?? false) {
-                  await HomeWidget.requestPinWidget(
-                    qualifiedAndroidName: QuickEntry.androidClass('QuickAddWidgetProvider'),
-                  );
-                } else {
-                  toast('Long-press your home screen, choose Widgets and find Whalespend.');
-                }
-              },
+              title: const Text('Widgets and lock screen'),
+              subtitle: const Text('Add from your home screen, or without unlocking your phone.'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => openPage<void>(context, const WidgetsScreen()),
             ),
           if (QuickEntry.hasAlerts)
             ListTile(
@@ -342,24 +335,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => openPage<void>(context, const AlertsScreen()),
             ),
-          if (QuickEntry.hasTile)
-            ListTile(
-              leading: const Icon(Icons.swipe_down_rounded),
-              title: const Text('Add the quick settings button'),
-              subtitle: const Text('Swipe down from any screen, even the lock screen, and tap Add expense.'),
-              onTap: () async {
-                if (!await QuickEntry.requestTile()) {
-                  toast('Swipe down twice from the top, tap the pencil and drag Add expense into place.');
-                }
-              },
-            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: Text(
               defaultTargetPlatform == TargetPlatform.android
-                  ? 'The same widget works on the lock screen of phones that have lock screen widgets, such as Pixels '
-                        'with Android 16: look for them in the phone\'s lock screen settings. You can also '
-                        'long-press the app icon for shortcuts.'
+                  ? 'You can also long-press the app icon for shortcuts.'
                   : 'Long-press your Home Screen or Lock Screen, tap Edit, and add Whalespend. '
                         'You can also long-press the app icon for shortcuts.',
               style: context.text.bodySmall?.copyWith(color: muted),

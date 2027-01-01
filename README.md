@@ -31,7 +31,8 @@ phase.
   around this time of day comes first, and regular income shows up when it is about due.
 - On Android, speak: "twelve fifty lunch" is saved, turned into text by the phone itself and never sent anywhere.
 - On Android, add from bank notifications: when an app you picked tells you about a payment, one tap adds it. Off until
-  turned on, and only the picked apps are read, on the phone.
+  turned on, and only the picked apps are read, on the phone. Left out of the releases on GitHub, because Play Protect
+  blocks installing apps with it from outside a store. Build with `--dart-define=BANK_NOTIFICATIONS=true` to have it.
 - Tap a category before typing and it offers the amounts usual there, such as last month's salary. One tap saves it.
 - Receipts and screenshots: take a photo or choose pictures, and what was paid is read on the device or in the
   browser. A payment screen becomes an expense or an income, a bank or e-wallet history becomes a list to tick and
@@ -45,6 +46,11 @@ phase.
   pressing and holding for itself. Made shorter, it shows totals, buttons and usual purchases instead.
 - On Android, an "Add expense" button for the quick settings panel opens the same number pad over any screen,
   the lock screen included. There, categories can be held as in the app. There it only adds: totals and past purchases stay hidden while the phone is locked.
+- More Android widgets: a slim bar with every way to add, usual purchases to add again, spending with the last seven
+  days, what is left of each budget, and the bills that are due next.
+- Most phone brands keep widgets of other apps off the lock screen. For those, a silent notification that stays opens
+  the number pad, and so does a second app icon, for lock screen corners and side keys that can open an app. Both are
+  off until turned on in Settings, "Widgets and lock screen", which also says what each brand allows.
 - On the web, the installed app's shortcuts open straight on a new entry (`?quick=expense`, `income`, `scan`
   or `split`). With a keyboard, N adds and / searches.
 

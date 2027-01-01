@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:collection/collection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 
@@ -11,6 +12,7 @@ import '../data/db.dart';
 import '../data/models.dart';
 import '../logic/details.dart';
 import '../logic/habits.dart';
+import '../logic/ledger.dart';
 import '../logic/planning.dart';
 import '../logic/quick.dart';
 import '../logic/receipt_parser.dart' show paymentHint;
@@ -136,6 +138,17 @@ class AppActions {
   // Widgets
   // -------------------------------------------------------------------------
 
+  /// What stands before and after the number, such as "RM" or " €".
+  Json _money(String code) {
+    final around = formatMoney(0, code).split(formatMoney(0, code, symbol: false));
+    return {'decimals': currencyOf(code).decimals, 'prefix': around.first, 'suffix': around.last};
+  }
+
+  Json _look(Category? c) => {
+    'icon': (c == null ? Icons.pie_chart_rounded : iconFor(c.icon)).codePoint,
+    'color': c?.color ?? appPalette.last.toARGB32(),
+  };
+
   /// Everything the number pad on a widget needs to work without the app: the
   /// currency, categories and usual purchases, and what was spent so far
   /// ([today] and [month] in the base currency). Read by QuickPad.kt.
@@ -147,12 +160,6 @@ class AppActions {
     final account = defaultAccount();
     final currency = account?.currency ?? fx.base;
     final recent = ref.read(sortedTxnsProvider).take(recentForCategories);
-
-    // What stands before and after the number, such as "RM" or " €".
-    Json money(String code) {
-      final around = formatMoney(0, code).split(formatMoney(0, code, symbol: false));
-      return {'decimals': currencyOf(code).decimals, 'prefix': around.first, 'suffix': around.last};
-    }
 
     // Paying off a card kept as an account is a transfer, which the pad can't make.
     final hasCard = ref.read(activeAccountsProvider).any((a) => a.type == AccountType.card);
@@ -178,8 +185,9 @@ class AppActions {
     ];
 
     List<Json> repeats(Provider<List<Txn>> offered) => [
-      for (final t in ref.read(offered).take(3))
+      for (final t in ref.read(offered).take(widgetUsuals))
         {
+          ..._look(categories[t.categoryId]),
           'source': t.id,
           'type': t.type.name,
           'name': repeatName(t, categories, hidden: settings.hideOutside),
@@ -198,8 +206,8 @@ class AppActions {
     return {
       'currency': currency,
       'accountId': account?.id,
-      'money': money(currency),
-      'base': money(fx.base),
+      'money': _money(currency),
+      'base': _money(fx.base),
       'toBase': fx.convert(1000000, currency, fx.base) / 1000000,
       'hide': settings.hideOutside,
       'day': dayKey(now),
@@ -211,6 +219,58 @@ class AppActions {
       'moreIcon': Icons.apps_rounded.codePoint,
       'repeats': repeats(widgetRepeatsProvider),
       'incomeRepeats': repeats(incomeRepeatsProvider),
+    };
+  }
+
+  /// What the other Android widgets show: spending by day for the last week,
+  /// the fullest [budgets], and what is due next. Read by DailyWidgets.kt.
+  /// Nothing while amounts are hidden outside the app.
+  Json widgetFigures({required DateTime now, required List<BudgetStatus> budgets}) {
+    if (ref.read(settingsProvider).hideOutside) return const {};
+    final fx = ref.read(fxProvider);
+    final accounts = ref.read(accountMapProvider);
+    final categories = ref.read(categoryMapProvider);
+    DateTime ago(int days) => DateTime(now.year, now.month, now.day - days);
+    final week = [
+      for (final t in ref.read(transactionsProvider))
+        if (!t.date.isBefore(ago(6))) t,
+    ];
+    final due = [
+      for (final r in ref.read(recurringProvider))
+        if (r.active && r.template.type != TxType.transfer && r.nextDate.isBefore(ago(-32))) r,
+    ]..sort((a, b) => a.nextDate.compareTo(b.nextDate));
+    return {
+      'days': {
+        for (var i = 0; i < 7; i++)
+          dayKey(ago(i)): totalsFor(week, DateRange(ago(i), ago(i - 1)), fx, accounts).expense,
+      },
+      'budgets': [
+        for (final s in budgets.sortedBy((s) => -s.ratio).take(widgetLines))
+          {
+            ..._look(categories[s.budget.categoryIds.firstOrNull]),
+            'name': s.budget.name,
+            'spent': s.spent,
+            'limit': s.limit,
+            'money': _money(s.budget.currency),
+            'rate': fx.convert(1000000, fx.base, s.budget.currency) / 1000000,
+            'end': dayKey(s.range.end),
+            // Subcategories count too. Empty means everything does.
+            'covers': [
+              for (final c in categories.values)
+                if (s.budget.categoryIds.contains(c.id) || s.budget.categoryIds.contains(c.parentId)) c.id,
+            ],
+          },
+      ],
+      'coming': [
+        for (final r in due.take(widgetLines))
+          {
+            ..._look(categories[r.template.categoryId]),
+            'name': r.template.title(categories[r.template.categoryId]?.name ?? 'Payment'),
+            'show': formatMoney(r.template.amount, r.template.currency),
+            'day': dayKey(r.nextDate),
+            'income': r.template.type == TxType.income,
+          },
+      ],
     };
   }
 

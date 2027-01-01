@@ -1,9 +1,7 @@
 package com.example.expense_tracker
 
 import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -90,13 +88,14 @@ object WidgetData {
         MoneyAlerts.choose(context, emptySet())
         prefs.clear(context)
         QuickPad.states.clear(context)
+        LockScreen.setButton(context, false)
         QuickInbox.forget(context)
     }
 }
 
-private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { getString(it) }
+internal fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { getString(it) }
 
-private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
+internal fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
 
 /** How money looks in one currency, as the app would write it. */
 internal class Money(json: JSONObject) {
@@ -447,7 +446,7 @@ class QuickPad(private val context: Context, private val surface: String) {
             }
         } else {
             val (today, month) = totals()
-            val shown = if (discreet) emptyList() else repeats
+            val shown = if (discreet) emptyList() else repeats.take(REPEATS)
             views.setTextViewText(R.id.pad_today, if (discreet) "" else context.getString(R.string.pad_today, today, month))
             views.setViewVisibility(R.id.pad_repeats, if (shown.isEmpty()) View.GONE else View.VISIBLE)
             views.setViewVisibility(R.id.pad_hint, if (shown.isEmpty()) View.VISIBLE else View.GONE)
@@ -486,26 +485,9 @@ class QuickPad(private val context: Context, private val surface: String) {
     private fun tile(name: String, icon: Int, color: Int, tap: PendingIntent?) =
         RemoteViews(context.packageName, R.layout.quick_pad_category).apply {
             setTextViewText(R.id.pad_category_name, name)
-            if (icon != 0) setImageViewBitmap(R.id.pad_category_icon, tiles.getOrPut(icon to color) { drawTile(icon, color) })
+            if (icon != 0) setImageViewBitmap(R.id.pad_category_icon, icon(context, icon, color))
             if (tap != null) setOnClickPendingIntent(R.id.pad_category, tap)
         }
-
-    /** A category's rounded square, drawn with the icon font the app itself uses. */
-    private fun drawTile(icon: Int, color: Int): Bitmap {
-        val size = (38 * context.resources.displayMetrics.density).toInt()
-        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
-            val canvas = Canvas(bitmap)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            paint.color = color
-            canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * 0.34f, size * 0.34f, paint)
-            paint.color = android.graphics.Color.WHITE
-            paint.typeface = iconFont(context)
-            paint.textAlign = Paint.Align.CENTER
-            paint.textSize = size * 0.56f
-            val middle = size / 2f - (paint.ascent() + paint.descent()) / 2
-            canvas.drawText(String(Character.toChars(icon)), size / 2f, middle, paint)
-        }
-    }
 
     companion object {
         /** What is typed, and what was just saved, on each surface. */
@@ -513,6 +495,8 @@ class QuickPad(private val context: Context, private val surface: String) {
 
         const val COLUMNS = 5
         const val LAST = 2 * COLUMNS - 1
+        /** How many usual purchases fit in its row. */
+        private const val REPEATS = 3
         const val SAVED_MS = 6000L
         /** Longer when there are items to pick, and again after each one. */
         private const val CHOOSING_MS = 10000L
@@ -532,6 +516,25 @@ class QuickPad(private val context: Context, private val surface: String) {
 
         /** Drawn once, as the pad is drawn again for every digit. */
         private val tiles = mutableMapOf<Pair<Int, Int>, Bitmap>()
+
+        /** A category's rounded square, drawn with the icon font the app itself uses. */
+        fun icon(context: Context, icon: Int, color: Int): Bitmap = tiles.getOrPut(icon to color) { drawTile(context, icon, color) }
+
+        private fun drawTile(context: Context, icon: Int, color: Int): Bitmap {
+            val size = (38 * context.resources.displayMetrics.density).toInt()
+            return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
+                val canvas = Canvas(bitmap)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                paint.color = color
+                canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * 0.34f, size * 0.34f, paint)
+                paint.color = android.graphics.Color.WHITE
+                paint.typeface = iconFont(context)
+                paint.textAlign = Paint.Align.CENTER
+                paint.textSize = size * 0.56f
+                val middle = size / 2f - (paint.ascent() + paint.descent()) / 2
+                canvas.drawText(String(Character.toChars(icon)), size / 2f, middle, paint)
+            }
+        }
 
         private var font: Typeface? = null
 
@@ -572,12 +575,4 @@ class QuickPadReceiver : BroadcastReceiver() {
             return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
     }
-}
-
-/** Draws the quick add widgets again, or [only] one of them. */
-fun redrawWidgets(context: Context, only: Int? = null) {
-    val manager = AppWidgetManager.getInstance(context)
-    val ids = if (only != null) intArrayOf(only)
-    else manager.getAppWidgetIds(ComponentName(context, QuickAddWidgetProvider::class.java))
-    QuickAddWidgetProvider().onUpdate(context, manager, ids, HomeWidgetPlugin.getData(context))
 }
