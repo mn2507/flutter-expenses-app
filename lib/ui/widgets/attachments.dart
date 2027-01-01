@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../services/problem_reports.dart';
 import '../../services/temp_files.dart';
 import '../../state/providers.dart';
 import '../theme.dart';
@@ -50,7 +51,8 @@ Future<Uint8List?> pickPhoto(BuildContext context) async {
   try {
     final file = await ImagePicker().pickImage(source: source, maxWidth: 1800, imageQuality: 80);
     return await file?.readAsBytes();
-  } catch (_) {
+  } catch (e, stack) {
+    problemReports.report(e, stack, 'photo.pick');
     return null;
   } finally {
     await clearTempFiles();

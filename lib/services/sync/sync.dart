@@ -10,6 +10,7 @@ import '../../data/db.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../demo_data.dart';
+import '../problem_reports.dart';
 import 'drive.dart';
 import 'google_auth.dart';
 
@@ -51,11 +52,11 @@ class SyncState {
   );
 }
 
-class _NewerVersion implements Exception {}
+class _NewerVersion implements ExpectedFailure {}
 
 /// The user signed in with another Google account than the one this device
 /// already syncs with. Mixing the two could not be undone.
-class OtherAccount implements Exception {
+class OtherAccount implements ExpectedFailure {
   OtherAccount(this.expected);
 
   final String expected;
@@ -137,7 +138,8 @@ class Sync extends Notifier<SyncState> {
       try {
         final file = (await _drive.list()).where((f) => f.name == '$_receipt$id').firstOrNull;
         return file == null ? null : await _drive.read(file.id);
-      } catch (_) {
+      } catch (e, stack) {
+        problemReports.report(e, stack, 'sync.photo');
         return null;
       }
     };
@@ -301,8 +303,9 @@ class Sync extends Notifier<SyncState> {
         result = SyncStatus.signIn;
       } on _NewerVersion {
         result = SyncStatus.updateNeeded;
-      } catch (e) {
+      } catch (e, stack) {
         debugPrint('Sync failed: $e');
+        problemReports.report(e, stack, 'sync.run');
         result = SyncStatus.failed;
       }
       if (result == SyncStatus.upToDate) {

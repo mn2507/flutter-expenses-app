@@ -5,6 +5,7 @@ import '../core/dates.dart';
 import '../data/db.dart';
 import '../services/app_lock.dart';
 import '../services/demo_data.dart';
+import '../services/problem_reports.dart';
 import '../services/quick_entry.dart';
 import '../services/reminders.dart';
 import '../services/sync/drive.dart';
@@ -21,8 +22,9 @@ import 'widgets/common.dart';
 
 const _failed = 'Logging in did not work. Please try again.';
 
-void _explain(Object error) {
+void _explain(Object error, StackTrace stack) {
   debugPrint('Could not log in: $error');
+  problemReports.report(error, stack, 'account.login');
   toast(
     error is OtherAccount
         ? 'This device is logged in as ${error.expected}. Choose that account, or log out first.'
@@ -44,8 +46,8 @@ Future<void> resumeSync(ProviderContainer app) async {
   }
   try {
     await sync.finishSignIn();
-  } catch (e) {
-    _explain(e);
+  } catch (e, stack) {
+    _explain(e, stack);
     await sync.start();
   }
 }
@@ -73,8 +75,8 @@ Future<void> logIn(BuildContext context, WidgetRef ref) async {
   }
   try {
     await sync.signIn();
-  } catch (e) {
-    _explain(e);
+  } catch (e, stack) {
+    _explain(e, stack);
   }
 }
 
@@ -228,9 +230,9 @@ final _widgetsMissing = FutureProvider.autoDispose((ref) async {
   return (await QuickEntry.placedWidgets()).isEmpty;
 });
 
-enum _Hint { logInAgain, logIn, lock, widget }
+enum _Hint { logInAgain, reports, logIn, lock, widget }
 
-/// At most one suggestion about the account or widgets at the top of Home. Takes no space
+/// At most one question or suggestion about the account, problem reports or widgets at the top of Home. Takes no space
 /// when there is nothing to do.
 class AccountHint extends ConsumerWidget {
   const AccountHint({super.key});
@@ -242,6 +244,7 @@ class AccountHint extends ConsumerWidget {
     bool open(_Hint h) => !dismissed.contains(h.name);
     final hint = switch (account) {
       SyncState(status: SyncStatus.signIn) when Sync.available => _Hint.logInAgain,
+      _ when problemReports.available && ref.watch(reportsChoiceProvider) == null => _Hint.reports,
       SyncState(isOn: false) when Sync.available && open(_Hint.logIn) => _Hint.logIn,
       SyncState(isOn: true) when !locked && open(_Hint.lock) && (ref.watch(_lockAvailable).value ?? false) =>
         _Hint.lock,
@@ -256,6 +259,13 @@ class AccountHint extends ConsumerWidget {
         'Log in again',
         'Google needs to know it is still you. Until then, new entries stay on this device.',
         'Continue with Google',
+      ),
+      _Hint.reports => (
+        Icons.healing_rounded,
+        'Help fix problems?',
+        'Whalespend can send a report when something goes wrong. It says what failed and on which kind of device, '
+            'never your entries, photos, bank notifications or account. You can change this in Settings.',
+        'Send reports',
       ),
       _Hint.logIn => (
         Icons.account_circle_rounded,
@@ -299,6 +309,7 @@ class AccountHint extends ConsumerWidget {
                   onPressed: account.loggingIn
                       ? null
                       : () => switch (hint) {
+                          _Hint.reports => ref.read(reportsChoiceProvider.notifier).choose(true),
                           _Hint.lock => setAppLock(context, ref, true),
                           _Hint.widget => openPage<void>(
                             context,
@@ -310,10 +321,12 @@ class AccountHint extends ConsumerWidget {
                 ),
                 if (hint != _Hint.logInAgain)
                   TextButton(
-                    onPressed: () => ref
-                        .read(settingsProvider.notifier)
-                        .change((s) => s.copyWith(dismissed: [...s.dismissed, hint.name])),
-                    child: const Text('Not now'),
+                    onPressed: () => hint == _Hint.reports
+                        ? ref.read(reportsChoiceProvider.notifier).choose(false)
+                        : ref
+                              .read(settingsProvider.notifier)
+                              .change((s) => s.copyWith(dismissed: [...s.dismissed, hint.name])),
+                    child: Text(hint == _Hint.reports ? 'No thanks' : 'Not now'),
                   ),
               ],
             ),

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 
+import '../problem_reports.dart';
 import 'drive.dart';
 
 /// Google access on phones, kept and renewed by the phone's own Google
@@ -54,8 +55,9 @@ class GoogleAuth {
         await GoogleSignInPlatform.instance.clearAuthorizationToken(ClearAuthorizationTokenParams(accessToken: old));
       }
       return await _authorize(ask: false) ?? (throw SignInExpired());
-    } on GoogleSignInException {
+    } on GoogleSignInException catch (e, stack) {
       // Without a connection Google services cannot say whether access holds.
+      if (e.code != GoogleSignInExceptionCode.unknownError) problemReports.report(e, stack, 'account.token');
       throw DriveUnavailable();
     }
   }

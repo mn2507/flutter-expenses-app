@@ -8,7 +8,7 @@ export default defineConfig({
 		entrypoint,
 		domains: ["whalespend.mutwo.dev"],
 		// Everything else is a file of the web app, served without running code.
-		assets: { runWorkerFirst: ["/auth/*"] },
+		assets: { runWorkerFirst: ["/auth/*", "/api/*"] },
 		observability: {
 			enabled: true,
 			// Addresses of sign-in requests hold one-time codes.

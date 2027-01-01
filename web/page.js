@@ -19,6 +19,7 @@ if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
       active.postMessage([location.origin + '/', ...loaded]);
     } catch (e) {
       console.warn('The app will not open without a connection:', e);
+      if (navigator.onLine) reportProblem(e, 'page.offline');
     }
   });
 }

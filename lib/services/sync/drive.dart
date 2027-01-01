@@ -3,11 +3,13 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../problem_reports.dart';
+
 /// Google no longer accepts the access given to the app.
-class SignInExpired implements Exception {}
+class SignInExpired implements ExpectedFailure {}
 
 /// Google Drive could not be reached or is busy. Trying again later helps.
-class DriveUnavailable implements Exception {}
+class DriveUnavailable implements ExpectedFailure {}
 
 class DriveFile {
   DriveFile.fromJson(Map<String, Object?> j)
@@ -60,12 +62,15 @@ class DriveFolder {
     if (response.statusCode == 401) response = await attempt(renew: true);
     final status = response.statusCode;
     if (status == 401 || (status == 403 && response.body.contains('insufficient'))) throw SignInExpired();
-    if (status == 429 || status == 403 || status >= 500) throw DriveUnavailable();
+    if (status == 429 || status == 403 || status >= 500) {
+      problemReports.report(BadAnswer(status), StackTrace.current, 'drive.request');
+      throw DriveUnavailable();
+    }
     return response;
   }
 
   static Map<String, Object?> _json(http.Response r) {
-    if (r.statusCode != 200) throw http.ClientException('Google Drive answered ${r.statusCode}: ${r.body}');
+    if (r.statusCode != 200) throw BadAnswer(r.statusCode);
     return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, Object?>;
   }
 
@@ -99,7 +104,7 @@ class DriveFolder {
   Future<Uint8List?> read(String id) async {
     final r = await _send('GET', '/drive/v3/files/$id', {'alt': 'media'});
     if (r.statusCode == 404) return null;
-    if (r.statusCode != 200) throw http.ClientException('Google Drive answered ${r.statusCode}');
+    if (r.statusCode != 200) throw BadAnswer(r.statusCode);
     return r.bodyBytes;
   }
 

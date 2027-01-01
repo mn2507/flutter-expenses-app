@@ -7,6 +7,7 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 import 'package:path/path.dart' as p;
 
 import '../logic/receipt_parser.dart';
+import 'problem_reports.dart';
 
 /// On-device text recognition is available on Android and iOS. On iOS its model is added to the app by hand
 /// (docs/ios-setup.md), and without it the recognizer would stop the app.
@@ -35,8 +36,9 @@ Future<String> recognizeReceiptText(String imagePath) async {
     for (final e in _scripts.entries) {
       try {
         others[e.key] = await _read(imagePath, e.value);
-      } catch (_) {
+      } catch (e, stack) {
         // The others may still read it.
+        problemReports.report(e, stack, 'scan.script');
       }
     }
   }
