@@ -101,12 +101,21 @@ List<ParsedReceipt> parseEntries(
   return [_payment(lines, receipt, monthFirst, now ?? DateTime.now()) ?? receipt];
 }
 
+/// What only receipts say.
+final _receiptLine = RegExp(
+  r'\b(?:cashier|change|(?:tax )?invoice|receipt|(?:gst|sst|tax) (?:id|no|reg|summary)|qty|tender(?:ed)?|rounding'
+  r'|(?:grand|nett?|sub) ?-?total|total (?:incl|amount|sales?|payable|rounded)|entry time|paid time)\b',
+);
+
 /// The payments in a list such as a bank's history, or nothing when [lines]
 /// are something else.
 List<ParsedReceipt> _history(List<String> lines, String currency, bool detected, bool monthFirst, DateTime now) {
-  final decimals = currencyOf(currency).decimals;
+  final decimals = _shownDecimals(currency);
   final lower = [for (final l in lines) l.toLowerCase()];
   bool has(int i, List<String> words) => words.any((w) => _hasWord(lower[i], w));
+
+  // A shop's receipt can have signs and currencies on every line as well.
+  if (lower.where(_receiptLine.hasMatch).length > 1) return const [];
 
   final rows = <int>[];
   final dates = <int, DateTime>{};
@@ -239,7 +248,7 @@ DateTime? _screenDate(String line, bool monthFirst, DateTime now) {
 /// One payment on a screen, or null when it looks like a shop's receipt.
 ParsedReceipt? _payment(List<String> lines, ParsedReceipt r, bool monthFirst, DateTime now) {
   final lower = [for (final l in lines) l.toLowerCase()];
-  final decimals = currencyOf(r.currency).decimals;
+  final decimals = _shownDecimals(r.currency);
   // Several priced lines are a bill. Without decimals they can be account
   // numbers that were taken for prices.
   final priced = lines.where((l) => RegExp(r'\d[.,]\d{2}$').hasMatch(l)).length;

@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/catalog.dart';
 import '../../core/currencies.dart';
 import '../../core/dates.dart';
+import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../logic/habits.dart';
 import '../../logic/ledger.dart';
@@ -46,6 +47,10 @@ class Scanned {
   /// Whether it looks like something that was added earlier.
   bool added = false;
   bool ticked = true;
+
+  /// The same with [total], which the user says is the right one.
+  Scanned withTotal(int total) =>
+      Scanned(read.withTotal(total), shop: shop, category: category, image: image)..added = added;
 
   String get payee => shop?.payee ?? read.merchant ?? '';
 
@@ -166,7 +171,12 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.pictures.isEmpty) return;
+    if (widget.pictures.isEmpty) {
+      // Scanning nearly always means a receipt in the other hand. Leaving the
+      // camera shows the other ways.
+      if (hasCamera) WidgetsBinding.instance.addPostFrameCallback((_) => _takePhoto());
+      return;
+    }
     _busy = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _read([for (final p in widget.pictures) XFile(p)]));
   }
@@ -204,6 +214,13 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
           );
         }(),
     ];
+  }
+
+  Future<void> _takePhoto() async {
+    final pages = await scanPages();
+    if (!mounted) return;
+    if (pages == null) return _capture(ImageSource.camera);
+    if (pages.isNotEmpty) await _read([for (final path in pages) XFile(path)]);
   }
 
   Future<void> _capture(ImageSource source) async {
@@ -390,8 +407,8 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
         _SourceTile(
           icon: Icons.photo_camera_rounded,
           title: 'Take a photo',
-          subtitle: 'Lay the receipt flat in good light',
-          onTap: () => _capture(ImageSource.camera),
+          subtitle: 'One receipt or several in a row',
+          onTap: _takePhoto,
         ),
       _SourceTile(
         icon: Icons.photo_library_rounded,
@@ -584,6 +601,22 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
                             style: context.text.headlineMedium,
                             sign: r.type == TxType.income,
                             color: r.type == TxType.income ? context.colors.income : null,
+                          ),
+                        if (r.otherTotals.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Wrap(
+                              spacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text('Or is it', style: context.text.bodySmall?.copyWith(color: muted)),
+                                for (final v in r.otherTotals)
+                                  ActionChip(
+                                    label: Text(formatMoney(v, r.currency)),
+                                    onPressed: () => setState(() => _found = [found.withTotal(v)]),
+                                  ),
+                              ],
+                            ),
                           ),
                         const SizedBox(height: 6),
                         Text(

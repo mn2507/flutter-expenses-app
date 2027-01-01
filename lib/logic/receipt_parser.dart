@@ -1,7 +1,12 @@
+import 'dart:math' as math;
+
 import '../core/currencies.dart';
 import '../core/money.dart';
 import '../data/models.dart';
 
+part 'receipt_figures.dart';
+part 'receipt_rows.dart';
+part 'receipt_words.dart';
 part 'screenshot_parser.dart';
 
 /// What could be read from a receipt. Every field is a best guess that the
@@ -12,6 +17,7 @@ class ParsedReceipt {
     this.merchant,
     this.date,
     this.total,
+    this.otherTotals = const [],
     this.subtotal,
     this.tax,
     this.tip,
@@ -30,6 +36,10 @@ class ParsedReceipt {
 
   /// Amounts are in minor units of [currency].
   final int? total;
+
+  /// What else the total could be, likeliest first. Empty when the figures on
+  /// the receipt prove [total], for example because cash less change gives it.
+  final List<int> otherTotals;
   final int? subtotal;
   final int? tax;
   final int? tip;
@@ -50,87 +60,58 @@ class ParsedReceipt {
       type == TxType.income &&
       RegExp(r'\b(?:reload|top[ -]?up|cash in|tambah nilai)\b').hasMatch(rawText.toLowerCase());
 
+  /// The same with [total] and what was taken for it swapped.
+  ParsedReceipt withTotal(int total) => ParsedReceipt(
+    type: type,
+    merchant: merchant,
+    date: date,
+    total: total,
+    otherTotals: [for (final v in otherTotals) v == total ? this.total! : v],
+    subtotal: subtotal,
+    tax: tax,
+    tip: tip,
+    discount: discount,
+    currency: currency,
+    currencyDetected: currencyDetected,
+    items: items,
+    categoryHint: categoryHint,
+    rawText: rawText,
+  );
+
   bool get isEmpty => total == null && merchant == null && items.isEmpty;
-}
-
-/// A piece of recognized text with its position on the photo.
-class OcrLine {
-  const OcrLine(this.text, this.left, this.top, this.right, this.bottom);
-
-  final String text;
-  final double left, top, right, bottom;
-
-  double get centerY => (top + bottom) / 2;
-  double get height => bottom - top;
-}
-
-/// Rebuilds the rows of a receipt from text fragments. Text recognition
-/// often returns item names and prices as separate fragments; grouping the
-/// fragments that sit on the same line puts each price back next to its item.
-String rowsFromLines(List<OcrLine> lines) {
-  if (lines.isEmpty) return '';
-  final sorted = [...lines]..sort((a, b) => a.centerY.compareTo(b.centerY));
-  final heights = [for (final l in sorted) l.height]..sort();
-  final median = heights[heights.length ~/ 2];
-  final tolerance = median * 0.6;
-
-  final rows = <List<OcrLine>>[];
-  for (final line in sorted) {
-    if (rows.isNotEmpty) {
-      final row = rows.last;
-      final rowY = row.map((l) => l.centerY).reduce((a, b) => a + b) / row.length;
-      if ((line.centerY - rowY).abs() <= tolerance) {
-        row.add(line);
-        continue;
-      }
-    }
-    rows.add([line]);
-  }
-  return rows
-      .map((row) {
-        row.sort((a, b) => a.left.compareTo(b.left));
-        return row.map((l) => l.text.trim()).join('   ');
-      })
-      .join('\n');
 }
 
 // A number that looks like money: 12.50, 1,234.50, 1.234,50, 12,50 or 1250.
 final _money = RegExp(
-  r'(?<![\d.,])-?\d{1,3}(?:[.,\s]\d{3})*(?:[.,]\d{1,3})?(?![\d])|(?<![\d.,])-?\d+(?:[.,]\d{1,3})?(?![\d])',
+  r'(?<![\d.,])-?\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,3})?(?![\d])|(?<![\d.,])-?\d+(?:[.,]\d{1,3})?(?![\d])',
 );
 
-const _totalWords = [
-  // Strongest first.
-  [
-    'grand total',
-    'total due',
-    'amount due',
-    'balance due',
-    'total payable',
-    'amount payable',
-    'total to pay',
-    'net payable',
-  ],
-  ['total amount', 'net total', 'total incl', 'total (incl', 'invoice total', 'bill total', 'jumlah besar'],
-  ['total', 'jumlah', 'montant', 'summe', 'gesamt', 'totale', 'importe', '合計', '合计', '总计', 'ยอดรวม'],
-];
-
-const _notTotal = [
-  'subtotal',
-  'sub total',
-  'sub-total',
-  'total tax',
-  'tax total',
-  'total savings',
-  'total discount',
-  'total items',
-  'total qty',
-  'total quantity',
-  'item total',
-  'total rounding',
-  'total saved',
-  'points',
-];
+/// Repairs what text recognition does to prices: "12 .50", "1O.5O", "l2.50".
+String _mend(String line) => line
+    // Full-width signs, as in １２０ and ￥.
+    .replaceAllMapped(RegExp('[\uFF01-\uFF5E\uFFE5]'), (m) {
+      final c = m[0]!.codeUnitAt(0);
+      return c == 0xFFE5 ? '¥' : String.fromCharCode(c - 0xFEE0);
+    })
+    .replaceAllMapped(
+      RegExp(r'(\d) ?\. (\d{2})(?![\d.,])|(\d) \.(\d{2})(?![\d.,])'),
+      (m) => '${m[1] ?? m[3]}.${m[2] ?? m[4]}',
+    )
+    // Some countries write 1 234,50.
+    .replaceAllMapped(RegExp(r'(?<![\d.,])(\d{1,3}) (\d{3},\d{2})(?!\d)'), (m) => '${m[1]}${m[2]}')
+    .replaceAllMapped(
+      RegExp(r'(?<![A-Za-z\d.,])(RM|\$)?([\dOoIl|B][\dOoIl|SB]{0,5}[.,][\dOoIl|SB]{2})(?![A-Za-z\d.,])'),
+      (m) {
+        final digits = m[2]!;
+        if (!digits.contains(RegExp(r'\d'))) return m[0]!;
+        return (m[1] ?? '') +
+            digits
+                .replaceAll(RegExp('[Oo]'), '0')
+                .replaceAll(RegExp('[Il|]'), '1')
+                .replaceAll('S', '5')
+                .replaceAll('B', '8');
+      },
+    );
 
 const _subtotalWords = ['subtotal', 'sub total', 'sub-total', 'net amount', 'item total'];
 const _taxWords = ['tax', 'vat', 'gst', 'sst', 'iva', 'mwst', 'tva', 'hst', 'pst'];
@@ -150,55 +131,6 @@ const _notTax = [
 ];
 const _tipWords = ['tip', 'gratuity', 'service charge', 'svc chg', 'service chg', 'svc charge', 'serv. charge'];
 const _discountWords = ['discount', 'promo', 'coupon', 'voucher', 'savings', 'less'];
-
-// Lines that end in a number but are not something that was bought.
-const _notItem = [
-  'cash',
-  'change',
-  'card',
-  'visa',
-  'master',
-  'amex',
-  'debit',
-  'credit',
-  'tender',
-  'paid',
-  'payment',
-  'balance',
-  'rounding',
-  'round',
-  'auth',
-  'approval',
-  'ref',
-  'invoice',
-  'receipt',
-  'tel',
-  'phone',
-  'fax',
-  'www',
-  'http',
-  '@',
-  'thank',
-  'table',
-  'guest',
-  'server',
-  'cashier',
-  'order',
-  'terminal',
-  'trans',
-  'member',
-  'points',
-  'date',
-  'time',
-  'no.',
-  'pax',
-  'covers',
-  'qty',
-  'price',
-  'amount',
-  'description',
-  'items',
-];
 
 const _notMerchant = [
   'tel',
@@ -227,6 +159,8 @@ const _notMerchant = [
   'table',
   'order',
   'customer copy',
+  'cash sale',
+  'cash bill',
 ];
 
 const _categoryHints = <String, List<String>>{
@@ -259,6 +193,22 @@ const _categoryHints = <String, List<String>>{
     'jaya grocer',
     'mydin',
     'pasar',
+    // Other languages.
+    '超市',
+    '便利店',
+    'スーパー',
+    'コンビニ',
+    'セブン-イレブン',
+    'ファミリーマート',
+    'ローソン',
+    '마트',
+    '편의점',
+    'indomaret',
+    'alfamart',
+    'hypermart',
+    'swalayan',
+    'toserba',
+    'kedai runcit',
   ],
   'Food & Drink': [
     'restaurant',
@@ -295,6 +245,27 @@ const _categoryHints = <String, List<String>>{
     'roti ',
     'satay',
     'warung',
+    // Other languages.
+    '餐厅',
+    '餐廳',
+    '饭店',
+    '火锅',
+    '火鍋',
+    '奶茶',
+    '食堂',
+    'レストラン',
+    'ラーメン',
+    '寿司',
+    'カフェ',
+    '居酒屋',
+    '식당',
+    '카페',
+    '커피',
+    '스타벅스',
+    '치킨',
+    'rumah makan',
+    'bakso',
+    'ayam ',
   ],
   'Vehicle Maintenance': ['tyre', 'tayar', 'windscreen', 'car wash', 'carwash', 'workshop', 'bengkel'],
   'Transport': [
@@ -317,6 +288,8 @@ const _categoryHints = <String, List<String>>{
     'railway',
     'airline',
     'airways',
+    // Other languages.
+    '加油站', 'ガソリン', 'タクシー', '주유소', '택시', 'pertamina', 'spbu', 'parkir', 'gojek',
   ],
   'Health': [
     'pharmacy',
@@ -332,6 +305,8 @@ const _categoryHints = <String, List<String>>{
     'boots',
     'medical',
     'optical',
+    // Other languages.
+    '药房', '药店', '藥房', '薬局', 'ドラッグストア', '약국', '병원', 'apotek', 'apotik',
   ],
   'Shopping': [
     'uniqlo',
@@ -402,13 +377,13 @@ const _currencyMarks = <String, String>{
 ParsedReceipt parseReceipt(String text, {required String defaultCurrency, bool monthFirst = false, DateTime? now}) {
   final lines = [
     for (final l in text.split('\n'))
-      if (l.trim().isNotEmpty) l.trim().replaceAll(RegExp(r'[ \t]+'), ' '),
+      if (l.trim().isNotEmpty) _mend(l.trim().replaceAll(RegExp(r'[ \t]+'), ' ')),
   ];
-  final lower = [for (final l in lines) l.toLowerCase()];
+  final lower = [for (final l in lines) _inEnglish(l)];
 
-  final detected = _detectCurrency(text, defaultCurrency);
-  final currency = detected ?? defaultCurrency;
-  final decimals = currencyOf(currency).decimals;
+  final detected = _detectCurrency(text, defaultCurrency) ?? _currencyOfLanguage(text);
+  final currency = detected ?? (_rupiahLikely(text, defaultCurrency) ? 'IDR' : defaultCurrency);
+  final decimals = _shownDecimals(currency);
 
   int? amountIn(String line) {
     final v = _lastAmount(line, decimals);
@@ -428,23 +403,6 @@ ParsedReceipt parseReceipt(String text, {required String defaultCurrency, bool m
 
   bool has(int i, List<String> words) => words.any((w) => _hasWord(lower[i], w));
 
-  // Total: the strongest keyword wins; among equals the lowest line on the
-  // receipt wins, because totals come after subtotals.
-  int? total;
-  int? totalLine;
-  for (final tier in _totalWords) {
-    for (var i = lines.length - 1; i >= 0; i--) {
-      if (!has(i, tier) || _notTotal.any(lower[i].contains)) continue;
-      final v = amountAt(i);
-      if (v != null && v > 0) {
-        total = v;
-        totalLine = i;
-        break;
-      }
-    }
-    if (total != null) break;
-  }
-
   int? find(List<String> words, {List<String> not = const []}) {
     for (var i = lines.length - 1; i >= 0; i--) {
       if (!has(i, words) || not.any(lower[i].contains)) continue;
@@ -459,59 +417,19 @@ ParsedReceipt parseReceipt(String text, {required String defaultCurrency, bool m
   final tip = find(_tipWords, not: ['total']);
   final discount = find(_discountWords, not: ['total']);
 
-  // The first line that names a summary figure ends the list of items.
-  var summaryStart = lines.length;
-  for (var i = 0; i < lines.length; i++) {
-    if (has(i, _subtotalWords) || (has(i, const ['total']) && !lower[i].contains('item')) || i == totalLine) {
-      summaryStart = i;
-      break;
-    }
-  }
-
-  final items = <LineItem>[];
-  for (var i = 0; i < summaryStart && items.length < 80; i++) {
-    final line = lines[i];
-    final l = lower[i];
-    final match = _lastAmountMatch(line, decimals);
-    if (match == null) continue;
-    // The price must be at the end of the line.
-    if (line.substring(match.end).trim().length > 3) continue;
-    var name = line.substring(0, match.start).trim();
-    if (!RegExp(r'[a-zA-Z\u00C0-\uFFFF]{2,}').hasMatch(name)) continue;
-    if (l.contains('total') || _notItem.any((w) => _hasWord(l, w))) continue;
-    if (has(i, _taxWords) || has(i, _tipWords) || has(i, _discountWords)) continue;
-    if (_findDate(line, monthFirst, now) != null) continue;
-    final value = parseDecimal(match.group(0)!);
-    if (value == null || value <= 0) continue;
-
-    var quantity = 1.0;
-    final lead = RegExp(r'^(\d{1,3})\s*[xX×@]?\s+(?=\D)').firstMatch(name);
-    if (lead != null) {
-      quantity = double.parse(lead.group(1)!);
-      name = name.substring(lead.end).trim();
-    } else {
-      final trail = RegExp(r'\s+[xX×]\s*(\d{1,3})$').firstMatch(name);
-      if (trail != null) {
-        quantity = double.parse(trail.group(1)!);
-        name = name.substring(0, trail.start).trim();
-      }
-    }
-    name = _withoutCurrency(name);
-    // Drop a unit price left between the name and the line total.
-    name = name.replaceFirst(RegExp(r'\s+@?\s*[\d.,]+$'), '').trim();
-    name = name.replaceAll(RegExp(r'^[^a-zA-Z\u00C0-\uFFFF\d]+|[^a-zA-Z\u00C0-\uFFFF\d)%]+$'), '');
-    if (name.length < 2) continue;
-    items.add(LineItem(name: _tidy(name), amount: fromMajor(value, currency), quantity: quantity <= 0 ? 1 : quantity));
-  }
-
+  final items = _items(lines, currency, monthFirst, now);
   final itemsTotal = items.fold(0, (a, b) => a + b.amount);
-  if (total == null) {
-    if (items.isNotEmpty) {
-      total = (subtotal ?? itemsTotal) + (tax ?? 0) + (tip ?? 0);
-    } else {
-      total = _largestAmount(lines, lower, currency, decimals);
-    }
-  }
+  var (total, others) = _total(
+    lines,
+    lower,
+    currency,
+    itemsTotal: itemsTotal,
+    subtotal: subtotal,
+    parts: [?tax, ?tip, if (discount != null) -discount],
+  );
+  total ??= items.isNotEmpty
+      ? (subtotal ?? itemsTotal) + (tax ?? 0) + (tip ?? 0)
+      : _largestAmount(lines, lower, currency, decimals);
   // Items that add up to far more than the bill were misread; better to show
   // none than nonsense.
   final keepItems = total == null || itemsTotal <= total * 1.5;
@@ -520,6 +438,7 @@ ParsedReceipt parseReceipt(String text, {required String defaultCurrency, bool m
     merchant: _merchant(lines, lower, monthFirst, now),
     date: _receiptDate(lines, monthFirst, now),
     total: total,
+    otherTotals: others,
     subtotal: subtotal,
     tax: tax,
     tip: tip,
@@ -564,7 +483,7 @@ RegExpMatch? _lastAmountMatch(String line, int decimals) {
 double? _lastAmount(String line, int decimals) {
   final m = _lastAmountMatch(line, decimals);
   if (m == null) return null;
-  return parseDecimal(m.group(0)!.replaceAll(' ', ''));
+  return _number(m.group(0)!, decimals);
 }
 
 int? _largestAmount(List<String> lines, List<String> lower, String currency, int decimals) {
@@ -575,7 +494,7 @@ int? _largestAmount(List<String> lines, List<String> lower, String currency, int
       final raw = m.group(0)!;
       if (decimals > 0 && !RegExp(r'[.,]\d{2}$').hasMatch(raw)) continue;
       if (raw.replaceAll(RegExp(r'\D'), '').length > 9) continue;
-      final v = parseDecimal(raw.replaceAll(' ', ''));
+      final v = _number(raw, decimals);
       if (v == null || v <= 0) continue;
       final minor = fromMajor(v, currency);
       if (best == null || minor > best) best = minor;
@@ -590,14 +509,21 @@ String? _detectCurrency(String text, String fallback) {
     final pattern = RegExp(r'[a-zA-Z]').hasMatch(e.key) ? RegExp('(?<![a-zA-Z])$mark(?![a-zA-Z])') : RegExp(mark);
     if (pattern.hasMatch(text)) return e.value;
   }
-  for (final m in RegExp(r'(?<![A-Za-z])[A-Z]{3}(?![A-Za-z])').allMatches(text)) {
-    final code = m.group(0)!;
-    if (isKnownCurrency(code) && !const {'TOP', 'ALL', 'MAD', 'PEN', 'BAM', 'CUP'}.contains(code)) {
-      return code;
-    }
+  // A code only counts next to an amount, in brackets or after the word
+  // "currency": the BHD of "Sdn Bhd" is no Bahraini dinar.
+  for (final m in RegExp(
+    r'(?<![A-Za-z])([A-Z]{3})(?=\s{0,3}[-+]?\d+[.,\d]*(?![\d/:-]))|\d\s?([A-Z]{3})(?![A-Za-z])|\(([A-Z]{3})\)|[Cc](?:urrency|URRENCY)\W+([A-Z]{3})(?![A-Za-z])',
+  ).allMatches(text)) {
+    final code = m[1] ?? m[2] ?? m[3] ?? m[4]!;
+    if (isKnownCurrency(code) && !const {'TOP', 'ALL', 'MAD', 'PEN', 'BAM', 'CUP', 'BHD'}.contains(code)) return code;
+    if (code == 'BHD' && !RegExp(r'(?:SDN\.?|BERHAD|\))\s*BHD', caseSensitive: false).hasMatch(text)) return code;
   }
-  if (text.contains('¥') || text.contains('￥')) return fallback == 'CNY' ? 'CNY' : 'JPY';
-  if (text.contains(r'$')) {
+  if (text.contains('¥') || text.contains('￥')) {
+    // China and Japan share the sign; only Japanese has kana.
+    if (RegExp(r'[\u3040-\u30FF]').hasMatch(text)) return 'JPY';
+    return fallback == 'CNY' || RegExp(r'[\u4E00-\u9FFF]').hasMatch(text) ? 'CNY' : 'JPY';
+  }
+  if (RegExp(r'\$\s?\d|\d\s?\$').hasMatch(text)) {
     // A bare dollar sign means the local dollar when the user has one.
     return currencyOf(fallback).symbol.contains(r'$') ? fallback : 'USD';
   }
@@ -622,6 +548,9 @@ const _months = {
   'ogos': 8,
   'okt': 10,
   'dis': 12,
+  'agu': 8,
+  'ogs': 8,
+  'des': 12,
 };
 
 DateTime? _valid(int y, int m, int d, DateTime? now) {
@@ -634,7 +563,7 @@ DateTime? _valid(int y, int m, int d, DateTime? now) {
 }
 
 DateTime? _findDate(String line, bool monthFirst, DateTime? now) {
-  var m = RegExp(r'(?<!\d)(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)').firstMatch(line);
+  var m = RegExp(r'(?<!\d)(\d{4})\s?[-/.年년]\s?(\d{1,2})\s?[-/.月월]\s?(\d{1,2})(?!\d)').firstMatch(line);
   if (m != null) {
     final d = _valid(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!), now);
     if (d != null) return d;
@@ -666,14 +595,23 @@ DateTime? _findDate(String line, bool monthFirst, DateTime? now) {
   return null;
 }
 
+/// The day it was bought: receipts also print until when a voucher is valid
+/// or since when the shop is registered.
 DateTime? _receiptDate(List<String> lines, bool monthFirst, DateTime? now) {
+  DateTime? best;
+  var bestScore = -1;
   for (final line in lines) {
     final d = _findDate(line, monthFirst, now);
     if (d == null) continue;
-    // Pick up the time when it is printed on the same line.
-    return _withTime(d, line);
+    final lower = line.toLowerCase();
+    final at = _withTime(d, line);
+    var score = 4;
+    if (at != d) score += 2;
+    if (RegExp(r'\b(?:date|tarikh|datum|fecha)\b').hasMatch(lower)) score += 2;
+    if (RegExp(r'\b(?:reg|gst|sst|tax id|valid|until|expir\w*|exp|before|since)\b').hasMatch(lower)) score -= 3;
+    if (score > bestScore) (best, bestScore) = (at, score);
   }
-  return null;
+  return best;
 }
 
 /// [day] at the time of day found in [line], if there is one.
@@ -693,10 +631,18 @@ String? _merchant(List<String> lines, List<String> lower, bool monthFirst, DateT
     final line = lines[i];
     final letters = RegExp(r'[a-zA-Z\u00C0-\uFFFF]').allMatches(line).length;
     final digits = RegExp(r'\d').allMatches(line).length;
-    if (letters < 3 || digits > letters) continue;
+    final wide = RegExp(r'[\u3040-\uD7AF]').hasMatch(line);
+    if (letters < (wide ? 2 : 3) || digits > letters) continue;
     if (_notMerchant.any((w) => _hasWord(lower[i], w))) continue;
     if (_findDate(line, monthFirst, now) != null) continue;
-    return _tidy(line.replaceAll(RegExp(r'[*_=#|]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim());
+    return _tidy(
+      line
+          .replaceAll(RegExp(r'[*_=#|]+'), ' ')
+          // The registration number behind the name.
+          .replaceFirst(RegExp(r'\s*(?:\([^()]*\d{4,}[^()]*\)?|\d{5,}-[A-Z])\s*(?:\([A-Za-z\d]{2,4}\))?\s*$'), '')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim(),
+    );
   }
   return null;
 }
@@ -711,5 +657,13 @@ String? _categoryHint(String lowerText) {
 /// Turns SHOUTED TEXT into Title Case; leaves mixed-case text alone.
 String _tidy(String s) {
   if (s != s.toUpperCase()) return s;
-  return s.toLowerCase().split(' ').map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1)).join(' ');
+  return s
+      .split(' ')
+      // Initials such as D.I.Y., S/B and (M) stay as they are.
+      .map(
+        (w) => w.isEmpty || RegExp(r'^\(?[A-Z](?:[./&][A-Z])+[.)]*$|^\([A-Z]{1,3}\)$').hasMatch(w)
+            ? w
+            : w[0] + w.substring(1).toLowerCase(),
+      )
+      .join(' ');
 }

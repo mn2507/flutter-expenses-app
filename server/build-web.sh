@@ -24,4 +24,4 @@ grep -q "/v/$version/" public/flutter_bootstrap.js
 mkdir public/ocr
 cp node_modules/tesseract.js/dist/tesseract.min.js node_modules/tesseract.js/dist/worker.min.js public/ocr/
 cp node_modules/tesseract.js-core/tesseract-core*lstm.wasm.js public/ocr/
-cp node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz public/ocr/
+cp node_modules/@tesseract.js-data/*/4.0.0_best_int/*.traineddata.gz public/ocr/

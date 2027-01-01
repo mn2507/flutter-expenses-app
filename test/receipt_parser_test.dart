@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:expense_tracker/logic/receipt_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -137,5 +139,218 @@ Bagel 2.75
       OcrLine('12.50', 300, 141, 350, 157),
     ]);
     expect(rows, 'Burger   12.50\nTOTAL   12.50');
+  });
+
+  // language: (text, currency, total, date, number of items)
+  final languages = {
+    'Chinese, in Malaysia': (
+      '''
+海底捞火锅（吉隆坡店）
+电话：03-21418888
+日期：2026年12月24日 19:32
+桌号：A12   人数：4
+品名   数量  金额
+番茄锅底   1   38.00
+肥牛   2   76.00
+虾滑   1   32.00
+酸梅汤   4   24.00
+小计   170.00
+服务费 10%   17.00
+合计   RM 187.00
+现金   200.00
+找零   13.00
+谢谢惠顾''',
+      'MYR',
+      18700,
+      DateTime(2026, 12, 24, 19, 32),
+      4,
+    ),
+    'Chinese': (
+      '''
+永辉超市
+2026-11-03 10:15:22
+蒙牛纯牛奶   65.00
+苹果   12.80
+面包   9.90
+商品总数   3
+应付金额   ¥87.70
+优惠   7.70
+实付金额   ¥80.00
+微信支付   80.00''',
+      'CNY',
+      8000,
+      DateTime(2026, 11, 3, 10, 15),
+      3,
+    ),
+    'Japanese': (
+      '''
+セブン-イレブン
+東京都千代田区
+2026年12月20日(日) 08:45
+おにぎり 鮭   ¥150
+お茶 500ml   ¥120
+サンドイッチ   ¥330
+小計   ¥600
+消費税(8%)   ¥48
+合計   ¥648
+お預り   ¥1,000
+お釣り   ¥352''',
+      'JPY',
+      648,
+      DateTime(2026, 12, 20, 8, 45),
+      3,
+    ),
+    'Korean': (
+      '''
+스타벅스 강남점
+2026-12-19 14:20
+아메리카노   4,500
+카페라떼   5,000
+치즈케이크   7,500
+소계   17,000
+합계   17,000원
+카드   17,000''',
+      'KRW',
+      17000,
+      DateTime(2026, 12, 19, 14, 20),
+      3,
+    ),
+    'Hindi': (
+      '''
+शर्मा किराना स्टोर
+दिनांक: 15/12/2026
+चावल   120.00
+दाल   85.00
+तेल   150.00
+उप योग   355.00
+कर   17.75
+कुल राशि   ₹372.75
+नकद   400.00
+वापसी   27.25''',
+      'INR',
+      37275,
+      DateTime(2026, 12, 15),
+      3,
+    ),
+    'Tamil': (
+      '''
+முருகன் மளிகை கடை
+தேதி: 14/12/2026
+அரிசி   25.00
+பருப்பு   8.50
+எண்ணெய்   18.00
+மொத்தம்   RM 51.50
+ரொக்கம்   60.00
+மீதி   8.50''',
+      'MYR',
+      5150,
+      DateTime(2026, 12, 14),
+      3,
+    ),
+    'Malay': (
+      '''
+Restoran Nasi Kandar Pelita
+Tarikh: 23/12/2026 13:05
+Nasi Kandar   12.50
+Teh Ais   2.80
+Ayam Goreng   7.00
+Jumlah Kecil   22.30
+Cukai SST 6%   1.34
+Pelarasan Penggenapan   0.01
+Jumlah Besar   RM 23.65
+Tunai   50.00
+Baki   26.35''',
+      'MYR',
+      2365,
+      DateTime(2026, 12, 23, 13, 5),
+      3,
+    ),
+    'Indonesian': (
+      '''
+WARUNG BU TINI
+Jl. Sudirman No 12, Jakarta
+20/12/2026 12:40
+2 NASI GORENG   50,000
+1 ES TEH MANIS   8,000
+Sub Total   58,000
+PB1 10%   5,800
+TOTAL   63,800
+TUNAI   100,000
+KEMBALI   36,200''',
+      'IDR',
+      6380000,
+      DateTime(2026, 12, 20, 12, 40),
+      2,
+    ),
+  };
+  for (final MapEntry(key: language, value: (text, currency, total, date, items)) in languages.entries) {
+    test('reads a receipt in $language', () {
+      final r = parseReceipt(text, defaultCurrency: 'MYR', now: now);
+      expect((r.currency, r.total, r.date, r.items.length), (currency, total, date, items));
+      expect(r.merchant, isNotNull);
+      expect(r.otherTotals, isEmpty);
+    });
+  }
+
+  test('pays what is left after rounding, and Sdn Bhd is no dinar', () {
+    const text = '''
+99 SPEED MART S/B (519537-X)
+SDN BHD 5
+12-11-26 8:15PM
+DETTOL SOAP
+9556001   2 X 4.25   8.50
+MILO 1KG
+9556002   18.99
+TOTAL SALES (INCLUSIVE GST)   27.49
+ROUNDING ADJ   0.01
+ROUNDED TOTAL (RM)   27.50
+CASH   50.00
+CHANGE   22.50
+''';
+    final r = parseReceipt(text, defaultCurrency: 'MYR', now: now);
+    expect((r.currency, r.total), ('MYR', 2750));
+    expect(r.items.map((i) => (i.name, i.quantity, i.amount)), [('Dettol Soap', 2, 850), ('Milo 1kg', 1, 1899)]);
+  });
+
+  test('offers the other totals when the figures do not settle it', () {
+    final r = parseReceipt('KEDAI KITA\nTotal   18.00\nTotal   16.20\n', defaultCurrency: 'MYR', now: now);
+    expect({r.total, ...r.otherTotals}, {1800, 1620});
+    expect(r.withTotal(r.otherTotals.first).total, r.otherTotals.first);
+  });
+
+  /// [text] at [x], [y], as seen on a photo turned by [degrees].
+  OcrPiece piece(String text, double x, double y, double degrees, {double width = 200, double confidence = 1}) {
+    final a = degrees * math.pi / 180;
+    math.Point<double> at(double x, double y) =>
+        math.Point(x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a));
+    return OcrPiece(text, [at(x, y), at(x + width, y), at(x + width, y + 24), at(x, y + 24)], confidence: confidence);
+  }
+
+  for (final degrees in [0.0, 9.0, -14.0, 90.0, 180.0]) {
+    test('keeps prices on their rows on a photo turned by $degrees degrees', () {
+      final rows = rowsFromLines(
+        straighten([
+          for (final (i, name) in ['Milk', 'Bread', 'Eggs', 'Total'].indexed) ...[
+            piece(name, 0, i * 32, degrees),
+            piece('$i.50', 600, i * 32, degrees, width: 50),
+          ],
+        ]),
+      );
+      expect(rows, 'Milk   0.50\nBread   1.50\nEggs   2.50\nTotal   3.50');
+    });
+  }
+
+  test('takes another script from its own reader, and only when it is there', () {
+    final latin = [piece('A(8%)', 0, 80, 0), piece('648', 600, 80, 0, width: 50)];
+    final japanese = [
+      piece('おにぎり', 0, 0, 0),
+      piece('お預り', 0, 40, 0),
+      piece('消費税(8%)', 0, 80, 0),
+      piece('648', 600, 80, 0, width: 50),
+    ];
+    final merged = mergeScripts(latin, {OcrScript.japanese: japanese});
+    expect(merged.map((p) => p.text), ['おにぎり', 'お預り', '消費税(8%)', '648']);
+    final guesses = [piece('口', 0, 0, 0, confidence: 0.2), piece('648', 600, 0, 0, width: 50)];
+    expect(mergeScripts(latin, {OcrScript.chinese: guesses}), latin);
   });
 }

@@ -117,7 +117,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final empty = all.isEmpty
         ? const EmptyState(
             title: 'Add your first expense',
-            message: 'Tap Add, type the amount, then tap what it was for. That is all it takes.',
+            message: 'Tap Add, type the amount, then tap what it was for. Or tap Scan and take a photo of the receipt.',
           )
         : Padding(
             padding: const EdgeInsets.all(32),
