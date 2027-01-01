@@ -1,10 +1,13 @@
 import 'dart:convert';
 
 import 'package:expense_tracker/core/dates.dart';
+import 'package:expense_tracker/data/boot.dart';
+import 'package:expense_tracker/data/db.dart';
 import 'package:expense_tracker/data/models.dart';
 import 'package:expense_tracker/services/quick_entry.dart';
 import 'package:expense_tracker/state/actions.dart';
 import 'package:expense_tracker/state/providers.dart';
+import 'package:expense_tracker/ui/account.dart';
 import 'package:expense_tracker/ui/more/budgets.dart';
 import 'package:expense_tracker/ui/settings/widgets_screen.dart';
 import 'package:expense_tracker/ui/theme.dart';
@@ -132,6 +135,14 @@ void main() {
         const MethodChannel('dexterous.com/flutter/local_notifications'),
         (call) async => true,
       );
+      messenger.setMockMethodCallHandler(
+        const MethodChannel('home_widget'),
+        (call) async => call.method == 'getInstalledWidgets'
+            ? [
+                {'widgetId': 1, 'androidClassName': '.BarWidgetProvider', 'label': 'Quick bar'},
+              ]
+            : null,
+      );
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(theme: buildTheme(Colors.amber, Brightness.light), home: const WidgetsScreen()),
@@ -145,7 +156,8 @@ void main() {
       await tester.tap(find.text('Add expense icon'));
       await tester.pumpAndSettle();
       expect(asked, contains('setLockIcon'));
-      await tester.scrollUntilVisible(find.text('A small button that opens the number pad.'), 300);
+      await tester.scrollUntilVisible(find.text('On your home screen'), 300);
+      await tester.scrollUntilVisible(find.text('A small button that opens the camera.'), 300);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       imageCache
@@ -154,4 +166,54 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   }
+
+  testWidgets('Home suggests a widget once, when there is none yet', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    var placed = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('home_widget'),
+      (call) async => [
+        if (placed) {'widgetId': 1, 'androidClassName': '.BarWidgetProvider', 'label': 'Quick bar'},
+      ],
+    );
+    final db = (await tester.runAsync(AppDb.memory))!;
+    final boot = (await tester.runAsync(() => loadBoot(db)))!;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [dbProvider.overrideWithValue(db), bootProvider.overrideWithValue(boot)],
+        child: MaterialApp(
+          theme: buildTheme(Colors.amber, Brightness.light),
+          home: const Scaffold(body: AccountHint()),
+        ),
+      ),
+    );
+    final app = ProviderScope.containerOf(tester.element(find.byType(AccountHint)));
+    Future<void> comeBack() async {
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    final hint = find.text('Add from your home screen');
+    await tester.pumpAndSettle();
+    expect(hint, findsNothing, reason: 'nothing was recorded yet');
+    await tester.runAsync(() async {
+      await addAccount(app);
+      await app.read(actionsProvider).addTxns([for (final id in 'abc'.split('')) spent(id, 100, DateTime.now())]);
+    });
+    await tester.pumpAndSettle();
+    expect(hint, findsOneWidget);
+    placed = true;
+    await comeBack();
+    expect(hint, findsNothing, reason: 'one was added while the app was away');
+    placed = false;
+    await comeBack();
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    await comeBack();
+    expect(hint, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
 }

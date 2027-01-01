@@ -75,20 +75,45 @@
                 android:textColor="@color/widget_text_muted"
                 android:textSize="13sp" />
 
-            <ImageView
+            <LinearLayout
                 android:id="@+id/pad_scan"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="48dp"
+                android:layout_height="match_parent"
                 android:contentDescription="@string/widget_scan"
-                android:src="@drawable/ic_shortcut_scan" />
+                android:gravity="center"
+                android:orientation="vertical">
 
-            <ImageView
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_shortcut_scan" />
+
+                <TextView
+                    style="@style/BarName"
+                    android:layout_height="14dp"
+                    android:text="@string/widget_scan" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/pad_split"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="8dp"
+                android:layout_width="48dp"
+                android:layout_height="match_parent"
                 android:contentDescription="@string/widget_split"
-                android:src="@drawable/ic_shortcut_split" />
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_shortcut_split" />
+
+                <TextView
+                    style="@style/BarName"
+                    android:layout_height="14dp"
+                    android:text="@string/widget_split" />
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout

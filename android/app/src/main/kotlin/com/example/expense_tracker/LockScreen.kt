@@ -3,11 +3,13 @@ package com.example.expense_tracker
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -33,9 +35,9 @@ object LockScreen {
         if (on) showButton(context) else manager(context).cancel(ID)
     }
 
-    /** Puts the button back if it is on and gone, as after a restart. */
-    fun showButton(context: Context) {
-        if (!hasButton(context) || manager(context).activeNotifications.any { it.id == ID }) return
+    /** Puts the button back if it is on and gone, as after a restart. [again] replaces the one that is there. */
+    fun showButton(context: Context, again: Boolean = false) {
+        if (!hasButton(context) || (!again && manager(context).activeNotifications.any { it.id == ID })) return
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             // Not a low importance, which many phones keep off the lock screen.
             manager(context).createNotificationChannel(
@@ -59,6 +61,8 @@ object LockScreen {
                 .setContentTitle(context.getString(R.string.lock_button_title))
                 .setContentText(context.getString(R.string.lock_button_text))
                 .setContentIntent(QuickPadActivity.pending(context))
+                .addAction(action(context, R.string.widget_scan_button_name, R.drawable.ic_widget_scan, link(context, "expensetracker://scan")))
+                .addAction(action(context, R.string.widget_income, R.drawable.ic_shortcut_income, QuickPadActivity.pending(context, income = true)))
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -67,6 +71,9 @@ object LockScreen {
                 .build(),
         )
     }
+
+    private fun action(context: Context, name: Int, icon: Int, open: PendingIntent) =
+        Notification.Action.Builder(Icon.createWithResource(context, icon), context.getString(name), open).build()
 
     fun hasIcon(context: Context) =
         context.packageManager.getComponentEnabledSetting(icon(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
@@ -88,5 +95,5 @@ object LockScreen {
 
 /** Puts the lock screen button back after a restart or an update. */
 class LockScreenReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = LockScreen.showButton(context)
+    override fun onReceive(context: Context, intent: Intent) = LockScreen.showButton(context, again = true)
 }

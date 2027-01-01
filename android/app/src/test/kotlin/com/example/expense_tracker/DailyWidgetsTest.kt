@@ -143,7 +143,19 @@ class DailyWidgetsTest {
         assertEquals("✓ RM8.50 Coffee", widget.show(250, 60).texts().first())
         QuickPad(context, "7").press("undo")
         assertTrue(QuickInbox.waiting(context).isEmpty())
-        assertEquals(6, widget.show(330, 130).texts().size / 2)
+        assertEquals("the last place is for anything else", listOf("Petrol", "RM50.00", "Other"), widget.show(330, 130).texts().takeLast(3))
+    }
+
+    @Test
+    fun `the buttons of the bar have names where there is room`() {
+        assertFalse("Scan" in BarWidgetProvider().show(330, 56).texts())
+        assertTrue(BarWidgetProvider().show(330, 90).texts().containsAll(listOf("RM43.50", "Add", "Income", "Scan", "Split")))
+    }
+
+    @Test
+    fun `a narrow and tall spending widget shows the month too`() {
+        assertTrue("RM1,284.60" in SpendingWidgetProvider().show(116, 208).texts())
+        assertEquals(1, SpendingWidgetProvider().show(160, 208).texts().count { it == "RM1,284.60" })
     }
 
     @Test
@@ -197,6 +209,8 @@ class DailyWidgetsTest {
         LockScreen.setButton(context, true)
         val notice = notices.allNotifications.single()
         assertTrue(shadowOf(notice.contentIntent).savedIntent.component!!.className.endsWith("QuickPadActivity"))
+        assertEquals(listOf("Scan receipt", "Income"), notice.actions.map { it.title })
+        assertEquals("expensetracker://scan", shadowOf(notice.actions[0].actionIntent).savedIntent.data.toString().substringBefore('?'))
         context.getSystemService(NotificationManager::class.java).cancelAll()
         LockScreenReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
         assertEquals(1, notices.size())
@@ -229,6 +243,9 @@ class DailyWidgetsTest {
         save("spending-min", SpendingWidgetProvider().show(110, 110))
         save("spending-wide", SpendingWidgetProvider().show(330, 160))
         save("bar", BarWidgetProvider().show(330, 64))
+        save("bar-tall", BarWidgetProvider().show(330, 92))
+        save("bar-tall-min", BarWidgetProvider().show(190, 92))
+        save("spending-tall", SpendingWidgetProvider().show(116, 208))
         save("bar-min", BarWidgetProvider().show(200, 48))
         save("usual", UsualWidgetProvider().show(330, 120))
         save("usual-row", UsualWidgetProvider().show(250, 56))
@@ -245,6 +262,7 @@ class DailyWidgetsTest {
         }
         save("pad", sized(QuickPad(context, "8").views({ null }, { null }).apply(context, FrameLayout(context)), 330, 360))
         save("button", sized(View.inflate(context, R.layout.widget_add_button, null), 72, 72))
+        save("scan", sized(View.inflate(context, R.layout.widget_scan_button, null), 72, 72))
         QuickPad(context, "7").press("repeat:t1")
         save("usual-saved", UsualWidgetProvider().show(330, 120))
     }

@@ -14,7 +14,9 @@ import '../state/actions.dart';
 import '../state/providers.dart';
 import 'app_keys.dart';
 import 'nav.dart';
+import 'settings/widgets_screen.dart';
 import 'theme.dart';
+import 'widgets/adaptive.dart';
 import 'widgets/common.dart';
 
 const _failed = 'Logging in did not work. Please try again.';
@@ -218,24 +220,32 @@ class GoogleLogo extends StatelessWidget {
 
 final _lockAvailable = FutureProvider.autoDispose((ref) => AppLock.available());
 
-enum _Hint { logInAgain, logIn, lock }
+/// Whether widgets are worth a word: a few entries were made, and none is on the home screen.
+final _widgetsMissing = FutureProvider.autoDispose((ref) async {
+  // One may be added or removed while the app is away.
+  ref.onDispose(AppLifecycleListener(onResume: ref.invalidateSelf).dispose);
+  if (!QuickEntry.hasLockScreen || ref.watch(transactionsProvider.select((all) => all.length < 3))) return false;
+  return (await QuickEntry.placedWidgets()).isEmpty;
+});
 
-/// At most one suggestion about the account at the top of Home. Takes no space
+enum _Hint { logInAgain, logIn, lock, widget }
+
+/// At most one suggestion about the account or widgets at the top of Home. Takes no space
 /// when there is nothing to do.
 class AccountHint extends ConsumerWidget {
   const AccountHint({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!Sync.available) return const SizedBox.shrink();
     final account = ref.watch(syncProvider);
     final (dismissed, locked) = ref.watch(settingsProvider.select((s) => (s.dismissed, s.lockEnabled)));
     bool open(_Hint h) => !dismissed.contains(h.name);
     final hint = switch (account) {
-      SyncState(status: SyncStatus.signIn) => _Hint.logInAgain,
-      SyncState(isOn: false) when open(_Hint.logIn) => _Hint.logIn,
+      SyncState(status: SyncStatus.signIn) when Sync.available => _Hint.logInAgain,
+      SyncState(isOn: false) when Sync.available && open(_Hint.logIn) => _Hint.logIn,
       SyncState(isOn: true) when !locked && open(_Hint.lock) && (ref.watch(_lockAvailable).value ?? false) =>
         _Hint.lock,
+      _ when open(_Hint.widget) && (ref.watch(_widgetsMissing).value ?? false) => _Hint.widget,
       _ => null,
     };
     if (hint == null) return const SizedBox.shrink();
@@ -258,6 +268,12 @@ class AccountHint extends ConsumerWidget {
         'Keep it private',
         'Ask for your fingerprint, face or screen lock whenever Whalespend opens.',
         'Turn on',
+      ),
+      _Hint.widget => (
+        Icons.widgets_rounded,
+        'Add from your home screen',
+        'With a widget, a purchase takes one or two taps and the app stays closed.',
+        'Choose a widget',
       ),
     };
     return Padding(
@@ -282,7 +298,14 @@ class AccountHint extends ConsumerWidget {
                 FilledButton(
                   onPressed: account.loggingIn
                       ? null
-                      : () => hint == _Hint.lock ? setAppLock(context, ref, true) : logIn(context, ref),
+                      : () => switch (hint) {
+                          _Hint.lock => setAppLock(context, ref, true),
+                          _Hint.widget => openPage<void>(
+                            context,
+                            const WidgetsScreen(),
+                          ).then((_) => ref.invalidate(_widgetsMissing)),
+                          _ => logIn(context, ref),
+                        },
                   child: Text(account.loggingIn ? 'Logging in…' : action),
                 ),
                 if (hint != _Hint.logInAgain)

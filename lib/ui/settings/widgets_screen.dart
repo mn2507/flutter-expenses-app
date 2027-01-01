@@ -21,6 +21,7 @@ const _widgets = [
   ('BudgetsWidgetProvider', 'Budgets', 'What is left of each budget.'),
   ('ComingWidgetProvider', 'Coming up', 'Bills and income that are due next.'),
   ('AddButtonWidgetProvider', 'Add expense', 'A small button that opens the number pad.'),
+  ('ScanButtonWidgetProvider', 'Scan receipt', 'A small button that opens the camera.'),
 ];
 
 /// What the lock screen of a brand of phone can do, in short, and how.
@@ -90,14 +91,28 @@ class WidgetsScreen extends ConsumerStatefulWidget {
   ConsumerState<WidgetsScreen> createState() => _WidgetsScreenState();
 }
 
-class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
+class _WidgetsScreenState extends ConsumerState<WidgetsScreen> with WidgetsBindingObserver {
   ({bool button, bool icon, String brand})? _lock;
+  Set<String> _placed = const {};
   final _pictures = <String, Uint8List>{};
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Back from the phone's own question, a widget may have been added.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _lock != null) _reload();
   }
 
   Future<void> _load() async {
@@ -105,12 +120,22 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
     for (final (id, _, _) in _widgets) {
       _pictures[id] = await QuickEntry.widgetPicture(id);
     }
-    if (mounted) setState(() => _lock = lock);
+    final placed = await QuickEntry.placedWidgets();
+    if (!mounted) return;
+    setState(() {
+      _lock = lock;
+      _placed = placed;
+    });
   }
 
   Future<void> _reload() async {
     final lock = await QuickEntry.lockScreen();
-    if (mounted) setState(() => _lock = lock);
+    final placed = await QuickEntry.placedWidgets();
+    if (!mounted) return;
+    setState(() {
+      _lock = lock;
+      _placed = placed;
+    });
   }
 
   Future<void> _add(String id) async {
@@ -159,7 +184,9 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
                   SwitchListTile(
                     secondary: const Icon(Icons.lock_clock_rounded),
                     title: const Text('Lock screen button'),
-                    subtitle: const Text('A silent notification that stays. Tap it to add, on any phone.'),
+                    subtitle: const Text(
+                      'A silent notification that stays. Tap it to add or to scan a receipt, on any phone.',
+                    ),
                     value: lock.button,
                     onChanged: _setButton,
                   ),
@@ -210,6 +237,13 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
               ),
             ),
             title('Home screen'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+              child: Text(
+                'To change the size of a widget, hold it on your home screen and drag its edges.',
+                style: muted,
+              ),
+            ),
             for (final (id, name, what) in _widgets)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
@@ -237,6 +271,11 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
                               children: [
                                 Text(name, style: context.text.titleMedium),
                                 Text(what, style: muted),
+                                if (_placed.contains(id))
+                                  Text(
+                                    'On your home screen',
+                                    style: context.text.bodyMedium?.copyWith(color: context.colors.income),
+                                  ),
                               ],
                             ),
                           ),

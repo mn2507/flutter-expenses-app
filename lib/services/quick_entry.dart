@@ -321,6 +321,11 @@ abstract final class QuickEntry {
     return (button: state['button']! as bool, icon: state['icon']! as bool, brand: state['brand']! as String);
   }
 
+  /// The Android widgets that are on the home screen now, by class name.
+  static Future<Set<String>> placedWidgets() async => {
+    for (final w in await HomeWidget.getInstalledWidgets()) ?w.androidClassName?.split('.').last,
+  };
+
   /// A picture of one of the Android widgets.
   static Future<Uint8List> widgetPicture(String name) async =>
       (await _channel.invokeMethod<Uint8List>('widgetPicture', {'name': name}))!;

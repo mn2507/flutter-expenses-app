@@ -43,7 +43,7 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <FrameLayout
+    <LinearLayout
         android:id="@+id/bar_expense"
         style="@style/BarButton"
         android:contentDescription="@string/widget_add_button_name">
@@ -51,9 +51,14 @@
         <ImageView
             style="@style/BarIcon"
             android:src="@drawable/ic_bar_add" />
-    </FrameLayout>
 
-    <FrameLayout
+        <TextView
+            android:id="@+id/bar_expense_name"
+            style="@style/BarName"
+            android:text="@string/widget_add" />
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/bar_income"
         style="@style/BarButton"
         android:contentDescription="@string/widget_income">
@@ -61,9 +66,14 @@
         <ImageView
             style="@style/BarIcon"
             android:src="@drawable/ic_bar_income" />
-    </FrameLayout>
 
-    <FrameLayout
+        <TextView
+            android:id="@+id/bar_income_name"
+            style="@style/BarName"
+            android:text="@string/widget_income" />
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/bar_speak"
         style="@style/BarButton"
         android:contentDescription="@string/widget_speak">
@@ -71,9 +81,14 @@
         <ImageView
             style="@style/BarIcon"
             android:src="@drawable/ic_shortcut_speak" />
-    </FrameLayout>
 
-    <FrameLayout
+        <TextView
+            android:id="@+id/bar_speak_name"
+            style="@style/BarName"
+            android:text="@string/widget_say" />
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/bar_scan"
         style="@style/BarButton"
         android:contentDescription="@string/widget_scan">
@@ -81,9 +96,14 @@
         <ImageView
             style="@style/BarIcon"
             android:src="@drawable/ic_shortcut_scan" />
-    </FrameLayout>
 
-    <FrameLayout
+        <TextView
+            android:id="@+id/bar_scan_name"
+            style="@style/BarName"
+            android:text="@string/widget_scan" />
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/bar_split"
         style="@style/BarButton"
         android:contentDescription="@string/widget_split">
@@ -91,5 +111,10 @@
         <ImageView
             style="@style/BarIcon"
             android:src="@drawable/ic_shortcut_split" />
-    </FrameLayout>
+
+        <TextView
+            android:id="@+id/bar_split_name"
+            style="@style/BarName"
+            android:text="@string/widget_split" />
+    </LinearLayout>
 </LinearLayout>
