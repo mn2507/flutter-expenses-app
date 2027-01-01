@@ -225,23 +225,25 @@ class SpendingWidgetProvider : DailyWidget(*everySize(listOf(100, NARROWEST, WID
 }
 
 /** One row of buttons: every way to add. */
-class BarWidgetProvider : DailyWidget(SizeF(180f, 40f), SizeF(WITH_TOTAL, 40f)) {
+class BarWidgetProvider : DailyWidget(SizeF(180f, 40f), SizeF(FOUR_AND_TOTAL, 40f), SizeF(FIVE_AND_TOTAL, 40f)) {
     override fun draw(context: Context, id: Int, size: SizeF, discreet: Boolean) =
         RemoteViews(context.packageName, R.layout.widget_bar).apply {
-            setViewVisibility(R.id.bar_total, if (size.width >= WITH_TOTAL) View.VISIBLE else View.GONE)
+            val speaks = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+            val room = size.width >= if (speaks) FIVE_AND_TOTAL else FOUR_AND_TOTAL
+            setViewVisibility(R.id.bar_total, if (room) View.VISIBLE else View.GONE)
             setTextViewText(R.id.bar_today, QuickPad(context, "$id").totals(discreet).first)
             setOnClickPendingIntent(R.id.bar_total, link(context, "expensetracker://home"))
             setOnClickPendingIntent(R.id.bar_expense, QuickPadActivity.pending(context))
             setOnClickPendingIntent(R.id.bar_income, QuickPadActivity.pending(context, income = true))
             setOnClickPendingIntent(R.id.bar_scan, link(context, "expensetracker://scan"))
             setOnClickPendingIntent(R.id.bar_split, link(context, "expensetracker://split"))
-            val speaks = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
             setViewVisibility(R.id.bar_speak, if (speaks) View.VISIBLE else View.GONE)
             setOnClickPendingIntent(R.id.bar_speak, link(context, "expensetracker://speak"))
         }
 
     private companion object {
-        const val WITH_TOTAL = 320f
+        const val FOUR_AND_TOTAL = 270f
+        const val FIVE_AND_TOTAL = 320f
     }
 }
 

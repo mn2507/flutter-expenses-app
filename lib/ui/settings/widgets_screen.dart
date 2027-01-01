@@ -74,7 +74,7 @@ LockGuide lockGuide(String maker) {
       );
     default:
       return (
-        name: 'Your phone',
+        name: 'your phone',
         steps: [button, 'If its lock screen takes widgets, Whalespend is in that list too.'],
         asks: false,
       );
@@ -217,8 +217,14 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 170),
+                      Container(
+                        width: double.infinity,
+                        height: 190,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF7A9BB5),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                         child: Image.memory(_pictures[id]!, excludeFromSemantics: true),
                       ),
                       const SizedBox(height: 10),
