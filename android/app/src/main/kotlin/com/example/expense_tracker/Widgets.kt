@@ -207,8 +207,8 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
     }
 }
 
-/** A single button that opens the number pad over the home screen. */
-class AddButtonWidgetProvider : HomeWidgetProvider() {
+/** A single button. */
+abstract class ButtonWidgetProvider(private val layout: Int, private val open: (Context) -> PendingIntent) : HomeWidgetProvider() {
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -216,10 +216,14 @@ class AddButtonWidgetProvider : HomeWidgetProvider() {
         widgetData: SharedPreferences,
     ) {
         for (id in appWidgetIds) {
-            val views = RemoteViews(context.packageName, R.layout.widget_add_button).apply {
-                setOnClickPendingIntent(android.R.id.background, QuickPadActivity.pending(context))
-            }
+            val views = RemoteViews(context.packageName, layout).apply { setOnClickPendingIntent(android.R.id.background, open(context)) }
             appWidgetManager.updateAppWidget(id, views)
         }
     }
 }
+
+/** Opens the number pad over the home screen. */
+class AddButtonWidgetProvider : ButtonWidgetProvider(R.layout.widget_add_button, { QuickPadActivity.pending(it) })
+
+/** Opens the receipt scanner. */
+class ScanButtonWidgetProvider : ButtonWidgetProvider(R.layout.widget_scan_button, { link(it, "expensetracker://scan") })

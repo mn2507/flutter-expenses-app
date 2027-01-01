@@ -46,11 +46,11 @@ phase.
   pressing and holding for itself. Made shorter, it shows totals, buttons and usual purchases instead.
 - On Android, an "Add expense" button for the quick settings panel opens the same number pad over any screen,
   the lock screen included. There, categories can be held as in the app. There it only adds: totals and past purchases stay hidden while the phone is locked.
-- More Android widgets: a slim bar with every way to add, usual purchases to add again, spending with the last seven
-  days, what is left of each budget, and the bills that are due next.
+- More Android widgets: a bar with every way to add, usual purchases to add again, spending with the last seven days,
+  what is left of each budget, the bills that are due next, and small buttons to add or to scan a receipt.
 - Most phone brands keep widgets of other apps off the lock screen. For those, a silent notification that stays opens
-  the number pad, and so does a second app icon, for lock screen corners and side keys that can open an app. Both are
-  off until turned on in Settings, "Widgets and lock screen", which also says what each brand allows.
+  the number pad or the scanner. A second app icon opens the number pad too, for lock screen corners and side keys
+  that can open an app. Both are off until turned on in Settings, "Widgets and lock screen", which also says what each brand allows.
 - On the web, the installed app's shortcuts open straight on a new entry (`?quick=expense`, `income`, `scan`
   or `split`). With a keyboard, N adds and / searches.
 

@@ -32,6 +32,11 @@
     <string name="widget_month">This month</string>
     <string name="widget_line">Today %1$s  ·  Month %2$s</string>
     <string name="widget_placeholder">Tap to add</string>
+    <string name="widget_add">Add</string>
+    <string name="widget_say">Speak</string>
+    <string name="widget_other">Other</string>
+    <string name="widget_scan_button_name">Scan receipt</string>
+    <string name="widget_scan_button_description">One tap opens the camera to scan a receipt.</string>
     <string name="widget_expense">Expense</string>
     <string name="widget_income">Income</string>
     <string name="widget_scan">Scan</string>
@@ -40,9 +45,9 @@
     <string name="widget_spending_name">Spending</string>
     <string name="widget_spending_description">What you spent today and this month. Make it wider to see the last seven days.</string>
     <string name="widget_bar_name">Quick bar</string>
-    <string name="widget_bar_description">One slim row with every way to add: type, income, speak, scan or split.</string>
+    <string name="widget_bar_description">One slim row with every way to add: type, income, speak, scan or split. Make it taller to see their names.</string>
     <string name="widget_usual_name">Add again</string>
-    <string name="widget_usual_description">The things you buy most. One tap adds one again, without opening the app.</string>
+    <string name="widget_usual_description">The things you buy most. One tap adds one again, and Other opens the number pad.</string>
     <string name="widget_budgets_name">Budgets</string>
     <string name="widget_budgets_description">What is left of each budget, the fullest first.</string>
     <string name="widget_budgets_empty">No budgets yet. Tap to set one in Wallet.</string>
