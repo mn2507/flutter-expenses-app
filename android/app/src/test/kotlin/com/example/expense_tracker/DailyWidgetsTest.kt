@@ -209,7 +209,7 @@ class DailyWidgetsTest {
         LockScreen.setButton(context, true)
         val notice = notices.allNotifications.single()
         assertTrue(shadowOf(notice.contentIntent).savedIntent.component!!.className.endsWith("QuickPadActivity"))
-        assertEquals(listOf("Scan receipt", "Income"), notice.actions.map { it.title })
+        assertEquals(listOf("Scan receipt"), notice.actions.map { it.title })
         assertEquals("expensetracker://scan", shadowOf(notice.actions[0].actionIntent).savedIntent.data.toString().substringBefore('?'))
         context.getSystemService(NotificationManager::class.java).cancelAll()
         LockScreenReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))

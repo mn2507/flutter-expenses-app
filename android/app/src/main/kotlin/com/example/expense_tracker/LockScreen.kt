@@ -3,7 +3,6 @@ package com.example.expense_tracker
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -61,8 +60,14 @@ object LockScreen {
                 .setContentTitle(context.getString(R.string.lock_button_title))
                 .setContentText(context.getString(R.string.lock_button_text))
                 .setContentIntent(QuickPadActivity.pending(context))
-                .addAction(action(context, R.string.widget_scan_button_name, R.drawable.ic_widget_scan, link(context, "expensetracker://scan")))
-                .addAction(action(context, R.string.widget_income, R.drawable.ic_shortcut_income, QuickPadActivity.pending(context, income = true)))
+                // The phone asks to unlock for a button like this, and the scanner would too.
+                .addAction(
+                    Notification.Action.Builder(
+                        Icon.createWithResource(context, R.drawable.ic_widget_scan),
+                        context.getString(R.string.widget_scan_button_name),
+                        link(context, "expensetracker://scan"),
+                    ).build(),
+                )
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -71,9 +76,6 @@ object LockScreen {
                 .build(),
         )
     }
-
-    private fun action(context: Context, name: Int, icon: Int, open: PendingIntent) =
-        Notification.Action.Builder(Icon.createWithResource(context, icon), context.getString(name), open).build()
 
     fun hasIcon(context: Context) =
         context.packageManager.getComponentEnabledSetting(icon(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED

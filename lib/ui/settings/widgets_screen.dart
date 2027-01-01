@@ -185,7 +185,7 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> with WidgetsBindi
                     secondary: const Icon(Icons.lock_clock_rounded),
                     title: const Text('Lock screen button'),
                     subtitle: const Text(
-                      'A silent notification that stays. Tap it to add or to scan a receipt, on any phone.',
+                      'A silent notification that stays. Tap it to add, on any phone. Open it up to scan a receipt.',
                     ),
                     value: lock.button,
                     onChanged: _setButton,
@@ -254,7 +254,7 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> with WidgetsBindi
                     children: [
                       Container(
                         width: double.infinity,
-                        height: 190,
+                        height: id.contains('Button') ? 100 : 190,
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: const Color(0xFF7A9BB5),
