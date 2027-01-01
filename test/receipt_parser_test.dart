@@ -340,17 +340,34 @@ CHANGE   22.50
     });
   }
 
-  test('takes another script from its own reader, and only when it is there', () {
-    final latin = [piece('A(8%)', 0, 80, 0), piece('648', 600, 80, 0, width: 50)];
-    final japanese = [
-      piece('おにぎり', 0, 0, 0),
-      piece('お預り', 0, 40, 0),
-      piece('消費税(8%)', 0, 80, 0),
-      piece('648', 600, 80, 0, width: 50),
-    ];
-    final merged = mergeScripts(latin, {OcrScript.japanese: japanese});
-    expect(merged.map((p) => p.text), ['おにぎり', 'お預り', '消費税(8%)', '648']);
-    final guesses = [piece('口', 0, 0, 0, confidence: 0.2), piece('648', 600, 0, 0, width: 50)];
-    expect(mergeScripts(latin, {OcrScript.chinese: guesses}), latin);
+  test('reads sums that are written without cents', () {
+    ParsedReceipt read(String text) => parseReceipt(text, defaultCurrency: 'MYR', now: DateTime(2026, 12, 27));
+    expect(read('TAXI\nDate: 05/11/24\nMiles: 11.4\nGR. Total: £81').total, 8100);
+    final bill = read('Warung Pak Din\n12/11/26\nNasi lemak 7\nTeh ais 3/-\nJumlah RM 10/-');
+    expect(bill.total, 1000);
+    expect(bill.items.map((i) => (i.name, i.amount)), [('Nasi lemak', 700), ('Teh ais', 300)]);
+    // Nothing of the kind where sums do have cents.
+    expect(read('Kedai\nTable 12\nKopi 2.50\nTotal 2.50').items.single.name, 'Kopi');
+  });
+
+  test('does not take ground coffee for a rounded total', () {
+    final r = parseReceipt('Kedai Kopi\nGround coffee 58.00\nKaya 8.00\nTotal 66.00', defaultCurrency: 'MYR');
+    expect((r.total, r.items.length), (6600, 2));
+  });
+
+  test('takes the last figure for the total when the ones above add up to it', () {
+    final bill = parseReceipt('Ali Trading\nPaku 12.50\nCat 30.00\nBerus 7.50\n50.00', defaultCurrency: 'MYR');
+    expect(bill.total, 5000);
+    expect(bill.otherTotals, isEmpty);
+    // One was misread, so there is a choice.
+    final misread = parseReceipt('Ali Trading\nPaku 12.50\nCat 80.00\nBerus 7.50\n150.00', defaultCurrency: 'MYR');
+    expect(misread.total, 15000);
+    expect(misread.otherTotals, [10000]);
+  });
+
+  test('reads Thai and Arabic labels, and the digits of other scripts', () {
+    final thai = parseReceipt('ร้านอาหาร\nข้าวผัด 60.00\nรวมทั้งสิ้น 60.00', defaultCurrency: 'MYR');
+    expect((thai.total, thai.currency), (6000, 'THB'));
+    expect(parseReceipt('مطعم\n٤٥.٥٠ المجموع', defaultCurrency: 'AED').total, 4550);
   });
 }

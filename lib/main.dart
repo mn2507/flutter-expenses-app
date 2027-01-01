@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -19,6 +20,10 @@ Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
   // Errors can quote entries, which do not belong in the device's log.
   if (kReleaseMode) debugPrint = (_, {wrapWidth}) {};
+
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(['PaddleOCR models'], await rootBundle.loadString('assets/ocr/LICENSE'));
+  });
 
   // Dates and numbers follow the device's language and region.
   final locale = binding.platformDispatcher.locale.toLanguageTag().replaceAll('-', '_');

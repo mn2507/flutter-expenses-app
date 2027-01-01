@@ -10,6 +10,10 @@ rm -rf public
 cp -R ../build/web public
 rm -f public/flutter_service_worker.js
 
+# The models that read receipts stay where they are from one version to the next.
+mkdir public/ocr
+mv public/assets/assets/ocr/*.onnx public/ocr/
+
 # The files of the app itself go in a folder named after what is in them, so
 # browsers can keep them until there is a new version (see web/_headers).
 mkdir public/app
@@ -21,7 +25,5 @@ sed -i.bak "s|^const files = '';|const files = '/v/$version/';|" public/flutter_
 rm public/flutter_bootstrap.js.bak
 grep -q "/v/$version/" public/flutter_bootstrap.js
 
-mkdir public/ocr
-cp node_modules/tesseract.js/dist/tesseract.min.js node_modules/tesseract.js/dist/worker.min.js public/ocr/
-cp node_modules/tesseract.js-core/tesseract-core*lstm.wasm.js public/ocr/
-cp node_modules/@tesseract.js-data/*/4.0.0_best_int/*.traineddata.gz public/ocr/
+cp node_modules/onnxruntime-web/dist/ort.wasm.min.js node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs \
+	node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm public/ocr/
