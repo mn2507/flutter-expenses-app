@@ -292,7 +292,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     ref.listen(budgetsProvider, (_, _) => _updateWidgetsSoon());
     ref.listen(recurringProvider, (_, _) => _updateWidgetsSoon());
     ref.listen(
-      settingsProvider.select((s) => (s.hideOutside, s.defaultAccountId, s.baseCurrency, s.monthStartDay)),
+      settingsProvider.select(
+        (s) => (s.hideOutside, s.defaultAccountId, s.baseCurrency, s.monthStartDay, s.privateScreens),
+      ),
       (_, _) => _updateWidgetsSoon(),
     );
 

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/app_lock.dart';
 import '../state/providers.dart';
 import 'theme.dart';
+import 'widgets/private.dart';
 
 /// Whether the app is locked right now, or out of view and maybe about to be.
 /// Keyboard shortcuts and links must not do anything then.
@@ -52,7 +53,7 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
     WidgetsBinding.instance.addObserver(this);
     ref.listenManual(
       settingsProvider.select((s) => s.lockEnabled),
-      (_, on) => AppLock.setPrivate(on),
+      (_, on) => AppLock.hideInRecents(on),
       fireImmediately: true,
     );
     if (_locked) WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
@@ -78,6 +79,7 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden) ref.read(incomeShownProvider.notifier).set(false);
     if (!ref.read(settingsProvider).lockEnabled) {
       _leftAt = null;
       if (_covered) _set(covered: false);

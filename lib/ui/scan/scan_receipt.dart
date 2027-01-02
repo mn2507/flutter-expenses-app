@@ -28,6 +28,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/attachments.dart';
 import '../widgets/common.dart';
 import '../widgets/pickers.dart';
+import '../widgets/private.dart';
 
 /// What the user wants to do with what was read.
 enum ScanChoice { save, edit, split }
@@ -383,7 +384,7 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
             : _start(context),
       ),
     ),
-  );
+  ).private(PrivateScreen.entries, income: _found?.any((s) => s.read.type == TxType.income) ?? false);
 
   Widget _start(BuildContext context) => ListView(
     key: const ValueKey('start'),

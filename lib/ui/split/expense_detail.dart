@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/attachments.dart';
 import '../widgets/common.dart';
+import '../widgets/private.dart';
 import 'shared_expense_form.dart';
 import 'split_widgets.dart';
 
@@ -309,6 +310,6 @@ class _BillDetailState extends ConsumerState<BillDetail> {
           ],
         ),
       ),
-    );
+    ).private(PrivateScreen.friends);
   }
 }

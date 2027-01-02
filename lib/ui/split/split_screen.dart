@@ -12,6 +12,7 @@ import '../theme.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/arrival.dart';
 import '../widgets/common.dart';
+import '../widgets/private.dart';
 import 'expense_detail.dart';
 import 'friend_detail.dart';
 import 'group_detail.dart';
@@ -275,7 +276,7 @@ class _SplitLists extends ConsumerWidget {
           ),
         ],
       ),
-    );
+    ).private(PrivateScreen.friends);
   }
 }
 
@@ -336,7 +337,7 @@ class _HistoryPage extends StatelessWidget {
       ],
     ),
     body: const ContentWidth(child: _Activity()),
-  );
+  ).private(PrivateScreen.friends);
 }
 
 class _Activity extends ConsumerWidget {
@@ -441,6 +442,6 @@ class _BillSearchPageState extends ConsumerState<_BillSearchPage> {
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
               children: [BillList(bills: results, showGroup: true, onOpen: (b) => openBill(context, b))],
             ),
-    );
+    ).private(PrivateScreen.friends);
   }
 }

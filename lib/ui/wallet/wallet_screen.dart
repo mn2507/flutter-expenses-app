@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/catalog.dart';
 import '../../core/dates.dart';
+import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../more/accounts.dart';
 import '../more/budgets.dart';
@@ -16,6 +17,7 @@ import '../theme.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/arrival.dart';
 import '../widgets/common.dart';
+import '../widgets/private.dart';
 
 /// The Wallet tab: what there is, and the plans for it. A plan that is not in
 /// use yet is one line at the bottom instead of an empty section.
@@ -209,7 +211,7 @@ class WalletScreen extends ConsumerWidget {
           ),
         ],
       ),
-    );
+    ).private(PrivateScreen.wallet);
   }
 }
 

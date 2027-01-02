@@ -8,8 +8,10 @@ import '../../core/currencies.dart';
 import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
+import '../app_keys.dart';
 import '../theme.dart';
 import '../sea/whale.dart';
+import 'private.dart';
 import 'rolling.dart';
 
 const tabularFigures = [FontFeature.tabularFigures()];
@@ -29,6 +31,8 @@ class MoneyText extends ConsumerWidget {
     this.color,
     this.compact = false,
     this.animate = false,
+    this.income = false,
+    this.taps = false,
   });
 
   final int amount;
@@ -46,9 +50,35 @@ class MoneyText extends ConsumerWidget {
   /// Count smoothly to new values.
   final bool animate;
 
+  /// Money that came in, or a figure that gives it away. Shown as dots where
+  /// income must not be in screenshots.
+  final bool income;
+
+  /// Whether a tap shows such [income], and hides it again.
+  final bool taps;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hidden = ref.watch(settingsProvider.select((s) => s.hideAmounts));
+    final privacy = income ? PrivateArea.maybeOf(context) : null;
+    final dots = privacy?.dots ?? false;
+    final text = _text(context, hidden: hidden || dots);
+    if (hidden || !taps || !(privacy?.taps ?? false)) return text;
+    return Semantics(
+      button: true,
+      label: dots ? 'Show income' : 'Hide income',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          ref.read(incomeShownProvider.notifier).set(dots);
+          if (dots) toast('Screenshots are blocked while income shows. Tap it again to hide it.');
+        },
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: text),
+      ),
+    );
+  }
+
+  Widget _text(BuildContext context, {required bool hidden}) {
     final c =
         color ??
         (colorize

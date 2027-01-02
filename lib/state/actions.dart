@@ -210,6 +210,10 @@ class AppActions {
       'base': _money(fx.base),
       'toBase': fx.convert(1000000, currency, fx.base) / 1000000,
       'hide': settings.hideOutside,
+      'privateEntries': settings.privateScreens.contains(PrivateScreen.entries),
+      'privateIncome':
+          settings.privateScreens.contains(PrivateScreen.entries) ||
+          settings.privateScreens.contains(PrivateScreen.income),
       'day': dayKey(now),
       'today': settings.hideOutside ? 0 : today,
       'month': settings.hideOutside ? 0 : month,

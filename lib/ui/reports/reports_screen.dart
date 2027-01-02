@@ -12,6 +12,7 @@ import '../transactions/transactions_screen.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/period_bar.dart';
+import '../widgets/private.dart';
 import '../widgets/swipe.dart';
 import 'charts.dart';
 
@@ -55,6 +56,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
     final totals = totalsFor(txns, range, fx, accounts);
     final previous = isAll ? null : totalsFor(txns, range.previous, fx, accounts);
+    final dots = privacyOf(ref, PrivateScreen.insights, income: _kind == TxType.income).dots;
     final hasActivity = totals.income != 0 || totals.expense != 0;
     final grain = grainFor(range);
     final buckets = series(txns, range, grain, fx, accounts, firstDayOfWeek: settings.firstDayOfWeek);
@@ -91,6 +93,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       accounts: accounts,
       categories: categories,
       money: (v) => formatMoney(v, fx.base),
+      withIncome: !dots,
     );
 
     Widget card(String title, Widget child, {Widget? trailing}) => Panel(
@@ -109,7 +112,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       ),
     );
 
-    Widget stat(String label, int value, {Color? color, bool sign = false, int? before}) {
+    Widget stat(String label, int value, {Color? color, bool sign = false, int? before, bool income = false}) {
       final change = before == null || before == 0 ? null : ((value - before) * 100 / before.abs()).round();
       return Expanded(
         child: Column(
@@ -122,10 +125,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               style: context.text.titleMedium,
               color: color,
               sign: sign,
+              income: income,
+              taps: income,
               compact: true,
               animate: true,
             ),
-            if (change != null)
+            if (change != null && !(dots && income))
               Text(
                 '${change > 0 ? '+' : ''}$change% vs before',
                 style: context.text.labelSmall?.copyWith(color: muted),
@@ -240,12 +245,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           children: [
             Row(
               children: [
-                stat('Income', totals.income, color: context.colors.income, before: previous?.income),
+                stat('Income', totals.income, color: context.colors.income, before: previous?.income, income: true),
                 stat('Spent', totals.expense, color: context.colors.expense, before: previous?.expense),
-                stat('Net', totals.net, sign: true),
+                stat('Net', totals.net, sign: true, income: totals.income != 0),
               ],
             ),
-            if (totals.income > 0) ...[
+            if (totals.income > 0 && !dots) ...[
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -267,7 +272,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           'Day by day',
           SizedBox(
             height: 220,
-            child: CashFlowBars(buckets: buckets, grain: grain, currency: fx.base),
+            child: CashFlowBars(buckets: buckets, grain: grain, currency: fx.base, withIncome: !dots),
           ),
         ),
     ];
@@ -388,6 +393,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ],
         ),
       ),
-    );
+    ).private(PrivateScreen.insights, income: _kind == TxType.income);
   }
 }

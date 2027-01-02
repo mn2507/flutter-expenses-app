@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +16,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/files.dart';
 import '../widgets/period_bar.dart';
+import '../widgets/private.dart';
 import '../widgets/swipe.dart';
 import 'filter_sheet.dart';
 import 'txn_detail.dart';
@@ -134,6 +136,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     // Rows: a header for each day followed by that day's transactions.
     final rows = <Object>[];
     final dayNet = <DateTime, int>{};
+    final withIncome = <DateTime>{};
     var income = 0;
     var expense = 0;
     var day = DateTime(0);
@@ -149,6 +152,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       final v = fx.txnBase(t, accounts);
       if (t.type == TxType.income) {
         income += v;
+        withIncome.add(d);
         dayNet[d] = dayNet[d]! + v;
       } else {
         expense += v;
@@ -264,6 +268,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                         income,
                         fx.base,
                         sign: true,
+                        income: true,
+                        taps: true,
                         color: context.colors.income,
                         style: context.text.titleSmall,
                       ),
@@ -284,9 +290,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   radius: 20,
                   child: Row(
                     children: [
-                      _Stat('Income', income, context.colors.income, fx.base),
+                      _Stat('Income', income, context.colors.income, fx.base, income: true),
                       _Stat('Spent', expense, context.colors.expense, fx.base),
-                      _Stat('Net', income - expense, null, fx.base, sign: true),
+                      _Stat('Net', income - expense, null, fx.base, sign: true, income: income > 0),
                     ],
                   ),
                 ),
@@ -329,6 +335,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                       net.abs(),
                                       fx.base,
                                       sign: net > 0,
+                                      income: withIncome.contains(row),
                                       color: net > 0 ? context.colors.income : muted,
                                       style: context.text.labelMedium,
                                     ),
@@ -351,7 +358,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           ],
         ),
       ),
-    );
+    ).private(PrivateScreen.entries, income: setEquals(_filter.types, const {TxType.income}));
 
     if (!hasTwoPanes(context) || widget.title != null) return list;
     final exists = _detailId != null && all.any((t) => t.id == _detailId);
@@ -374,13 +381,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat(this.label, this.value, this.color, this.currency, {this.sign = false});
+  const _Stat(this.label, this.value, this.color, this.currency, {this.sign = false, this.income = false});
 
   final String label;
   final int value;
   final Color? color;
   final String currency;
   final bool sign;
+  final bool income;
 
   @override
   Widget build(BuildContext context) => Expanded(
@@ -394,6 +402,8 @@ class _Stat extends StatelessWidget {
           currency,
           color: color,
           sign: sign,
+          income: income,
+          taps: income,
           compact: true,
           animate: true,
           style: context.text.titleSmall,

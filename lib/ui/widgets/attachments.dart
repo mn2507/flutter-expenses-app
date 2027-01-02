@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/models.dart';
 import '../../services/problem_reports.dart';
 import '../../services/temp_files.dart';
 import '../../state/providers.dart';
 import '../theme.dart';
 import 'adaptive.dart';
+import 'private.dart';
 
 /// Loads the bytes of a stored receipt photo.
 final attachmentProvider = FutureProvider.autoDispose.family<Uint8List?, String>(
@@ -163,6 +165,7 @@ class AttachmentThumb extends ConsumerWidget {
 
 /// Shows a photo full screen with pinch to zoom.
 void showPhoto(BuildContext context, Uint8List bytes) {
+  final income = PrivateArea.isBlocked(context);
   Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
@@ -170,7 +173,7 @@ void showPhoto(BuildContext context, Uint8List bytes) {
         backgroundColor: Colors.black,
         appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: const Text('Receipt')),
         body: InteractiveViewer(maxScale: 6, child: Center(child: Photo(bytes))),
-      ),
+      ).private(PrivateScreen.entries, income: income),
     ),
   );
 }

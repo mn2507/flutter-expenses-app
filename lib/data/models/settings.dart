@@ -2,6 +2,10 @@ import 'base.dart';
 
 enum AppThemeMode { system, light, dark }
 
+/// What the user can keep out of screenshots. Income is part of other screens
+/// too, see `privacyOf`.
+enum PrivateScreen { income, home, entries, insights, friends, wallet }
+
 class AppSettings {
   const AppSettings({
     this.baseCurrency = 'USD',
@@ -15,6 +19,7 @@ class AppSettings {
     this.defaultAccountId,
     this.lockEnabled = false,
     this.hideAmounts = false,
+    this.privateScreens = const {PrivateScreen.income},
     this.dailyReminder = false,
     this.reminderHour = 20,
     this.reminderMinute = 0,
@@ -46,6 +51,7 @@ class AppSettings {
   final String? defaultAccountId;
   final bool lockEnabled;
   final bool hideAmounts;
+  final Set<PrivateScreen> privateScreens;
 
   /// Whether widgets, which anyone holding the phone can see, show no
   /// amounts. The lock would be of little use if they did.
@@ -78,6 +84,7 @@ class AppSettings {
     String? defaultAccountId,
     bool? lockEnabled,
     bool? hideAmounts,
+    Set<PrivateScreen>? privateScreens,
     bool? dailyReminder,
     int? reminderHour,
     int? reminderMinute,
@@ -99,6 +106,7 @@ class AppSettings {
     defaultAccountId: defaultAccountId ?? this.defaultAccountId,
     lockEnabled: lockEnabled ?? this.lockEnabled,
     hideAmounts: hideAmounts ?? this.hideAmounts,
+    privateScreens: privateScreens ?? this.privateScreens,
     dailyReminder: dailyReminder ?? this.dailyReminder,
     reminderHour: reminderHour ?? this.reminderHour,
     reminderMinute: reminderMinute ?? this.reminderMinute,
@@ -122,6 +130,12 @@ class AppSettings {
     defaultAccountId: strOrNull(j, 'defaultAccountId'),
     lockEnabled: boolean(j, 'lockEnabled'),
     hideAmounts: boolean(j, 'hideAmounts'),
+    privateScreens: j['privateScreens'] is List
+        ? {
+            for (final s in PrivateScreen.values)
+              if (strings(j, 'privateScreens').contains(s.name)) s,
+          }
+        : const {PrivateScreen.income},
     dailyReminder: boolean(j, 'dailyReminder'),
     reminderHour: integer(j, 'reminderHour', 20).clamp(0, 23),
     reminderMinute: integer(j, 'reminderMinute').clamp(0, 59),
@@ -158,6 +172,7 @@ class AppSettings {
     'defaultAccountId': defaultAccountId,
     'lockEnabled': lockEnabled,
     'hideAmounts': hideAmounts,
+    'privateScreens': [for (final s in privateScreens) s.name],
     'dailyReminder': dailyReminder,
     'reminderHour': reminderHour,
     'reminderMinute': reminderMinute,

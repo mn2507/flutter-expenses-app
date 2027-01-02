@@ -12,6 +12,7 @@ import '../transactions/txn_form.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/files.dart';
+import '../widgets/private.dart';
 import 'expense_detail.dart';
 import 'group_form.dart';
 import 'settle_up.dart';
@@ -185,7 +186,7 @@ class GroupDetail extends ConsumerWidget {
           ),
         ),
       ),
-    );
+    ).private(PrivateScreen.friends);
   }
 }
 

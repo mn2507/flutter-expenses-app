@@ -14,6 +14,7 @@ import '../theme.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/pickers.dart';
+import '../widgets/private.dart';
 
 Future<void> openGoalForm(BuildContext context, {Goal? existing}) =>
     openModal<void>(context, GoalForm(existing: existing), maxWidth: 480);
@@ -62,7 +63,7 @@ class GoalsScreen extends ConsumerWidget {
                 children: [for (final (i, g) in goals.indexed) GoalCard(g).entrance(i)],
               ),
             ),
-    );
+    ).private(PrivateScreen.wallet);
   }
 }
 
@@ -212,7 +213,7 @@ class _GoalDetail extends ConsumerWidget {
           ],
         ),
       ),
-    );
+    ).private(PrivateScreen.wallet);
   }
 }
 
@@ -399,6 +400,6 @@ class _GoalFormState extends ConsumerState<GoalForm> {
           ],
         ),
       ),
-    );
+    ).private(PrivateScreen.wallet);
   }
 }

@@ -74,8 +74,10 @@ phase.
 
 - Light, dark and true black themes, accent colors, and Material You colors on Android.
 - Layouts for phones, tablets, foldables and desktop browsers: bottom bar or side rail, and list-detail panes.
-- App lock with fingerprint, face or screen lock. It also keeps the app out of screenshots and recent apps on Android,
-  and hides amounts and names on widgets and in reminders.
+- App lock with fingerprint, face or screen lock. It also keeps the app out of recent apps on Android, and hides amounts
+  and names on widgets and in reminders.
+- On Android, you choose which screens can't be in screenshots. At first that is income: other screens show it as dots
+  until you tap them.
 - On phones, entries and receipt photos are encrypted with a key kept by the phone (Android Keystore, iOS Keychain).
   What the Android widgets work with is encrypted the same way.
   Phone backups don't include any of it on Android; use Google Drive sync or a saved backup to move to another phone.
