@@ -9,7 +9,8 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <!-- Scanning a receipt. Asked for at the first use. Pictures can be chosen without it. -->
     <uses-permission android:name="android.permission.CAMERA"/>
-    <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" tools:replace="android:required"/>
     <!-- The camera plugin asks for this to record videos, which the app doesn't. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
 
