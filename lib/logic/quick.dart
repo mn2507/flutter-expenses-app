@@ -192,4 +192,14 @@ class Found {
 
   /// Whether nothing is missing or doubtful, so it can be saved as it is.
   final bool sure;
+
+  Found doubted() => Found(
+    type: type,
+    amount: amount,
+    currency: currency,
+    payee: payee,
+    categoryId: categoryId,
+    items: items,
+    date: date,
+  );
 }

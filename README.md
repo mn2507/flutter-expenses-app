@@ -29,7 +29,7 @@ phase.
 - Paying off a credit card that is kept as an account is saved as a transfer to it, so its purchases count once.
 - "Again" chips on Home and on the add screen: one tap records a usual purchase again, with Undo. What you usually buy
   around this time of day comes first, and regular income shows up when it is about due.
-- On Android, speak: "twelve fifty lunch" is saved, turned into text by the phone itself and never sent anywhere.
+- On Android, speak: "twelve fifty lunch" is saved, from the app or a widget, turned into text by the phone itself and never sent anywhere. It knows your usual shops and asks once for what is missing.
 - On Android, add from bank notifications: when an app you picked tells you about a payment, one tap adds it. Off until
   turned on, and only the picked apps are read, on the phone. Left out of the releases on GitHub, because Play Protect
   blocks installing apps with it from outside a store. Build with `--dart-define=BANK_NOTIFICATIONS=true` to have it.

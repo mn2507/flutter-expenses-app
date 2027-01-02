@@ -22,6 +22,7 @@ const _widgets = [
   ('ComingWidgetProvider', 'Coming up', 'Bills and income that are due next.'),
   ('AddButtonWidgetProvider', 'Add expense', 'A small button that opens the number pad.'),
   ('ScanButtonWidgetProvider', 'Scan receipt', 'A small button that opens the camera.'),
+  ('SpeakButtonWidgetProvider', 'Say an expense', 'A small button that listens. Needs Android 12 or newer.'),
 ];
 
 /// What the lock screen of a brand of phone can do, in short, and how.

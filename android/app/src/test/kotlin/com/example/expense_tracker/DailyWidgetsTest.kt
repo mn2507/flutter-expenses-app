@@ -263,6 +263,7 @@ class DailyWidgetsTest {
         save("pad", sized(QuickPad(context, "8").views({ null }, { null }).apply(context, FrameLayout(context)), 330, 360))
         save("button", sized(View.inflate(context, R.layout.widget_add_button, null), 72, 72))
         save("scan", sized(View.inflate(context, R.layout.widget_scan_button, null), 72, 72))
+        save("speak", sized(View.inflate(context, R.layout.widget_speak_button, null), 72, 72))
         QuickPad(context, "7").press("repeat:t1")
         save("usual-saved", UsualWidgetProvider().show(330, 120))
     }

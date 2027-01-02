@@ -227,3 +227,6 @@ class AddButtonWidgetProvider : ButtonWidgetProvider(R.layout.widget_add_button,
 
 /** Opens the receipt scanner. */
 class ScanButtonWidgetProvider : ButtonWidgetProvider(R.layout.widget_scan_button, { link(it, "expensetracker://scan") })
+
+/** Starts listening for an expense. */
+class SpeakButtonWidgetProvider : ButtonWidgetProvider(R.layout.widget_speak_button, { link(it, "expensetracker://speak") })
