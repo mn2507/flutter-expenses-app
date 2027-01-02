@@ -2,12 +2,15 @@ import '../data/models.dart';
 
 /// Somewhere the user goes often, or someone who pays them often.
 class Habit {
-  const Habit({required this.payee, required this.categoryId, required this.last});
+  const Habit({required this.payee, required this.categoryId, required this.uses, required this.last});
 
   final String payee;
 
   /// The category it is usually put in.
   final String? categoryId;
+
+  /// How many times it was put there.
+  final int uses;
 
   /// The latest transaction there.
   final Txn last;
@@ -99,7 +102,12 @@ Habit _habit(List<Txn> latestFirst) {
   for (final e in uses.entries) {
     if (category == null || e.value > uses[category]!) category = e.key;
   }
-  return Habit(payee: latestFirst.first.payee.trim(), categoryId: category, last: latestFirst.first);
+  return Habit(
+    payee: latestFirst.first.payee.trim(),
+    categoryId: category,
+    uses: uses[category] ?? 0,
+    last: latestFirst.first,
+  );
 }
 
 /// Each group latest first, the biggest group first, then the most recent.

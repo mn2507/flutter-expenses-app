@@ -131,7 +131,7 @@ const lineHeight = 48;
   final [start, end, _, below] = corners;
   final high = math.max(start.distanceTo(below), 1.0);
   final wide = (lineHeight * start.distanceTo(end) / high * stretch).round().clamp(16, 3200);
-  final width = math.max(wide, 320), size = width * lineHeight;
+  final width = math.max(wide, 96), size = width * lineHeight;
   final out = Float32List(size * 3);
   final right = (end - start) * (1 / wide), down = (below - start) * (1 / lineHeight);
   // In a large photo several pixels make up one.

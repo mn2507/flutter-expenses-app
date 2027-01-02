@@ -387,7 +387,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         SwitchListTile(
           secondary: const Icon(Icons.bolt_rounded),
           title: const Text('Save when I pick a category'),
-          subtitle: const Text('Type the amount, tap a category, done. Turn off to always press Save.'),
+          subtitle: const Text(
+            'Type the amount, tap a category, done. Clearly read receipts save by themselves too. '
+            'Turn off to always press Save.',
+          ),
           value: s.quickSave,
           onChanged: (v) => _change((x) => x.copyWith(quickSave: v)),
         ),

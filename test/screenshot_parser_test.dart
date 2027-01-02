@@ -77,7 +77,7 @@ SALARY DEC ACME   +RM 5,000.00
     expect(list.map((e) => e.total), [1890, 6000, 500000]);
     expect(list.map((e) => e.type), [TxType.expense, TxType.expense, TxType.income]);
     expect(list.map((e) => e.date), [DateTime(2026, 12, 30), DateTime(2026, 12, 30), DateTime(2026, 12, 28)]);
-    expect(list.map((e) => e.categoryHint), ['Food & Drink', 'Transport', 'Salary']);
+    expect(list.map((e) => e.categoryHint), ['cat_food_coffee', 'cat_transport_fuel', 'cat_salary']);
   });
 
   test('a history with the date under each name and the amount between', () {

@@ -28,6 +28,8 @@ import '../widgets/adaptive.dart';
 import '../widgets/attachments.dart';
 import '../widgets/common.dart';
 import '../widgets/pickers.dart';
+import 'saved_scan.dart';
+import 'viewfinder.dart';
 
 /// What the user wants to do with what was read.
 enum ScanChoice { save, edit, split }
@@ -49,9 +51,28 @@ class Scanned {
   bool added = false;
   bool ticked = true;
 
+  /// What the user wants to remember about it.
+  String note = '';
+
   /// The same with [total], which the user says is the right one.
   Scanned withTotal(int total) =>
       Scanned(read.withTotal(total), shop: shop, category: category, image: image)..added = added;
+
+  /// Whether nothing about it is in doubt, so that it can be saved without
+  /// being looked at first.
+  bool get isSure {
+    final date = read.date, now = DateTime.now();
+    return read.type == TxType.expense &&
+        (read.total ?? 0) > 0 &&
+        read.totalLabelled &&
+        read.otherTotals.isEmpty &&
+        !added &&
+        category != null &&
+        (read.categoryClear || shop != null) &&
+        date != null &&
+        now.difference(date).inDays <= 60 &&
+        !date.isAfter(now.add(const Duration(days: 1)));
+  }
 
   String get payee => shop?.payee ?? read.merchant ?? '';
 
@@ -68,6 +89,7 @@ class Scanned {
       categoryId: category?.id,
       date: read.date ?? now,
       payee: payee,
+      note: note,
       items: read.items,
       attachmentIds: attachmentIds,
       createdAt: now,
@@ -76,14 +98,17 @@ class Scanned {
 }
 
 class ScanResult {
-  const ScanResult(this.scanned, this.choice) : message = null;
+  const ScanResult(this.scanned, this.choice, {this.unseen = false}) : message = null;
 
   /// Several payments were found and saved on the spot.
-  const ScanResult.saved(this.message) : scanned = null, choice = ScanChoice.save;
+  const ScanResult.saved(this.message) : scanned = null, choice = ScanChoice.save, unseen = false;
 
   final Scanned? scanned;
   final ScanChoice choice;
   final String? message;
+
+  /// It was read so clearly that the user was not asked.
+  final bool unseen;
 }
 
 /// Reads receipts and screenshots and lets the user check what was found.
@@ -107,6 +132,7 @@ Future<String?> startScanFlow(BuildContext context, WidgetRef ref, {List<String>
         amount: r.total ?? 0,
         currency: r.currency,
         date: r.date,
+        note: found.note,
         categoryId: found.category?.id,
         items: r.items,
         receiptImage: found.image,
@@ -121,6 +147,11 @@ Future<String?> startScanFlow(BuildContext context, WidgetRef ref, {List<String>
     final txn = found.txn(account, ref.read(fxProvider), attachmentIds: [?photo]);
     await actions.saveTxn(txn);
     final message = savedMessage(ref, txn);
+    // What was shared from another app goes straight back there.
+    if (result.unseen && pictures.isEmpty && context.mounted) {
+      await showSavedScan(context, ref, txn, message);
+      return message;
+    }
     toast(
       message,
       actionLabel: 'Edit',
@@ -168,14 +199,14 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
   String _progress = '';
   String? _message;
   final _text = TextEditingController();
+  final _note = TextEditingController();
 
   @override
   void initState() {
     super.initState();
+    prepareReading();
     if (widget.pictures.isEmpty) {
-      // Scanning nearly always means a receipt in the other hand. Leaving the
-      // camera shows the other ways.
-      if (hasCamera) WidgetsBinding.instance.addPostFrameCallback((_) => _takePhoto());
+      if (!hasViewfinder) WidgetsBinding.instance.addPostFrameCallback((_) => _choose());
       return;
     }
     _busy = true;
@@ -184,11 +215,15 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
 
   @override
   void dispose() {
+    endReading();
     _text.dispose();
+    _note.dispose();
     super.dispose();
   }
 
-  bool get _monthFirst => (Intl.defaultLocale ?? '').endsWith('US');
+  /// Many phones outside the US are set to American English, but the receipts
+  /// there are not.
+  bool get _monthFirst => (Intl.defaultLocale ?? '').endsWith('US') && ref.read(settingsProvider).baseCurrency == 'USD';
 
   /// What [text] says, completed with what is known from earlier entries.
   List<Scanned> _parse(String text, {Uint8List? image}) {
@@ -204,35 +239,29 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
         () {
           final kind = r.type == TxType.income ? CategoryKind.income : CategoryKind.expense;
           final shop = knownShop(txns, r.merchant, r.type);
-          final usual = ref.read(categoryMapProvider)[shop?.categoryId];
+          var usual = ref.read(categoryMapProvider)[shop?.categoryId];
+          if (usual != null && (usual.archived || usual.kind != kind)) usual = null;
+          final read = builtInCategory(categories, r.categoryHint);
+          // Once or twice can have been a mistake. After that it is how the
+          // user wants it, whatever the receipt says.
+          final settled = (shop?.uses ?? 0) > 2 || !r.categoryClear;
           return Scanned(
             r,
             shop: shop,
-            category: usual != null && !usual.archived && usual.kind == kind
-                ? usual
-                : categoryNamed(categories, r.categoryHint, kind),
+            category: settled ? usual ?? read : read ?? usual,
             image: entries.length == 1 ? image : null,
           );
         }(),
     ];
   }
 
-  Future<void> _takePhoto() async {
-    final pages = await scanPages();
-    if (!mounted) return;
-    if (pages == null) return _capture(ImageSource.camera);
-    if (pages.isNotEmpty) await _read([for (final path in pages) XFile(path)]);
-  }
-
-  Future<void> _capture(ImageSource source) async {
+  Future<void> _choose() async {
     final List<XFile> files;
     try {
-      files = source == ImageSource.camera
-          ? [?await ImagePicker().pickImage(source: source, maxWidth: 2200, imageQuality: 85)]
-          : await ImagePicker().pickMultiImage(maxWidth: 2200, imageQuality: 85);
+      files = await ImagePicker().pickMultiImage(maxWidth: 2200, imageQuality: 85);
     } catch (e, stack) {
       problemReports.report(e, stack, 'scan.camera');
-      setState(() => _message = 'The camera or photo library could not be opened.');
+      setState(() => _message = 'The photo library could not be opened.');
       return;
     }
     if (files.isNotEmpty && mounted) await _read(files);
@@ -281,6 +310,11 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
       earlier.addAll(seen);
       found.addAll(here);
     }
+    if (found.length == 1 && found.single.isSure && ref.read(settingsProvider).quickSave) {
+      // On the add screen it fills that in, which has its own Save button.
+      final choice = widget.standalone ? ScanChoice.save : ScanChoice.edit;
+      return Navigator.pop(context, ScanResult(found.single, choice, unseen: true));
+    }
     _show(found);
   }
 
@@ -292,6 +326,7 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
   void _show(List<Scanned> found) {
     // With several, the ones without an amount are nothing to save.
     final useful = found.length == 1 ? found : [...found.where((s) => (s.read.total ?? 0) > 0)];
+    _note.clear();
     setState(() {
       _busy = false;
       _pasting = false;
@@ -315,7 +350,8 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
     _show(found);
   }
 
-  void _finish(ScanChoice choice) => Navigator.pop(context, ScanResult(_found!.single, choice));
+  void _finish(ScanChoice choice) =>
+      Navigator.pop(context, ScanResult(_found!.single..note = _note.text.trim(), choice));
 
   Future<void> _chooseCategory(Scanned s) async {
     final kind = s.read.type == TxType.income ? CategoryKind.income : CategoryKind.expense;
@@ -351,7 +387,17 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => !_busy && !_pasting && _found == null
+      ? Viewfinder(
+          message: _message,
+          onTaken: (picture) => _read([picture]),
+          onChoose: _choose,
+          onPaste: () => setState(() => _pasting = true),
+          onClose: () => Navigator.pop(context),
+        )
+      : _page(context);
+
+  Widget _page(BuildContext context) => Scaffold(
     appBar: AppBar(
       leading: IconButton(
         icon: const Icon(Icons.close_rounded),
@@ -367,7 +413,7 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
               _image = null;
               _message = null;
             }),
-            child: const Text('Start over'),
+            child: const Text('Scan again'),
           ),
       ],
     ),
@@ -378,65 +424,9 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
             ? _scanning(context)
             : _found != null
             ? (_found!.length == 1 ? _review(context, _found!.single) : _list(context, _found!))
-            : _pasting
-            ? _pasteView(context)
-            : _start(context),
+            : _pasteView(context),
       ),
     ),
-  );
-
-  Widget _start(BuildContext context) => ListView(
-    key: const ValueKey('start'),
-    padding: const EdgeInsets.all(24),
-    children: [
-      const SizedBox(height: 12),
-      Center(
-        child: Container(
-          width: 120,
-          height: 120,
-          decoration: BoxDecoration(color: context.colors.accent, borderRadius: BorderRadius.circular(40)),
-          child: Icon(Icons.document_scanner_rounded, size: 56, color: context.colors.onAccent),
-        ).animate().scale(begin: const Offset(0.8, 0.8), duration: 400.ms, curve: Curves.easeOutBack),
-      ),
-      const SizedBox(height: 24),
-      Text('Snap it, and it is logged', style: context.text.headlineSmall, textAlign: TextAlign.center),
-      const SizedBox(height: 8),
-      Text(
-        'Use a receipt, a payment screenshot or a list of past transactions. It is read on your device. '
-        'Nothing is uploaded.',
-        style: context.text.bodyMedium?.copyWith(color: context.scheme.onSurfaceVariant),
-        textAlign: TextAlign.center,
-      ),
-      const SizedBox(height: 28),
-      if (hasCamera)
-        _SourceTile(
-          icon: Icons.photo_camera_rounded,
-          title: 'Take a photo',
-          subtitle: 'One receipt or several in a row',
-          onTap: _takePhoto,
-        ),
-      _SourceTile(
-        icon: Icons.photo_library_rounded,
-        title: 'Choose pictures',
-        subtitle: 'Screenshots or photos, one or several',
-        onTap: () => _capture(ImageSource.gallery),
-      ),
-      _SourceTile(
-        icon: Icons.content_paste_rounded,
-        title: 'Paste receipt text',
-        subtitle: 'From an email or online order',
-        onTap: () => setState(() => _pasting = true),
-      ),
-      if (_message != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Text(
-            _message!,
-            style: TextStyle(color: context.scheme.error),
-            textAlign: TextAlign.center,
-          ),
-        ),
-    ],
   );
 
   Widget _pasteView(BuildContext context) => Padding(
@@ -644,6 +634,17 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _note,
+                textCapitalization: TextCapitalization.sentences,
+                minLines: 1,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  hintText: 'Add a note (optional)',
+                  prefixIcon: Icon(Icons.notes_rounded),
+                ),
               ),
               const SizedBox(height: 16),
               Panel(
@@ -865,38 +866,4 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
       ],
     );
   }
-}
-
-class _SourceTile extends StatelessWidget {
-  const _SourceTile({required this.icon, required this.title, required this.subtitle, required this.onTap});
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Panel(
-      onTap: onTap,
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          IconBadge(icon: icon, color: context.scheme.primary),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: context.text.titleMedium),
-                Text(subtitle, style: context.text.bodySmall?.copyWith(color: context.scheme.onSurfaceVariant)),
-              ],
-            ),
-          ),
-          Icon(Icons.chevron_right_rounded, color: context.scheme.onSurfaceVariant),
-        ],
-      ),
-    ),
-  );
 }

@@ -6,6 +6,7 @@ import 'package:expense_tracker/state/providers.dart';
 import 'package:expense_tracker/ui/app_keys.dart';
 import 'package:expense_tracker/ui/theme.dart';
 import 'package:expense_tracker/ui/transactions/again_row.dart';
+import 'package:expense_tracker/ui/transactions/txn_detail.dart';
 import 'package:expense_tracker/ui/transactions/txn_form.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -78,6 +79,31 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a note goes in from under the amount, and can be added to a saved entry', (tester) async {
+    final app = await openAddScreen(tester, amount: '12.5');
+    Future<void> write(String button, String note, String confirm) async {
+      await tester.tap(find.text(button).last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, note);
+      await tester.tap(find.text(confirm));
+      await tester.pumpAndSettle();
+    }
+
+    await write('Add a note', 'With Mei', 'Done');
+    expect(find.text('With Mei'), findsOneWidget);
+    await tester.tap(find.text('Groceries'));
+    await settle(tester);
+    expect(app.read(transactionsProvider).single.note, 'With Mei');
+
+    openTxn(rootNavigatorKey.currentContext!, app.read(transactionsProvider).single).ignore();
+    await tester.pumpAndSettle();
+    await write('With Mei', 'With Mei and Tom', 'Save');
+    await settle(tester);
+    expect(app.read(transactionsProvider).single.note, 'With Mei and Tom');
+    // Lets the message that it was saved go away.
+    await tester.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('an amount typed on a widget is already there, and a category still saves it', (tester) async {
     final app = await openAddScreen(tester, amount: '12.5');
 

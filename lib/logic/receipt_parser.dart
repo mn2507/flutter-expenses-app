@@ -4,6 +4,7 @@ import '../core/currencies.dart';
 import '../core/money.dart';
 import '../data/models.dart';
 
+part 'receipt_category.dart';
 part 'receipt_figures.dart';
 part 'receipt_rows.dart';
 part 'receipt_words.dart';
@@ -17,6 +18,7 @@ class ParsedReceipt {
     this.merchant,
     this.date,
     this.total,
+    this.totalLabelled = false,
     this.otherTotals = const [],
     this.subtotal,
     this.tax,
@@ -26,6 +28,7 @@ class ParsedReceipt {
     this.currencyDetected = false,
     this.items = const [],
     this.categoryHint,
+    this.categoryClear = false,
     required this.rawText,
   });
 
@@ -36,6 +39,10 @@ class ParsedReceipt {
 
   /// Amounts are in minor units of [currency].
   final int? total;
+
+  /// False when [total] is only the likeliest figure, with nothing calling it
+  /// that.
+  final bool totalLabelled;
 
   /// What else the total could be, likeliest first. Empty when the figures on
   /// the receipt prove [total], for example because cash less change gives it.
@@ -50,9 +57,12 @@ class ParsedReceipt {
   final bool currencyDetected;
   final List<LineItem> items;
 
-  /// Name of a likely category such as "Groceries", when the merchant or the
-  /// text gives a clue.
+  /// The id of the built-in category it is likely for, such as fuel, when the
+  /// merchant or the text gives a clue.
   final String? categoryHint;
+
+  /// Whether that is more than a hunch.
+  final bool categoryClear;
   final String rawText;
 
   /// Money moved into the user's own wallet, which is not income.
@@ -66,6 +76,7 @@ class ParsedReceipt {
     merchant: merchant,
     date: date,
     total: total,
+    totalLabelled: true,
     otherTotals: [for (final v in otherTotals) v == total ? this.total! : v],
     subtotal: subtotal,
     tax: tax,
@@ -75,6 +86,7 @@ class ParsedReceipt {
     currencyDetected: currencyDetected,
     items: items,
     categoryHint: categoryHint,
+    categoryClear: categoryClear,
     rawText: rawText,
   );
 
@@ -173,184 +185,6 @@ const _notMerchant = [
   'cash bill',
 ];
 
-const _categoryHints = <String, List<String>>{
-  'Groceries': [
-    'supermarket',
-    'grocer',
-    'market',
-    'mart',
-    'hypermarket',
-    'tesco',
-    'walmart',
-    'aeon',
-    'giant',
-    'lotus',
-    'costco',
-    'aldi',
-    'lidl',
-    'carrefour',
-    'kroger',
-    'whole foods',
-    'trader joe',
-    'safeway',
-    'sainsbury',
-    'coles',
-    'woolworths',
-    '7-eleven',
-    '7 eleven',
-    'familymart',
-    'fairprice',
-    'jaya grocer',
-    'mydin',
-    'pasar',
-    // Other languages.
-    '超市',
-    '便利店',
-    'スーパー',
-    'コンビニ',
-    'セブン-イレブン',
-    'ファミリーマート',
-    'ローソン',
-    '마트',
-    '편의점',
-    'indomaret',
-    'alfamart',
-    'hypermart',
-    'swalayan',
-    'toserba',
-    'kedai runcit',
-  ],
-  'Food & Drink': [
-    'restaurant',
-    'restoran',
-    'cafe',
-    'café',
-    'coffee',
-    'kopi',
-    'pizza',
-    'burger',
-    'kitchen',
-    'bistro',
-    'bar ',
-    'grill',
-    'sushi',
-    'bakery',
-    'kopitiam',
-    'mamak',
-    'mcdonald',
-    'kfc',
-    'starbucks',
-    'subway',
-    'domino',
-    'diner',
-    'eatery',
-    'noodle',
-    'ramen',
-    'steak',
-    'pub',
-    'tea',
-    'dessert',
-    'food',
-    'nasi ',
-    'roti ',
-    'satay',
-    'warung',
-    // Other languages.
-    '餐厅',
-    '餐廳',
-    '饭店',
-    '火锅',
-    '火鍋',
-    '奶茶',
-    '食堂',
-    'レストラン',
-    'ラーメン',
-    '寿司',
-    'カフェ',
-    '居酒屋',
-    '식당',
-    '카페',
-    '커피',
-    '스타벅스',
-    '치킨',
-    'rumah makan',
-    'bakso',
-    'ayam ',
-  ],
-  'Vehicle Maintenance': ['tyre', 'tayar', 'windscreen', 'car wash', 'carwash', 'workshop', 'bengkel'],
-  'Transport': [
-    'petrol',
-    'fuel',
-    'gasoline',
-    'diesel',
-    'shell',
-    'petronas',
-    'esso',
-    'caltex',
-    'chevron',
-    'parking',
-    'toll',
-    'uber',
-    'grab',
-    'taxi',
-    'lyft',
-    'metro',
-    'railway',
-    'airline',
-    'airways',
-    // Other languages.
-    '加油站', 'ガソリン', 'タクシー', '주유소', '택시', 'pertamina', 'spbu', 'parkir', 'gojek',
-  ],
-  'Health': [
-    'pharmacy',
-    'farmasi',
-    'clinic',
-    'klinik',
-    'hospital',
-    'dental',
-    'guardian',
-    'watsons',
-    'cvs',
-    'walgreens',
-    'boots',
-    'medical',
-    'optical',
-    // Other languages.
-    '药房', '药店', '藥房', '薬局', 'ドラッグストア', '약국', '병원', 'apotek', 'apotik',
-  ],
-  'Shopping': [
-    'uniqlo',
-    'h&m',
-    'zara',
-    'ikea',
-    'amazon',
-    'fashion',
-    'apparel',
-    'boutique',
-    'department store',
-    'electronics',
-    'hardware',
-    'bookstore',
-    'decathlon',
-  ],
-  'Entertainment': ['cinema', 'movie', 'theatre', 'theater', 'karaoke', 'bowling', 'museum', 'arcade'],
-  'Bills & Subscriptions': [
-    'netflix',
-    'spotify',
-    'youtube',
-    'icloud',
-    'openai',
-    'chatgpt',
-    'anthropic',
-    'claude.ai',
-    'maxis',
-    'celcom',
-    'unifi',
-    'tenaga nasional',
-    'air selangor',
-  ],
-};
-
 /// Symbols and words that name a currency on a receipt, most specific first.
 const _currencyMarks = <String, String>{
   r'HK$': 'HKD',
@@ -437,6 +271,7 @@ ParsedReceipt parseReceipt(String text, {required String defaultCurrency, bool m
     subtotal: subtotal,
     parts: [?tax, ?tip, if (discount != null) -discount],
   );
+  final labelled = total != null;
   if (total == null) {
     final largest = _largestAmount(lines, lower, currency, decimals);
     total = items.isNotEmpty ? (subtotal ?? itemsTotal) + (tax ?? 0) + (tip ?? 0) : largest;
@@ -447,10 +282,13 @@ ParsedReceipt parseReceipt(String text, {required String defaultCurrency, bool m
   // none than nonsense.
   final keepItems = total == null || itemsTotal <= total * 1.5;
 
+  final merchant = _merchant(lines, lower, monthFirst, now);
+  final (category, clear) = _categoryOf(merchant, [for (final l in lines) l.toLowerCase()]);
   return ParsedReceipt(
-    merchant: _merchant(lines, lower, monthFirst, now),
+    merchant: merchant,
     date: _receiptDate(lines, monthFirst, now),
     total: total,
+    totalLabelled: labelled,
     otherTotals: others,
     subtotal: subtotal,
     tax: tax,
@@ -459,7 +297,8 @@ ParsedReceipt parseReceipt(String text, {required String defaultCurrency, bool m
     currency: currency,
     currencyDetected: detected != null,
     items: keepItems ? items : const [],
-    categoryHint: _categoryHint(lower.join('\n')),
+    categoryHint: category,
+    categoryClear: clear,
     rawText: text,
   );
 }
@@ -586,8 +425,9 @@ DateTime? _findDate(String line, bool monthFirst, DateTime? now) {
   m = RegExp(r'(?<!\d)(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?!\d)').firstMatch(line);
   if (m != null) {
     final a = int.parse(m[1]!), b = int.parse(m[2]!), y = int.parse(m[3]!);
-    final useMonthFirst = a > 12 ? false : (b > 12 ? true : monthFirst);
-    final d = useMonthFirst ? _valid(y, a, b, now) : _valid(y, b, a, now);
+    final dayFirst = _valid(y, b, a, now), swapped = _valid(y, a, b, now);
+    // The other way round when this way there is no such day, or not yet.
+    final d = monthFirst ? swapped ?? dayFirst : dayFirst ?? swapped;
     if (d != null) return d;
   }
   m = RegExp(r'(?<!\d)(\d{1,2})[\s\-./]*([A-Za-z]{3,9})[\s\-.,/]*(\d{4}|\d{2})(?!\d)').firstMatch(line);
@@ -610,13 +450,35 @@ DateTime? _findDate(String line, bool monthFirst, DateTime? now) {
   return null;
 }
 
+/// A date that was printed or read badly: letters in place of digits, or its
+/// lines and dots missing. Only beside the word date or a time, as other
+/// numbers can look the same.
+DateTime? _blurredDate(String line, bool monthFirst, DateTime? now) {
+  if (!RegExp(r'\b(?:date|tarikh|datum|fecha)\b|\d:\d\d', caseSensitive: false).hasMatch(line)) return null;
+  var fixed = line;
+  for (final (letters, digit) in const [('[OoQD]', '0'), ('[Il|!]', '1'), ('Z', '2'), ('S', '5'), ('B', '8')]) {
+    fixed = fixed.replaceAll(RegExp('(?<=[\\d/-])$letters(?=[\\d/-])|(?<![A-Za-z])$letters(?=\\d)'), digit);
+  }
+  final d = _findDate(fixed, monthFirst, now);
+  if (d != null) return d;
+  final m =
+      RegExp(r'(?<!\d)(\d\d)[-/., ]{0,3}(\d\d)[-/., ]{0,3}(20\d\d)(?!\d)').firstMatch(fixed) ??
+      RegExp(r'(?<!\d)(\d\d)[-/., ]{1,3}(\d\d)[-/., ]{1,3}(\d\d)(?![\d:])').firstMatch(fixed);
+  return m == null ? null : _findDate('${m[1]}/${m[2]}/${m[3]}', monthFirst, now);
+}
+
 /// The day it was bought: receipts also print until when a voucher is valid
 /// or since when the shop is registered.
 DateTime? _receiptDate(List<String> lines, bool monthFirst, DateTime? now) {
+  return _bestDate(lines, (line) => _findDate(line, monthFirst, now)) ??
+      _bestDate(lines, (line) => _blurredDate(line, monthFirst, now));
+}
+
+DateTime? _bestDate(List<String> lines, DateTime? Function(String line) find) {
   DateTime? best;
   var bestScore = -1;
   for (final line in lines) {
-    final d = _findDate(line, monthFirst, now);
+    final d = find(line);
     if (d == null) continue;
     final lower = line.toLowerCase();
     final at = _withTime(d, line);
@@ -658,13 +520,6 @@ String? _merchant(List<String> lines, List<String> lower, bool monthFirst, DateT
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim(),
     );
-  }
-  return null;
-}
-
-String? _categoryHint(String lowerText) {
-  for (final e in _categoryHints.entries) {
-    if (e.value.any(lowerText.contains)) return e.key;
   }
   return null;
 }

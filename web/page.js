@@ -54,3 +54,49 @@ window.runTextModel = async (session, input, shape) => {
   return session.outputNames.map((name) => out[name].data);
 };
 window.closeTextModel = (session) => session.release();
+
+// The camera at the back, for taking a picture of a receipt.
+window.openCamera = async () => {
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } },
+    });
+  } catch (e) {
+    const problem = { NotAllowedError: 'refused', NotFoundError: 'missing', TypeError: 'missing' }[e.name];
+    return { problem: problem ?? e.name };
+  }
+  const [track] = stream.getVideoTracks();
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.srcObject = stream;
+  video.style.cssText = 'width:100%;height:100%;object-fit:cover';
+  // Some browsers refuse to play what is not on the page yet; show() tries again.
+  video.play().catch(() => {});
+  return {
+    video,
+    hasLight: !!track.getCapabilities?.().torch,
+    show: (parent) => {
+      parent.append(video);
+      video.play().catch(() => {});
+    },
+    light: (on) => track.applyConstraints({ advanced: [{ torch: on }] }),
+    close: () => {
+      for (const t of stream.getTracks()) t.stop();
+      video.srcObject = null;
+    },
+  };
+};
+window.takePicture = async (video) => {
+  const { videoWidth: width, videoHeight: height } = video;
+  if (!width) throw new Error('The camera shows nothing yet');
+  const scale = Math.min(1, 2400 / Math.max(width, height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+  return new Uint8Array(await blob.arrayBuffer());
+};

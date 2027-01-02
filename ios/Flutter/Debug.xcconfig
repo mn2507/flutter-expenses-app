@@ -1,4 +1,1 @@
 #include "Generated.xcconfig"
-
-// The plugin of Android's document camera (google_mlkit_document_scanner) needs these.
-OTHER_LDFLAGS = $(inherited) -ObjC -all_load

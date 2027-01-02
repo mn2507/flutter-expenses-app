@@ -156,18 +156,12 @@ Txn txnFromWidget(
   return t.copyWith(accountId: fallback.id, accountAmount: fx.convert(t.amount, t.currency, fallback.currency));
 }
 
-/// Finds a category by the name a receipt suggests.
-Category? categoryNamed(List<Category> categories, String? hint, [CategoryKind kind = CategoryKind.expense]) {
-  if (hint == null) return null;
-  final h = hint.toLowerCase();
-  for (final c in categories) {
-    if (c.kind == kind && !c.archived && c.name.toLowerCase() == h) return c;
-  }
-  final word = h.split(' ').first;
-  for (final c in categories) {
-    if (c.kind == kind && !c.archived && c.name.toLowerCase().contains(word)) return c;
-  }
-  return null;
+/// The built-in category with [id], or the one it was in if it was removed.
+Category? builtInCategory(Iterable<Category> categories, String? id) {
+  if (id == null) return null;
+  final top = id.split('_').take(2).join('_');
+  return categories.where((c) => c.id == id && !c.archived).firstOrNull ??
+      categories.where((c) => c.id == top && !c.archived).firstOrNull;
 }
 
 /// An entry as far as it could be made out from a notification or from

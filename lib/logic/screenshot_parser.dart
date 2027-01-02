@@ -299,6 +299,7 @@ ParsedReceipt? _payment(List<String> lines, ParsedReceipt r, bool monthFirst, Da
     final time = lines.where((l) => RegExp('^time', caseSensitive: false).hasMatch(l)).firstOrNull;
     if (time != null) date = _withTime(date, time);
   }
+  final (category, clear) = _paymentCategory(name, incoming);
   return ParsedReceipt(
     type: incoming ? TxType.income : TxType.expense,
     merchant: name,
@@ -306,7 +307,8 @@ ParsedReceipt? _payment(List<String> lines, ParsedReceipt r, bool monthFirst, Da
     total: main.$2,
     currency: r.currency,
     currencyDetected: r.currencyDetected,
-    categoryHint: paymentHint(name, incoming),
+    categoryHint: category,
+    categoryClear: clear,
     rawText: r.rawText,
   );
 }
@@ -317,19 +319,20 @@ bool _isStatusBar(String line) =>
 
 /// Here only the name is a clue. The rest of a screen is full of words such as
 /// "bank" and "card" that say nothing about what was bought.
-String? paymentHint(String? name, bool incoming) {
-  if (name == null) return null;
+String? paymentHint(String? name, bool incoming) => _paymentCategory(name, incoming).$1;
+
+(String?, bool) _paymentCategory(String? name, bool incoming) {
+  if (name == null || !incoming) return _categoryOf(name);
   final lower = name.toLowerCase();
-  if (!incoming) return _categoryHint(lower);
   for (final e in _incomeHints.entries) {
-    if (e.value.any(lower.contains)) return e.key;
+    if (e.value.any(lower.contains)) return (e.key, true);
   }
-  return null;
+  return (null, false);
 }
 
 const _incomeHints = <String, List<String>>{
-  'Salary': ['salary', 'payroll', 'gaji', 'wages'],
-  'Refunds': ['refund', 'reversal', 'bayaran balik'],
-  'Investments': ['dividend', 'dividen'],
-  'Interest': ['interest', 'faedah', 'hibah', 'profit'],
+  'cat_salary': ['salary', 'payroll', 'gaji', 'wages'],
+  'cat_refunds': ['refund', 'reversal', 'bayaran balik'],
+  'cat_investments': ['dividend', 'dividen'],
+  'cat_interest': ['interest', 'faedah', 'hibah', 'profit'],
 };
