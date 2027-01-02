@@ -66,6 +66,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     QuickEntry.pending.addListener(_openPendingLink);
+    onAppUnlocked = _openPendingLink;
     HardwareKeyboard.instance.addHandler(_onKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refresh();
@@ -91,6 +92,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     QuickEntry.pending.removeListener(_openPendingLink);
+    onAppUnlocked = null;
     HardwareKeyboard.instance.removeHandler(_onKey);
     _widgetsTimer?.cancel();
     super.dispose();
@@ -191,9 +193,11 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   }
 
   /// Opens what a widget, quick settings tile or app icon shortcut asked for.
+  /// With the app lock on that waits for the user to unlock: another app can
+  /// send a link too, and some add an entry or start listening on their own.
   void _openPendingLink() {
     final link = QuickEntry.pending.value;
-    if (link == null || !mounted) return;
+    if (link == null || appLocked || !mounted) return;
     QuickEntry.pending.value = null;
     // The navigator is not ready while this screen is still being built.
     WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -136,6 +136,40 @@ void main() {
       expect(app.read(transactionsProvider).map((t) => t.payee).toSet(), {'=HYPERLINK("http://x")'});
     });
 
+    test('a name cannot become a formula, whatever a spreadsheet splits the file at', () async {
+      final app = await freshApp();
+      final account = await addAccount(app);
+      final names = [
+        for (final (i, sign) in [',', ';', '|', '\t', '\n'].indexed) ...[
+          'A$i$sign=1+2${sign}B',
+          'A$i$sign"=1+2"${sign}B',
+        ],
+        'Tea, two -50%',
+      ];
+      await app.read(transactionsProvider.notifier).upsertAll([
+        for (final (i, name) in names.indexed)
+          Txn(
+            id: '$i',
+            type: TxType.expense,
+            amount: 500,
+            currency: 'USD',
+            accountId: 'acc',
+            accountAmount: 500,
+            date: DateTime(2026),
+            payee: name,
+            note: name,
+            createdAt: DateTime(2026),
+          ),
+      ]);
+      final csv = utf8.decode(app.read(backupProvider).transactionsCsv(app.read(transactionsProvider)));
+      for (final sign in [',', ';', '|', '\t']) {
+        final cells = csv.split(RegExp('[\r\n${RegExp.escape(sign)}]'));
+        expect(cells.where((c) => RegExp('^"*[=+@]').hasMatch(c)), isEmpty, reason: 'split at $sign');
+      }
+      await app.read(backupProvider).importTransactionsCsv(csv, accountId: account.id);
+      expect(app.read(transactionsProvider).map((t) => t.payee).toSet(), names.toSet());
+    });
+
     test('a backup restores everything on a fresh install', () async {
       final source = await freshApp();
       await source.read(demoDataProvider).load();

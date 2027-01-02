@@ -244,11 +244,15 @@ class Backup {
 
   /// Spreadsheets run a cell that starts like a formula, which a name on a
   /// receipt or in an imported file could abuse. A quote makes it plain text.
-  static final _formula = RegExp(r'^[=+\-@\t\r]');
+  /// A spreadsheet may also split the file at other signs than the one between
+  /// its columns, so what follows one of those inside a text counts as well.
+  static final _formula = RegExp(r'(^|[,;|\t\r\n])(?="*[=+\-@\t\r])');
 
-  static String _text(String s) => _formula.hasMatch(s) ? "'$s" : s;
+  static String _text(String s) => s.replaceAllMapped(_formula, (m) => "${m[1]}'");
 
-  static String _plain(String s) => s.startsWith("'") && _formula.hasMatch(s.substring(1)) ? s.substring(1) : s;
+  static final _quoted = RegExp(r'''(^|[,;|\t\r\n])'(?="*[=+\-@\t\r])''');
+
+  static String _plain(String s) => s.replaceAllMapped(_quoted, (m) => m[1]!);
 
   static const _txnHeader = [
     'Date',
@@ -276,7 +280,7 @@ class Backup {
           _time.format(t.date),
           t.type.name,
           plainAmount(t.amount, t.currency),
-          t.currency,
+          _text(t.currency),
           _text(categories[t.categoryId]?.name ?? ''),
           _text(accounts[t.accountId]?.name ?? ''),
           _text(accounts[t.toAccountId]?.name ?? ''),
@@ -312,7 +316,7 @@ class Backup {
           _text(groups[b.groupId]?.name ?? ''),
           _text(categories[b.categoryId]?.name ?? ''),
           plainAmount(b.amount, b.currency),
-          b.currency,
+          _text(b.currency),
           for (final id in ids) plainAmount(b.shareOf(id)?.net ?? 0, b.currency),
         ],
     ];

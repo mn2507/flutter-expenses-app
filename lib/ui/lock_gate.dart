@@ -6,8 +6,19 @@ import '../services/app_lock.dart';
 import '../state/providers.dart';
 import 'theme.dart';
 
-/// Whether the app is locked right now. Keyboard shortcuts must not work then.
+/// Whether the app is locked right now, or out of view and maybe about to be.
+/// Keyboard shortcuts and links must not do anything then.
 bool get appLocked => _LockGateState._isLocked;
+
+/// Called when [appLocked] is over.
+VoidCallback? onAppUnlocked;
+
+/// Whether being out of view for this long locks the app again. Whoever holds
+/// the phone can set its clock back, and the stopwatch stands still while the
+/// phone sleeps, so either one is enough.
+@visibleForTesting
+bool locksAfter({required Duration clock, required Duration stopwatch}) =>
+    clock > _LockGateState._grace || clock.isNegative || stopwatch > _LockGateState._grace;
 
 /// Covers the app until the user unlocks it, when the app lock is on. Locks
 /// again after the app has been in the background for a while.
@@ -30,6 +41,7 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
   /// recent apps, or for a moment on coming back before the lock appears.
   bool _covered = false;
   DateTime? _leftAt;
+  final _gone = Stopwatch();
   bool _asking = false;
   bool _noScreenLock = false;
 
@@ -56,9 +68,12 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
   void _set({bool? locked, bool? covered}) {
     if (!mounted) return;
     setState(() {
-      _isLocked = _locked = locked ?? _locked;
+      _locked = locked ?? _locked;
       _covered = covered ?? _covered;
     });
+    final was = _isLocked;
+    _isLocked = _locked || _covered;
+    if (was && !_isLocked) onAppUnlocked?.call();
   }
 
   @override
@@ -74,14 +89,18 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
         if (!kIsWeb) _set(covered: true);
       case AppLifecycleState.hidden:
         // The screen lock can take the place of the app while it is asked for.
-        if (!_asking) _leftAt ??= DateTime.now();
+        if (!_asking && _leftAt == null) {
+          _leftAt = DateTime.now();
+          _gone
+            ..reset()
+            ..start();
+        }
         _set(covered: true);
       case AppLifecycleState.resumed:
         final left = _leftAt;
         _leftAt = null;
-        final away = left == null ? Duration.zero : DateTime.now().difference(left);
-        // Less than nothing means the clock was set back in the meantime.
-        final lock = away > _grace || away.isNegative;
+        _gone.stop();
+        final lock = left != null && locksAfter(clock: DateTime.now().difference(left), stopwatch: _gone.elapsed);
         _set(locked: _locked || lock, covered: false);
         if (lock) _unlock();
       case AppLifecycleState.paused || AppLifecycleState.detached:

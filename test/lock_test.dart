@@ -122,6 +122,14 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  test('locks again whatever was done to the clock of the phone', () {
+    const short = Duration(seconds: 10), long = Duration(minutes: 5);
+    expect(locksAfter(clock: short, stopwatch: short), isFalse);
+    expect(locksAfter(clock: short, stopwatch: long), isTrue);
+    expect(locksAfter(clock: long, stopwatch: short), isTrue);
+    expect(locksAfter(clock: -long, stopwatch: short), isTrue);
+  });
+
   testWidgets('says so when the phone no longer has a screen lock', (tester) async {
     await open(tester);
     phone.hasScreenLock = false;
