@@ -207,8 +207,8 @@ class Sea extends StatefulWidget {
   final int cheer;
   final VoidCallback? onTap;
 
-  /// Called with a position from 0 to 1 while a finger moves over the water,
-  /// and with null once it lifts.
+  /// Called with a position from 0 to 1 while a finger is held on the water, and
+  /// with null once it lifts. Without holding, a sideways move is a swipe.
   final ValueChanged<double?>? onScrub;
 
   /// What the picture shows, for screen readers.
@@ -385,8 +385,8 @@ class _SeaState extends State<Sea> with SingleTickerProviderStateMixin {
     final scrub = widget.onScrub == null
         ? null
         : (
-            start: (DragStartDetails d) => _scrub(d.localPosition),
-            update: (DragUpdateDetails d) => _scrub(d.localPosition),
+            start: (LongPressStartDetails d) => _scrub(d.localPosition),
+            update: (LongPressMoveUpdateDetails d) => _scrub(d.localPosition),
             end: () => _scrub(null),
           );
 
@@ -407,10 +407,10 @@ class _SeaState extends State<Sea> with SingleTickerProviderStateMixin {
               if ((d.localPosition - whale).distance < 56) return _toss();
               widget.onTap?.call();
             },
-            onHorizontalDragStart: scrub?.start,
-            onHorizontalDragUpdate: scrub?.update,
-            onHorizontalDragEnd: scrub == null ? null : (_) => scrub.end(),
-            onHorizontalDragCancel: scrub?.end,
+            onLongPressStart: scrub?.start,
+            onLongPressMoveUpdate: scrub?.update,
+            onLongPressEnd: scrub == null ? null : (_) => scrub.end(),
+            onLongPressCancel: scrub?.end,
             child: ClipRect(
               child: Stack(
                 fit: StackFit.expand,

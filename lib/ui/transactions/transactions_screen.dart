@@ -15,6 +15,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/files.dart';
 import '../widgets/period_bar.dart';
+import '../widgets/swipe.dart';
 import 'filter_sheet.dart';
 import 'txn_detail.dart';
 import 'txn_form.dart';
@@ -247,97 +248,108 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final list = Scaffold(
       key: _list,
       appBar: appBar,
-      body: Column(
-        children: [
-          if (searchingText)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 6),
-              child: Row(
-                children: [
-                  Expanded(child: Text('${shown.length} found', style: context.text.titleSmall)),
-                  if (income > 0)
-                    MoneyText(
-                      income,
-                      fx.base,
-                      sign: true,
-                      color: context.colors.income,
-                      style: context.text.titleSmall,
-                    ),
-                  if (income > 0 && expense > 0) const SizedBox(width: 12),
-                  if (expense > 0) MoneyText(expense, fx.base, style: context.text.titleSmall),
-                ],
-              ),
-            )
-          else ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: PeriodBar(value: _period, onChanged: (p) => setState(() => _period = p)),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Panel(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                radius: 20,
+      body: SwipeSteps(
+        onPrevious: _period.canStep && !searchingText ? () => setState(() => _period = _period.shifted(-1)) : null,
+        onNext: _period.canStep && !searchingText ? () => setState(() => _period = _period.shifted(1)) : null,
+        child: Column(
+          children: [
+            if (searchingText)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 6),
                 child: Row(
                   children: [
-                    _Stat('Income', income, context.colors.income, fx.base),
-                    _Stat('Spent', expense, context.colors.expense, fx.base),
-                    _Stat('Net', income - expense, null, fx.base, sign: true),
+                    Expanded(child: Text('${shown.length} found', style: context.text.titleSmall)),
+                    if (income > 0)
+                      MoneyText(
+                        income,
+                        fx.base,
+                        sign: true,
+                        color: context.colors.income,
+                        style: context.text.titleSmall,
+                      ),
+                    if (income > 0 && expense > 0) const SizedBox(width: 12),
+                    if (expense > 0) MoneyText(expense, fx.base, style: context.text.titleSmall),
                   ],
                 ),
+              )
+            else ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: PeriodBar(value: _period, onChanged: (p) => setState(() => _period = p)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Panel(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  radius: 20,
+                  child: Row(
+                    children: [
+                      _Stat('Income', income, context.colors.income, fx.base),
+                      _Stat('Spent', expense, context.colors.expense, fx.base),
+                      _Stat('Net', income - expense, null, fx.base, sign: true),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            Expanded(
+              child: FollowSwipe(
+                child: rows.isEmpty
+                    ? EmptyState(
+                        icon: _filter.isEmpty ? Icons.receipt_long_rounded : Icons.search_off_rounded,
+                        title: _filter.isEmpty ? 'Nothing here yet' : 'No matches',
+                        message: _filter.isEmpty
+                            ? 'What you add in this period shows up here.'
+                            : 'Try another search or clear the filters.',
+                        actionLabel: _filter.isEmpty ? 'Add' : null,
+                        onAction: () => openTxnForm(context, accountId: widget.initialFilter?.accountIds.firstOrNull),
+                      )
+                    : ListView.builder(
+                        // Another period starts at its top.
+                        key: ValueKey(range.start),
+                        padding: EdgeInsets.fromLTRB(8, 0, 8, MediaQuery.paddingOf(context).bottom + 24),
+                        itemCount: rows.length,
+                        itemBuilder: (context, i) {
+                          final row = rows[i];
+                          if (row is DateTime) {
+                            // As on Home, only money that came in has a sign.
+                            final net = dayNet[row]!;
+                            return Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      friendlyDay(row),
+                                      style: context.text.labelLarge?.copyWith(color: muted),
+                                    ),
+                                  ),
+                                  if (net != 0)
+                                    MoneyText(
+                                      net.abs(),
+                                      fx.base,
+                                      sign: net > 0,
+                                      color: net > 0 ? context.colors.income : muted,
+                                      style: context.text.labelMedium,
+                                    ),
+                                ],
+                              ),
+                            );
+                          }
+                          final t = row as Txn;
+                          return TxnTile(
+                            t,
+                            checked: _selected.contains(t.id),
+                            selected: !selecting && t.id == _detailId,
+                            onTap: () => _open(t),
+                            onLongPress: () => _toggle(t),
+                          );
+                        },
+                      ),
               ),
             ),
           ],
-          Expanded(
-            child: rows.isEmpty
-                ? EmptyState(
-                    icon: _filter.isEmpty ? Icons.receipt_long_rounded : Icons.search_off_rounded,
-                    title: _filter.isEmpty ? 'Nothing here yet' : 'No matches',
-                    message: _filter.isEmpty
-                        ? 'What you add in this period shows up here.'
-                        : 'Try another search or clear the filters.',
-                    actionLabel: _filter.isEmpty ? 'Add' : null,
-                    onAction: () => openTxnForm(context, accountId: widget.initialFilter?.accountIds.firstOrNull),
-                  )
-                : ListView.builder(
-                    padding: EdgeInsets.fromLTRB(8, 0, 8, MediaQuery.paddingOf(context).bottom + 24),
-                    itemCount: rows.length,
-                    itemBuilder: (context, i) {
-                      final row = rows[i];
-                      if (row is DateTime) {
-                        // As on Home, only money that came in has a sign.
-                        final net = dayNet[row]!;
-                        return Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(friendlyDay(row), style: context.text.labelLarge?.copyWith(color: muted)),
-                              ),
-                              if (net != 0)
-                                MoneyText(
-                                  net.abs(),
-                                  fx.base,
-                                  sign: net > 0,
-                                  color: net > 0 ? context.colors.income : muted,
-                                  style: context.text.labelMedium,
-                                ),
-                            ],
-                          ),
-                        );
-                      }
-                      final t = row as Txn;
-                      return TxnTile(
-                        t,
-                        checked: _selected.contains(t.id),
-                        selected: !selecting && t.id == _detailId,
-                        onTap: () => _open(t),
-                        onLongPress: () => _toggle(t),
-                      );
-                    },
-                  ),
-          ),
-        ],
+        ),
       ),
     );
 

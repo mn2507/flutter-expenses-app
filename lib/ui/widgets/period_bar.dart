@@ -26,6 +26,9 @@ class PeriodSelection {
     return '${shortDate(c.start)} – ${shortDate(c.end.subtract(const Duration(days: 1)))}';
   }
 
+  /// Whether there is a period before and after this one.
+  bool get canStep => custom == null && period != Period.all;
+
   PeriodSelection shifted(int delta) => PeriodSelection(period, shiftAnchor(period, anchor, delta));
 }
 
@@ -62,12 +65,11 @@ class PeriodBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
-    final canStep = value.custom == null && value.period != Period.all;
     return Row(
       children: [
         IconButton(
           tooltip: 'Previous',
-          onPressed: canStep ? () => onChanged(value.shifted(-1)) : null,
+          onPressed: value.canStep ? () => onChanged(value.shifted(-1)) : null,
           icon: const Icon(Icons.chevron_left_rounded),
         ),
         Expanded(
@@ -118,7 +120,7 @@ class PeriodBar extends ConsumerWidget {
         ),
         IconButton(
           tooltip: 'Next',
-          onPressed: canStep ? () => onChanged(value.shifted(1)) : null,
+          onPressed: value.canStep ? () => onChanged(value.shifted(1)) : null,
           icon: const Icon(Icons.chevron_right_rounded),
         ),
       ],
