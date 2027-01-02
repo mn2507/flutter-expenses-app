@@ -64,105 +64,111 @@ class FriendDetail extends ConsumerWidget {
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add expense'),
       ),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(16, 8, 16, bottomInset(context)),
-        children: [
-          Panel(
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    PersonAvatar(person, size: 60),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: totals.isEmpty
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('All settled up', style: context.text.titleLarge),
-                                Text(
-                                  'You and ${person.firstName} are even.',
-                                  style: context.text.bodyMedium?.copyWith(color: muted),
-                                ),
-                              ],
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                for (final e in totals.entries) ...[
-                                  Text(
-                                    e.value > 0 ? '${person.firstName} owes you' : 'You owe ${person.firstName}',
-                                    style: context.text.labelMedium?.copyWith(color: muted),
-                                  ),
-                                  MoneyText(
-                                    e.value.abs(),
-                                    e.key,
-                                    style: context.text.headlineSmall,
-                                    color: e.value > 0 ? context.colors.income : context.colors.expense,
-                                    animate: true,
-                                  ),
-                                ],
-                              ],
-                            ),
-                    ),
-                  ],
-                ),
-                if (lines.length > 1 || (lines.length == 1 && lines.single.groupId != null)) ...[
-                  const Divider(height: 28),
-                  for (final l in lines)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Row(
-                        children: [
-                          Icon(l.groupId == null ? Icons.person_rounded : Icons.groups_rounded, size: 18, color: muted),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(groups[l.groupId]?.name ?? 'Outside groups', style: context.text.bodyMedium),
-                          ),
-                          MoneyText(l.amount, l.currency, style: context.text.labelLarge, sign: true, colorize: true),
-                        ],
-                      ),
-                    ),
-                ],
-                if (totals.isNotEmpty) ...[
-                  const SizedBox(height: 14),
+      body: ContentWidth(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(16, 8, 16, bottomInset(context)),
+          children: [
+            Panel(
+              child: Column(
+                children: [
                   Row(
                     children: [
+                      PersonAvatar(person, size: 60),
+                      const SizedBox(width: 16),
                       Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () => openSettleUp(context, ref, friendId: personId),
-                          icon: const Icon(Icons.handshake_rounded),
-                          label: const Text('Settle up'),
-                        ),
+                        child: totals.isEmpty
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('All settled up', style: context.text.titleLarge),
+                                  Text(
+                                    'You and ${person.firstName} are even.',
+                                    style: context.text.bodyMedium?.copyWith(color: muted),
+                                  ),
+                                ],
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (final e in totals.entries) ...[
+                                    Text(
+                                      e.value > 0 ? '${person.firstName} owes you' : 'You owe ${person.firstName}',
+                                      style: context.text.labelMedium?.copyWith(color: muted),
+                                    ),
+                                    MoneyText(
+                                      e.value.abs(),
+                                      e.key,
+                                      style: context.text.headlineSmall,
+                                      color: e.value > 0 ? context.colors.income : context.colors.expense,
+                                      animate: true,
+                                    ),
+                                  ],
+                                ],
+                              ),
                       ),
-                      if (theyOwe) ...[
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: FilledButton.tonalIcon(
-                            onPressed: remind,
-                            icon: const Icon(Icons.notifications_active_rounded),
-                            label: const Text('Remind'),
-                          ),
-                        ),
-                      ],
                     ],
                   ),
+                  if (lines.length > 1 || (lines.length == 1 && lines.single.groupId != null)) ...[
+                    const Divider(height: 28),
+                    for (final l in lines)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Icon(
+                              l.groupId == null ? Icons.person_rounded : Icons.groups_rounded,
+                              size: 18,
+                              color: muted,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(groups[l.groupId]?.name ?? 'Outside groups', style: context.text.bodyMedium),
+                            ),
+                            MoneyText(l.amount, l.currency, style: context.text.labelLarge, sign: true, colorize: true),
+                          ],
+                        ),
+                      ),
+                  ],
+                  if (totals.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () => openSettleUp(context, ref, friendId: personId),
+                            icon: const Icon(Icons.handshake_rounded),
+                            label: const Text('Settle up'),
+                          ),
+                        ),
+                        if (theyOwe) ...[
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              onPressed: remind,
+                              icon: const Icon(Icons.notifications_active_rounded),
+                              label: const Text('Remind'),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          ),
-          if (bills.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 40),
-              child: EmptyState(
-                icon: Icons.receipt_long_rounded,
-                title: 'No bills yet',
-                message: 'Add a bill you shared with ${person.firstName}.',
               ),
-            )
-          else
-            BillList(bills: bills, showGroup: true, onOpen: (b) => openBill(context, b)),
-        ],
+            ),
+            if (bills.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 40),
+                child: EmptyState(
+                  icon: Icons.receipt_long_rounded,
+                  title: 'No bills yet',
+                  message: 'Add a bill you shared with ${person.firstName}.',
+                ),
+              )
+            else
+              BillList(bills: bills, showGroup: true, onOpen: (b) => openBill(context, b)),
+          ],
+        ),
       ),
     );
   }

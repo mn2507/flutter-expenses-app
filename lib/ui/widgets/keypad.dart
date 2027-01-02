@@ -116,12 +116,22 @@ class CalcController extends ChangeNotifier {
 /// phone's. With [operators] it gains a column of calculator keys. A hardware
 /// keyboard works too, operators included.
 class AmountKeypad extends StatelessWidget {
-  const AmountKeypad({super.key, required this.controller, this.onSubmit, this.haptics = true, this.operators = false});
+  const AmountKeypad({
+    super.key,
+    required this.controller,
+    this.onSubmit,
+    this.haptics = true,
+    this.operators = false,
+    this.keyHeight,
+  });
 
   final CalcController controller;
   final VoidCallback? onSubmit;
   final bool haptics;
   final bool operators;
+
+  /// How tall each key is. By default that depends on the screen.
+  final double? keyHeight;
 
   static const _keys = [
     ['1', '2', '3', '÷'],
@@ -177,6 +187,8 @@ class AmountKeypad extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 3),
                         child: _Key(
                           label: key,
+                          // On a short phone the keys give up some height for the categories.
+                          height: keyHeight ?? (MediaQuery.sizeOf(context).height < 700 ? 46 : 54),
                           background: CalcController.operators.contains(key)
                               ? scheme.surfaceContainerHigh
                               : Colors.transparent,
@@ -198,6 +210,7 @@ class AmountKeypad extends StatelessWidget {
 class _Key extends StatelessWidget {
   const _Key({
     required this.label,
+    required this.height,
     required this.background,
     required this.foreground,
     required this.onTap,
@@ -205,6 +218,7 @@ class _Key extends StatelessWidget {
   });
 
   final String label;
+  final double height;
   final Color background;
   final Color foreground;
   final VoidCallback onTap;
@@ -219,8 +233,7 @@ class _Key extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       child: SizedBox(
-        // On a short phone the keys give up some height for the categories.
-        height: MediaQuery.sizeOf(context).height < 700 ? 46 : 54,
+        height: height,
         child: Center(
           child: label == 'back'
               ? Icon(Icons.backspace_outlined, color: foreground, size: 22)
