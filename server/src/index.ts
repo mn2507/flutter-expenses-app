@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { passOn, report } from "./problems.ts";
 
 /**
  * Keeps people signed in to Google in the web app.
@@ -11,6 +12,8 @@ import { env } from "cloudflare:workers";
  *
  * With the app lock on, the page sends a secret that it only has once the user
  * unlocked. The cookie then remembers its hash and is worthless without it.
+ *
+ * It also passes on the problem reports of people who agreed to send them.
  */
 
 const SCOPE = "https://www.googleapis.com/auth/drive.appdata";
@@ -37,23 +40,33 @@ interface GoogleAnswer {
 
 export default {
 	async fetch(request): Promise<Response> {
-		const url = new URL(request.url);
-		switch (`${request.method} ${url.pathname}`) {
-			case "GET /auth/login":
-				return fromElsewhere(request) ? redirect("/") : login(url);
-			case "GET /auth/callback":
-				return callback(request, url);
-			case "POST /auth/token":
-				return sameSite(request, url) ? token(request, url) : new Response(null, { status: 403 });
-			case "POST /auth/logout":
-				return sameSite(request, url)
-					? answer(204, null, clearCookie(SESSION))
-					: new Response(null, { status: 403 });
-			default:
-				return new Response("Not found", { status: 404 });
+		try {
+			return await route(request, new URL(request.url));
+		} catch (error) {
+			report("server", error instanceof Error ? error : { name: "Unknown" });
+			throw error;
 		}
 	},
 } satisfies ExportedHandler;
+
+async function route(request: Request, url: URL): Promise<Response> {
+	switch (`${request.method} ${url.pathname}`) {
+		case "GET /auth/login":
+			return fromElsewhere(request) ? redirect("/") : login(url);
+		case "GET /auth/callback":
+			return callback(request, url);
+		case "POST /auth/token":
+			return sameSite(request, url) ? token(request, url) : new Response(null, { status: 403 });
+		case "POST /auth/logout":
+			return sameSite(request, url)
+				? answer(204, null, clearCookie(SESSION))
+				: new Response(null, { status: 403 });
+		case "POST /api/problem":
+			return sameSite(request, url) ? passOn(request) : new Response(null, { status: 403 });
+		default:
+			return new Response("Not found", { status: 404 });
+	}
+}
 
 /** Whether a link on another site led here. Only the app starts a login. */
 function fromElsewhere(request: Request): boolean {
@@ -110,6 +123,10 @@ async function callback(request: Request, url: URL): Promise<Response> {
 				error: granted.body.error,
 			}),
 		);
+		// Not when the user left access to Drive unticked, or opened an old address again.
+		if (granted.status !== 200 && granted.body.error !== "invalid_grant") {
+			reportGoogle("sign_in", granted);
+		}
 		return failed();
 	}
 	return redirect("/?signin=done", clearCookie(LOGIN), await sessionCookie({ refreshToken }));
@@ -136,6 +153,7 @@ async function token(request: Request, url: URL): Promise<Response> {
 		console.error(
 			JSON.stringify({ event: "renew_failed", status: granted.status, error: granted.body.error }),
 		);
+		reportGoogle("renew", granted);
 		return answer(502, { error: "google_unavailable" });
 	}
 	return answer(
@@ -164,6 +182,15 @@ async function askGoogle(
 	} catch {
 		return { status: 0, body: { error: "unreachable" } };
 	}
+}
+
+/** Google's answer is only repeated when it is a word of the standard, such as "invalid_client". */
+function reportGoogle(
+	area: string,
+	{ status, body }: { status: number; body: GoogleAnswer },
+): void {
+	const word = /^[a-z_]{1,40}$/.exec(String(body.error))?.[0] ?? "";
+	report(area, { name: "BadAnswer" }, `Answered ${status} ${word}`);
 }
 
 /** Whether the request comes from the web app itself, not from another site. */

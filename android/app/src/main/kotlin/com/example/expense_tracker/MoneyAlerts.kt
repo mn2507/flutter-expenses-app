@@ -26,7 +26,7 @@ import org.json.JSONObject
  * Offers to add what a bank or e-wallet says was paid or received.
  *
  * What it never does: look at a notification of an app the user did not pick,
- * keep or log the text of one, send anything anywhere, or add an entry without
+ * keep, log or send the text of one or what it says, or add an entry without
  * a tap. While it is off the listener below is disabled, so Android does not
  * even start it.
  */
@@ -232,7 +232,8 @@ class MoneyListener : NotificationListenerService() {
         val notification = sbn.notification
         if (sbn.isOngoing || (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
         // A text nobody expected must not stop the app.
-        val payment = runCatching { MoneyAlerts.read(this, notification) }.getOrNull() ?: return
+        val payment = runCatching { MoneyAlerts.read(this, notification) }
+            .onFailure { ProblemReports.report(it, "alerts.read") }.getOrNull() ?: return
         if (isNew(sbn.packageName, payment, sbn.postTime)) MoneyAlerts.offer(this, payment, sbn.postTime)
     }
 

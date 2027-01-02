@@ -79,6 +79,8 @@ phase.
 - On phones, entries and receipt photos are encrypted with a key kept by the phone (Android Keystore, iOS Keychain).
   What the Android widgets work with is encrypted the same way.
   Phone backups don't include any of it on Android; use Google Drive sync or a saved backup to move to another phone.
+- Crashes, errors and loading times can be reported to fix them. Off until you agree, and never with anything you entered:
+  see [Problem reports](#problem-reports).
 
 ## Run it
 
@@ -105,6 +107,27 @@ iOS needs a Mac with Xcode. The widgets need a few manual steps there, listed in
 - Exchange rates come from the free [ExchangeRate-API](https://www.exchangerate-api.com) open endpoint, which asks
   for the attribution shown on the exchange rates screen.
 
+## Problem reports
+
+Home asks once whether problems may be reported to [Sentry](https://sentry.io), and **More settings → Send problem
+reports** changes the answer on that device. Until someone agrees, nothing is sent. Only release builds ask.
+
+- A report is the kind of error, where in the code it happened, a fixed word for the part of the app such as `sync.run`,
+  the versions of the app and system, and the device model. Error messages can quote entries, so they are left out, except
+  for a few fixed ones. Nothing in a report tells people or devices apart.
+- Each cause is sent once, and at most five each time the app starts.
+- Besides errors there are two figures: how long the app took to open (`app.start`) and the share of late frames
+  (`frames.slow`).
+- Reports are built from a list of allowed facts in `lib/services/problem_reports.dart` for Dart, `ProblemReports.kt` for
+  Android, which also covers the widgets and bank notifications, `ProblemReports.swift` for iOS, `web/reports.js` for the
+  page around the web app and `server/src/problems.ts` for the server. Keep their `area` a fixed word.
+- The web app sends reports to `/api/problem` on its own server, which passes them on. The server always reports its own
+  faults, as they hold nothing about anyone.
+- An error that the app gets over by itself is still reported: catch it as `(e, stack)` and call
+  `problemReports.report(e, stack, 'fixed.word')`. A lost connection, a full phone and a refusal are not.
+- Errors in Dart on the web, and crashes outside Dart on iOS, show places in the compiled code only, as no source maps or
+  symbols are uploaded.
+
 ## Releasing
 
 Android versions go on the [releases page](https://github.com/mn2507/flutter-expenses-app/releases). Every release gets a
@@ -126,7 +149,7 @@ new version number:
 | `lib/logic` | Pure rules: balances, budgets, repeating schedules, bill splitting, receipt reading |
 | `lib/state` | Riverpod providers and the actions screens call |
 | `lib/services/sync` | Keeping devices the same through Google Drive |
-| `lib/services` | Exchange rates, backup and CSV, reminders, app lock, widgets and shortcuts |
+| `lib/services` | Exchange rates, backup and CSV, reminders, app lock, widgets and shortcuts, problem reports |
 | `lib/ui` | Screens and shared widgets |
 | `android/app/src/main` | Android widgets, shortcut icons and permissions |
 | `web` | The page around the web app: loading screen, offline use, running the models that read receipts |

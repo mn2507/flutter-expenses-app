@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'problem_reports.dart';
+
 Timer? _shared;
 
 /// The app a file was shared with may still be reading it for a while.
@@ -24,8 +26,9 @@ Future<void> clearTempFiles() async {
     for (final dir in {(await getTemporaryDirectory()).path, Directory.systemTemp.path}) {
       await clearFolder(Directory(dir));
     }
-  } catch (e) {
+  } catch (e, stack) {
     debugPrint('Could not clear temporary files: $e');
+    problemReports.report(e, stack, 'files.clear');
   }
 }
 

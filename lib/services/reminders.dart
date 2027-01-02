@@ -4,6 +4,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../core/dates.dart';
 import '../data/models.dart';
+import 'problem_reports.dart';
 
 /// Local notifications: the daily "add today's spending" nudge and reminders
 /// for upcoming repeating transactions. Available on Android and iOS.
@@ -62,8 +63,9 @@ abstract final class Reminders {
     try {
       await _init();
       await _plugin.cancelAll();
-    } catch (e) {
+    } catch (e, stack) {
       debugPrint('Could not clear the reminders: $e');
+      problemReports.report(e, stack, 'reminders.clear');
     }
   }
 
@@ -109,9 +111,10 @@ abstract final class Reminders {
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         );
       }
-    } catch (e) {
+    } catch (e, stack) {
       // Reminders are a convenience; a failure here must not break the app.
       debugPrint('Could not schedule reminders: $e');
+      problemReports.report(e, stack, 'reminders.schedule');
     }
   }
 }
