@@ -26,6 +26,7 @@ import '../transactions/txn_tile.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/arrival.dart';
 import '../widgets/common.dart';
+import '../widgets/swipe.dart';
 
 /// The Home tab: one month, from the total at the top to every entry below.
 class HomeScreen extends ConsumerStatefulWidget {
@@ -38,6 +39,13 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Any day in the month being shown.
   DateTime _anchor = DateTime.now();
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,19 +72,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     final dayCards = days.entries.toList();
 
+    void go(int delta) => setState(() => _anchor = shiftAnchor(Period.month, month.start, delta));
+    // Swiped from further down, the other month starts at its top, where its
+    // name is.
+    void swipe(int delta) {
+      go(delta);
+      _scroll.jumpTo(0);
+    }
+
+    final current = month.contains(DateTime.now());
+
     final header = _Header(
       label: periodLabel(Period.month, month),
-      onPrevious: () => setState(() => _anchor = shiftAnchor(Period.month, month.start, -1)),
-      onNext: month.contains(DateTime.now())
-          ? null
-          : () => setState(() => _anchor = shiftAnchor(Period.month, month.start, 1)),
+      onPrevious: () => go(-1),
+      onNext: current ? null : () => go(1),
     );
     final summary = [
       const AccountHint(),
-      if (month.contains(DateTime.now())) const AgainRow(),
-      if (month.contains(DateTime.now())) const _HeadsUp(),
+      if (current) const AgainRow(),
+      if (current) const _HeadsUp(),
       _WhereItWent(month: month, txns: txns),
     ];
+
+    Widget moving(Widget child) => Arrive(child: FollowSwipe(child: child));
 
     Widget timeline(BuildContext context, int i) {
       final day = dayCards[i];
@@ -84,8 +102,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       for (final t in day.value) {
         if (t.type == TxType.expense && countsInReports(t)) spent += fx.txnBase(t, accounts);
       }
-      return Arrive(
-        child: Padding(
+      return moving(
+        Padding(
           padding: const EdgeInsets.only(bottom: 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -133,41 +151,53 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final width = MediaQuery.sizeOf(context).width;
     final side = wide ? 24.0 : 16.0;
     final list = dayCards.isEmpty
-        ? SliverToBoxAdapter(child: empty)
+        ? SliverToBoxAdapter(child: FollowSwipe(child: empty))
         : SliverList.builder(itemCount: dayCards.length, itemBuilder: timeline);
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: _Hero(month: month, txns: all, header: header),
-          ),
-          if (wide)
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(side, 6, side, 32),
-              sliver: SliverLayoutBuilder(
-                builder: (context, constraints) => SliverCrossAxisGroup(
-                  slivers: [
-                    SliverConstrainedCrossAxis(
-                      // The columns part where a foldable held like a book does.
-                      maxExtent: hinge == null
-                          ? math.min(420, width * 0.4)
-                          : hinge.left - (width - side - constraints.crossAxisExtent) - 12,
-                      sliver: SliverList.list(children: [for (final w in summary) Arrive(child: w)]),
-                    ),
-                    SliverConstrainedCrossAxis(maxExtent: 24 + (hinge?.width ?? 0), sliver: const SliverToBoxAdapter()),
-                    SliverCrossAxisExpanded(flex: 1, sliver: list),
-                  ],
-                ),
+    // Given to the Scaffold too, for a tap on the iPhone's status bar.
+    return PrimaryScrollController(
+      controller: _scroll,
+      child: Scaffold(
+        body: SwipeSteps(
+          onPrevious: () => swipe(-1),
+          onNext: current ? null : () => swipe(1),
+          child: CustomScrollView(
+            controller: _scroll,
+            slivers: [
+              SliverToBoxAdapter(
+                child: _Hero(month: month, txns: all, header: header),
               ),
-            )
-          else ...[
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(side, 6, side, 0),
-              sliver: SliverList.list(children: [for (final w in summary) Arrive(child: w)]),
-            ),
-            SliverPadding(padding: EdgeInsets.fromLTRB(side, 0, side, 16), sliver: list),
-          ],
-        ],
+              if (wide)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(side, 6, side, 32),
+                  sliver: SliverLayoutBuilder(
+                    builder: (context, constraints) => SliverCrossAxisGroup(
+                      slivers: [
+                        SliverConstrainedCrossAxis(
+                          // The columns part where a foldable held like a book does.
+                          maxExtent: hinge == null
+                              ? math.min(420, width * 0.4)
+                              : hinge.left - (width - side - constraints.crossAxisExtent) - 12,
+                          sliver: SliverList.list(children: [for (final w in summary) moving(w)]),
+                        ),
+                        SliverConstrainedCrossAxis(
+                          maxExtent: 24 + (hinge?.width ?? 0),
+                          sliver: const SliverToBoxAdapter(),
+                        ),
+                        SliverCrossAxisExpanded(flex: 1, sliver: list),
+                      ],
+                    ),
+                  ),
+                )
+              else ...[
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(side, 6, side, 0),
+                  sliver: SliverList.list(children: [for (final w in summary) moving(w)]),
+                ),
+                SliverPadding(padding: EdgeInsets.fromLTRB(side, 0, side, 16), sliver: list),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -244,7 +274,7 @@ class _Header extends ConsumerWidget {
 }
 
 /// What was spent, over a sea that rose with it through the month. The whale
-/// swims at today; the wave behind is the month before. A finger on the water
+/// swims at today; the wave behind is the month before. A finger held on the water
 /// goes back to any day.
 class _Hero extends ConsumerStatefulWidget {
   const _Hero({required this.month, required this.txns, required this.header});

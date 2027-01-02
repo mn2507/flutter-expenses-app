@@ -12,6 +12,7 @@ import '../transactions/transactions_screen.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/period_bar.dart';
+import '../widgets/swipe.dart';
 import 'charts.dart';
 
 /// Insights: where the money went and how it flowed. The first cards answer
@@ -346,40 +347,46 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: Column(
-        children: [
-          ContentWidth(
-            maxWidth: double.infinity,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: PeriodBar(value: _period, onChanged: (p) => setState(() => _period = p)),
-            ),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(16, 4, 16, MediaQuery.paddingOf(context).bottom + 32),
-              child: Column(
-                children: [
-                  ColumnsLayout(
-                    minColumnWidth: 380,
-                    children: [
-                      for (final (i, c) in [...cards, if (showMore) ...more].indexed) c.entrance(i),
-                    ],
-                  ),
-                  if (more.isNotEmpty && !showMore)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: TextButton.icon(
-                        onPressed: () => setState(() => _more = true),
-                        icon: const Icon(Icons.expand_more_rounded),
-                        label: const Text('More charts'),
-                      ),
-                    ),
-                ],
+      body: SwipeSteps(
+        onPrevious: _period.canStep ? () => setState(() => _period = _period.shifted(-1)) : null,
+        onNext: _period.canStep ? () => setState(() => _period = _period.shifted(1)) : null,
+        child: Column(
+          children: [
+            ContentWidth(
+              maxWidth: double.infinity,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: PeriodBar(value: _period, onChanged: (p) => setState(() => _period = p)),
               ),
             ),
-          ),
-        ],
+            Expanded(
+              child: FollowSwipe(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, MediaQuery.paddingOf(context).bottom + 32),
+                  child: Column(
+                    children: [
+                      ColumnsLayout(
+                        minColumnWidth: 380,
+                        children: [
+                          for (final (i, c) in [...cards, if (showMore) ...more].indexed) c.entrance(i),
+                        ],
+                      ),
+                      if (more.isNotEmpty && !showMore)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: TextButton.icon(
+                            onPressed: () => setState(() => _more = true),
+                            icon: const Icon(Icons.expand_more_rounded),
+                            label: const Text('More charts'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
