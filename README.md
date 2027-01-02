@@ -40,7 +40,7 @@ phase.
   bought picks the category: petrol goes under Fuel, also when the station calls itself a mart.
   Printed or handwritten receipts are recognized without choosing a language: Malay, Indonesian, English and others in
   Latin letters, Chinese, Japanese, Korean, Hindi, Thai, Tamil and Arabic. 
-- Scan is beside Add and opens the scanner at once: one button takes the picture, "Pictures" adds from what is there
+- Scan is at the end of the bar on every tab and opens the scanner at once: one button takes the picture, "Pictures" adds from what is there
   already, "Paste text" takes an order confirmation from an email. A receipt that leaves nothing in doubt is saved
   right away, with room for a note, Undo and Edit. Anything unclear is shown first.
 - A note can be added to any entry: under the amount while adding, after a scan, and on a saved entry.
