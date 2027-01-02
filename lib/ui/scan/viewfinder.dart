@@ -159,6 +159,23 @@ class _ViewfinderState extends State<Viewfinder> with WidgetsBindingObserver {
         fit: StackFit.expand,
         children: [
           ?camera?.preview,
+          // The buttons are white, and so are most receipts.
+          const Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              height: 140,
+              width: double.infinity,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.black87, Colors.transparent],
+                  ),
+                ),
+              ),
+            ),
+          ),
           SafeArea(
             child: Column(
               children: [
