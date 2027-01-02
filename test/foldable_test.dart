@@ -28,6 +28,7 @@ import 'package:expense_tracker/ui/widgets/adaptive.dart';
 import 'package:expense_tracker/ui/widgets/common.dart';
 import 'package:expense_tracker/ui/widgets/keypad.dart';
 import 'package:expense_tracker/ui/widgets/pickers.dart';
+import 'package:expense_tracker/ui/widgets/routes.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -276,9 +277,35 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('Add stands in the middle of the bar, clear of a hinge, and the page ends above the bar', (tester) async {
+    await _open(tester, const Size(411, 923));
+    for (final (size, fold) in [
+      (const Size(336, 841), null),
+      (const Size(411, 923), null),
+      (const Size(673, 841), const Rect.fromLTWH(336, 0, 0, 841)),
+    ]) {
+      _resize(tester, size, fold);
+      await _rest(tester);
+      final room = fold?.left ?? size.width;
+      final add = tester.getRect(find.byType(GrowButton));
+      expect(add.center.dx, moreOrLessEquals(room / 2), reason: '$size');
+      expect(find.text('Scan').hitTestable(), findsOneWidget, reason: '$size');
+      expect(tester.getRect(find.text('Scan')).right, lessThan(room), reason: '$size');
+      // Only the wave under Add rises over the page.
+      final page = tester.getRect(find.byType(HomeScreen));
+      expect(page.bottom, inInclusiveRange(add.top, add.center.dy), reason: '$size');
+      expect(tester.getRect(find.text('Scan')).top, greaterThan(page.bottom), reason: '$size');
+    }
+    // The raised part of the button answers too.
+    await tester.tapAt(tester.getRect(find.byType(GrowButton)).topCenter + const Offset(0, 3));
+    await _rest(tester);
+    expect(find.byType(TxnForm), findsOneWidget);
+    await _close(tester);
+  });
+
   testWidgets('an entry that was begun on the folded phone goes on unfolded, no wider than a dialog', (tester) async {
     await _open(tester, const Size(411, 923));
-    await tester.tap(find.text('Add'));
+    await tester.tap(find.byTooltip('Add'));
     await _rest(tester);
     await tester.tap(find.text('4'));
     await tester.tap(find.text('2'));

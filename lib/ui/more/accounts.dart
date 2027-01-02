@@ -125,56 +125,58 @@ class AccountsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 12),
                   for (final (i, a) in accounts.indexed)
-                    Opacity(
-                      opacity: a.archived ? 0.55 : 1,
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                        leading: IconBadge(icon: iconFor(a.icon), color: Color(a.color), size: 48),
-                        title: Text(a.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(
-                          [
-                            a.type.label,
-                            if (a.archived) 'archived',
-                            if (!a.includeInTotal) 'not in the total',
-                          ].join(' · '),
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                MoneyText(
-                                  balances[a.id] ?? 0,
-                                  a.currency,
-                                  style: context.text.titleSmall,
-                                  color: (balances[a.id] ?? 0) < 0 ? context.colors.expense : null,
-                                ),
-                                if (a.currency != fx.base)
+                    if ([
+                          if (a.type.label != a.name) a.type.label,
+                          if (a.archived) 'archived',
+                          if (!a.includeInTotal) 'not in the total',
+                        ]
+                        case final about)
+                      Opacity(
+                        opacity: a.archived ? 0.55 : 1,
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          minTileHeight: 64,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                          leading: IconBadge(icon: iconFor(a.icon), color: Color(a.color), size: 48),
+                          title: Text(a.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          // Says nothing twice, as for an account called "Cash".
+                          subtitle: about.isEmpty ? null : Text(about.join(' · ')),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
                                   MoneyText(
-                                    fx.toBase(balances[a.id] ?? 0, a.currency),
-                                    fx.base,
-                                    style: context.text.labelSmall?.copyWith(color: muted),
+                                    balances[a.id] ?? 0,
+                                    a.currency,
+                                    style: context.text.titleSmall,
+                                    color: (balances[a.id] ?? 0) < 0 ? context.colors.expense : null,
                                   ),
-                                if (a.creditLimit != null && a.creditLimit! > 0)
-                                  Text(
-                                    '${formatMoney(a.creditLimit! + (balances[a.id] ?? 0), a.currency)} available',
-                                    style: context.text.labelSmall?.copyWith(color: muted),
-                                  ),
-                              ],
-                            ),
-                            IconButton(
-                              tooltip: 'Edit account',
-                              icon: const Icon(Icons.edit_rounded, size: 20),
-                              onPressed: () => openAccountForm(context, existing: a),
-                            ),
-                          ],
+                                  if (a.currency != fx.base)
+                                    MoneyText(
+                                      fx.toBase(balances[a.id] ?? 0, a.currency),
+                                      fx.base,
+                                      style: context.text.labelSmall?.copyWith(color: muted),
+                                    ),
+                                  if (a.creditLimit != null && a.creditLimit! > 0)
+                                    Text(
+                                      '${formatMoney(a.creditLimit! + (balances[a.id] ?? 0), a.currency)} available',
+                                      style: context.text.labelSmall?.copyWith(color: muted),
+                                    ),
+                                ],
+                              ),
+                              IconButton(
+                                tooltip: 'Edit account',
+                                icon: const Icon(Icons.edit_rounded, size: 20),
+                                onPressed: () => openAccountForm(context, existing: a),
+                              ),
+                            ],
+                          ),
+                          onTap: () => openAccount(context, a),
                         ),
-                        onTap: () => openAccount(context, a),
-                      ),
-                    ).entrance(i),
+                      ).entrance(i),
                 ],
               ),
             ),

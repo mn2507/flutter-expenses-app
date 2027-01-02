@@ -244,6 +244,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         Column(
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 stat('Income', totals.income, color: context.colors.income, before: previous?.income, income: true),
                 stat('Spent', totals.expense, color: context.colors.expense, before: previous?.expense),
