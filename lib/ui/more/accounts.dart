@@ -17,6 +17,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/period_bar.dart';
 import '../widgets/pickers.dart';
+import '../widgets/private.dart';
 
 /// Opens the transactions of one account.
 Future<void> openAccount(BuildContext context, Account a) => openPage<void>(
@@ -177,7 +178,7 @@ class AccountsScreen extends ConsumerWidget {
                 ],
               ),
             ),
-    );
+    ).private(PrivateScreen.wallet);
   }
 }
 
@@ -428,6 +429,6 @@ class _AccountFormState extends ConsumerState<AccountForm> {
           ],
         ),
       ),
-    );
+    ).private(PrivateScreen.wallet);
   }
 }

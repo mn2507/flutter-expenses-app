@@ -371,6 +371,7 @@ List<String> insights({
   required Map<String, Account> accounts,
   required Map<String, Category> categories,
   required String Function(int minor) money,
+  bool withIncome = true,
 }) {
   final out = <String>[];
   final now = DateTime.now();
@@ -406,7 +407,7 @@ List<String> insights({
     out.add('$name is your biggest category at $pct% of spending.');
   }
 
-  if (current.income > 0) {
+  if (withIncome && current.income > 0) {
     final rate = (current.savingsRate * 100).round();
     if (rate > 0) out.add('You kept $rate% of what you earned.');
     if (rate < 0) out.add('You spent more than you earned this period.');

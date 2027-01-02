@@ -165,6 +165,7 @@ class TxnTile extends ConsumerWidget {
                     txn.amount,
                     txn.currency,
                     sign: txn.type == TxType.income,
+                    income: txn.type == TxType.income,
                     color: look.amountColor(context),
                     style: context.text.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
                   ),
@@ -172,6 +173,7 @@ class TxnTile extends ConsumerWidget {
                     MoneyText(
                       txn.accountAmount,
                       look.account!.currency,
+                      income: txn.type == TxType.income,
                       style: context.text.bodySmall?.copyWith(color: muted),
                     ),
                   if (look.isDebtMove) Text('Not in reports', style: context.text.labelSmall?.copyWith(color: muted)),

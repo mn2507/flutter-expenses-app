@@ -12,6 +12,7 @@ import '../../data/models.dart';
 import '../../logic/details.dart';
 import '../../logic/planning.dart';
 import '../../logic/quick.dart';
+import '../../services/app_lock.dart';
 import '../../state/actions.dart';
 import '../../state/providers.dart';
 import '../app_keys.dart';
@@ -23,6 +24,7 @@ import '../widgets/attachments.dart';
 import '../widgets/common.dart';
 import '../widgets/keypad.dart';
 import '../widgets/pickers.dart';
+import '../widgets/private.dart';
 import 'again_row.dart';
 import 'category_grid.dart';
 import 'item_chips.dart';
@@ -634,7 +636,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
         ),
         if (_saved != null) Positioned.fill(child: _SavedOverlay(_saved!)),
       ],
-    );
+    ).private(PrivateScreen.entries, income: _type == TxType.income);
   }
 
   Widget _buildForm() {
@@ -1518,7 +1520,14 @@ String savedMessage(WidgetRef ref, Txn txn) {
   final categories = ref.read(categoryMapProvider);
   final amount = formatMoney(txn.amount, txn.currency);
   final category = categories[txn.categoryId]?.name;
-  final saved = txn.type == TxType.transfer
+  // The message shows over whatever screen is next.
+  final private =
+      txn.type == TxType.income &&
+      AppLock.blocksScreenshots &&
+      ref.read(settingsProvider).privateScreens.contains(PrivateScreen.income);
+  final saved = private
+      ? 'Income added${category == null ? '' : ' to $category'}'
+      : txn.type == TxType.transfer
       ? 'Transfer of $amount saved'
       : category != null
       ? '$amount added to $category'

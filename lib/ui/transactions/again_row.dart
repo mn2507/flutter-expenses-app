@@ -10,6 +10,7 @@ import '../../state/providers.dart';
 import '../app_keys.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/private.dart';
 import 'category_grid.dart';
 import 'speak.dart';
 import 'txn_form.dart';
@@ -74,6 +75,7 @@ class _AgainRowState extends ConsumerState<AgainRow> {
   Widget build(BuildContext context) {
     final repeats = ref.watch(repeatSuggestionsProvider);
     final hidden = ref.watch(settingsProvider.select((s) => s.hideAmounts));
+    final dots = PrivateArea.maybeOf(context)?.dots ?? false;
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: SizedBox(
@@ -106,7 +108,7 @@ class _AgainRowState extends ConsumerState<AgainRow> {
               Padding(
                 padding: const EdgeInsets.only(left: 8),
                 child: Center(
-                  child: AgainChip(t, showAmount: !hidden, onTap: (_) => _add(t)),
+                  child: AgainChip(t, showAmount: !hidden && !(dots && t.type == TxType.income), onTap: (_) => _add(t)),
                 ),
               ),
           ],

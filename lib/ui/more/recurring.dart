@@ -13,6 +13,7 @@ import '../transactions/txn_tile.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/pickers.dart';
+import '../widgets/private.dart';
 
 /// Whether a manual repeating transaction is waiting to be recorded.
 bool isDue(Recurring r) => r.active && !dayOf(r.nextDate).isAfter(today());
@@ -90,6 +91,8 @@ class RecurringScreen extends ConsumerWidget {
                               MoneyText(
                                 into,
                                 fx.base,
+                                income: true,
+                                taps: true,
                                 style: context.text.titleLarge,
                                 color: context.colors.income,
                                 animate: true,
@@ -105,7 +108,7 @@ class RecurringScreen extends ConsumerWidget {
                 ],
               ),
             ),
-    );
+    ).private(PrivateScreen.wallet);
   }
 }
 
@@ -139,6 +142,7 @@ class RecurringTile extends ConsumerWidget {
               rule.template.amount,
               rule.template.currency,
               sign: rule.template.type == TxType.income,
+              income: rule.template.type == TxType.income,
               color: look.amountColor(context),
               style: context.text.titleSmall,
             ),

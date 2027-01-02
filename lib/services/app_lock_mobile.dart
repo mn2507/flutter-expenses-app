@@ -45,12 +45,20 @@ abstract final class AppLock {
   /// Called once the setting that turns the lock on or off is saved.
   static Future<void> apply() async {}
 
-  /// Keeps the app's content out of screenshots, screen recordings and the
-  /// list of recent apps. Only Android offers this.
-  static Future<void> setPrivate(bool on) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+  /// Only Android lets an app do this.
+  static bool get blocksScreenshots => defaultTargetPlatform == TargetPlatform.android;
+
+  /// Keeps what is on the screen out of screenshots, screen recordings and the
+  /// list of recent apps.
+  static Future<void> setPrivate(bool on) => _tell('setPrivate', on);
+
+  /// Keeps the app's content out of the list of recent apps only.
+  static Future<void> hideInRecents(bool on) => _tell('hideInRecents', on);
+
+  static Future<void> _tell(String what, bool on) async {
+    if (!blocksScreenshots) return;
     try {
-      await _channel.invokeMethod<void>('setPrivate', {'on': on});
+      await _channel.invokeMethod<void>(what, {'on': on});
     } on MissingPluginException {
       // No Android activity, as in tests.
     }

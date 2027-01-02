@@ -11,6 +11,7 @@ import '../transactions/txn_form.dart';
 import '../transactions/txn_tile.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
+import '../widgets/private.dart';
 
 /// Shows [txn], which was read from a picture and is saved already. Nothing has
 /// to be done here: a note can be added, and what was misread put right.
@@ -101,6 +102,6 @@ class _SavedScan extends ConsumerWidget {
           ),
         ],
       ),
-    );
+    ).private(PrivateScreen.entries);
   }
 }

@@ -44,12 +44,23 @@ class MainActivity : FlutterFragmentActivity() {
         super.onResume()
         LockScreen.showButton(this)
         useFullRefreshRate()
+        blockScreenshots(private)
     }
 
     override fun onPause() {
         calm.removeCallbacks(letGo)
         letGo.run()
+        // Before Android 13 the picture for recent apps can only be stopped like a screenshot.
+        if (hidden && Build.VERSION.SDK_INT < 33) blockScreenshots(true)
         super.onPause()
+    }
+
+    private var private = false
+    private var hidden = false
+
+    private fun blockScreenshots(on: Boolean) {
+        val secure = WindowManager.LayoutParams.FLAG_SECURE
+        window.setFlags(if (on) secure else 0, secure)
     }
 
     override fun onUserInteraction() {
@@ -116,10 +127,16 @@ class MainActivity : FlutterFragmentActivity() {
                     Toast.makeText(applicationContext, call.argument<String>("message"), Toast.LENGTH_SHORT).show()
                     result.success(moveTaskToBack(true))
                 }
-                // With the app lock on, nothing of the app is in screenshots, recordings or recent apps.
+                // Screens the user wants private are not in screenshots, recordings or recent apps.
                 "setPrivate" -> {
-                    val secure = WindowManager.LayoutParams.FLAG_SECURE
-                    window.setFlags(if (call.argument<Boolean>("on") == true) secure else 0, secure)
+                    private = call.argument<Boolean>("on") == true
+                    blockScreenshots(private)
+                    result.success(null)
+                }
+                // With the app lock on, nothing of the app is in recent apps.
+                "hideInRecents" -> {
+                    hidden = call.argument<Boolean>("on") == true
+                    if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!hidden)
                     result.success(null)
                 }
                 // Entries made on a widget or the panel, for the app to take over.

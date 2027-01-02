@@ -26,6 +26,7 @@ import '../transactions/txn_tile.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/arrival.dart';
 import '../widgets/common.dart';
+import '../widgets/private.dart';
 import '../widgets/swipe.dart';
 
 /// The Home tab: one month, from the total at the top to every entry below.
@@ -199,7 +200,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ),
       ),
-    );
+    ).private(PrivateScreen.home);
   }
 }
 
@@ -386,7 +387,14 @@ class _HeroState extends ConsumerState<_Hero> {
                           const Spacer(),
                           if (income > 0) ...[
                             Text('Came in ', style: context.text.bodyMedium?.copyWith(color: quiet)),
-                            MoneyText(income, fx.base, style: context.text.labelLarge, color: look.ink),
+                            MoneyText(
+                              income,
+                              fx.base,
+                              income: true,
+                              taps: true,
+                              style: context.text.labelLarge,
+                              color: look.ink,
+                            ),
                           ],
                         ],
                       ),

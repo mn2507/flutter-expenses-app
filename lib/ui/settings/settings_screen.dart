@@ -29,11 +29,12 @@ import '../widgets/files.dart';
 import '../widgets/password_dialog.dart';
 import '../widgets/pickers.dart';
 import 'alerts_screen.dart';
+import 'private_screens_page.dart';
 import 'rates_screen.dart';
 import 'widgets_screen.dart';
 
 /// The same as in pubspec.yaml, which a test checks.
-const appVersion = '1.12.0';
+const appVersion = '1.14.0';
 
 /// Settings: the few that people look for first. The rest are one tap away,
 /// on the same screen opened with [more].
@@ -318,6 +319,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             value: s.lockEnabled,
             onChanged: (v) => setAppLock(context, ref, v),
+          ),
+        if (AppLock.blocksScreenshots)
+          ListTile(
+            leading: const Icon(Icons.screenshot_rounded),
+            title: const Text('Private screens'),
+            subtitle: const Text('Choose what can\'t be in screenshots.'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openPage<void>(context, const PrivateScreensPage()),
           ),
       ]),
       if (QuickEntry.supported)

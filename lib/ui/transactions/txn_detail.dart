@@ -12,6 +12,7 @@ import '../theme.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/attachments.dart';
 import '../widgets/common.dart';
+import '../widgets/private.dart';
 import 'txn_form.dart';
 import 'txn_tile.dart';
 
@@ -253,7 +254,7 @@ class TxnDetail extends ConsumerWidget {
           ],
         ),
       ),
-    );
+    ).private(PrivateScreen.entries, income: txn.type == TxType.income);
   }
 
   static String _qty(double q) => q == q.roundToDouble() ? q.toStringAsFixed(0) : q.toString();

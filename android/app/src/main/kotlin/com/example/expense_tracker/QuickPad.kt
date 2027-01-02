@@ -125,6 +125,9 @@ class QuickPad(private val context: Context, private val surface: String) {
     /** False until the app has been opened once. */
     val ready get() = config != null
 
+    /** Whether what it shows now must not be in screenshots. */
+    val isPrivate get() = config?.optBoolean(if (income) "privateIncome" else "privateEntries") == true
+
     private val money = config?.let { Money(it.getJSONObject("money")) }
 
     var income: Boolean

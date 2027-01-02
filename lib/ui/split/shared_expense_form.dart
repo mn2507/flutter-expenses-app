@@ -17,6 +17,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/attachments.dart';
 import '../widgets/common.dart';
 import '../widgets/pickers.dart';
+import '../widgets/private.dart';
 
 /// Values to start a new shared bill from, for example a scanned receipt.
 class SharedExpenseDraft {
@@ -741,7 +742,7 @@ class _SharedExpenseFormState extends ConsumerState<SharedExpenseForm> {
           ],
         ),
       ),
-    );
+    ).private(PrivateScreen.friends);
   }
 
   Future<void> _pickMyAccount() async {

@@ -28,6 +28,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/attachments.dart';
 import '../widgets/common.dart';
 import '../widgets/pickers.dart';
+import '../widgets/private.dart';
 import 'saved_scan.dart';
 import 'viewfinder.dart';
 
@@ -387,15 +388,17 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
   }
 
   @override
-  Widget build(BuildContext context) => !_busy && !_pasting && _found == null
-      ? Viewfinder(
-          message: _message,
-          onTaken: (picture) => _read([picture]),
-          onChoose: _choose,
-          onPaste: () => setState(() => _pasting = true),
-          onClose: () => Navigator.pop(context),
-        )
-      : _page(context);
+  Widget build(BuildContext context) =>
+      (!_busy && !_pasting && _found == null
+              ? Viewfinder(
+                  message: _message,
+                  onTaken: (picture) => _read([picture]),
+                  onChoose: _choose,
+                  onPaste: () => setState(() => _pasting = true),
+                  onClose: () => Navigator.pop(context),
+                )
+              : _page(context))
+          .private(PrivateScreen.entries, income: _found?.any((s) => s.read.type == TxType.income) ?? false);
 
   Widget _page(BuildContext context) => Scaffold(
     appBar: AppBar(
