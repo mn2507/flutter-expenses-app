@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/catalog.dart';
@@ -136,7 +137,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final empty = all.isEmpty
         ? const EmptyState(
             title: 'Add your first expense',
-            message: 'Tap Add, type the amount, then tap what it was for. Or tap Scan and take a photo of the receipt.',
+            message: 'Tap +, type the amount, then tap what it was for. Or tap Scan and take a photo of the receipt.',
           )
         : Padding(
             padding: const EdgeInsets.all(32),
@@ -328,7 +329,10 @@ class _HeroState extends ConsumerState<_Hero> {
     final income = totalsFor(txns, month, fx, accounts).income;
     final sameDay = current || day < today ? previous[day.clamp(0, previous.length - 1)] : previous.last;
     final diff = spent - sameDay;
-    final beforeName = periodLabel(Period.month, before);
+    // No year: it is always the month just before.
+    final beforeName = before.start.day == 1
+        ? DateFormat.MMMM().format(before.start)
+        : periodLabel(Period.month, before);
     final hidden = settings.hideAmounts;
     final scrubbing = _day != null;
     final date = DateTime(month.start.year, month.start.month, month.start.day + day);

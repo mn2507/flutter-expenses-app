@@ -29,7 +29,7 @@ phase.
 - Paying off a credit card that is kept as an account is saved as a transfer to it, so its purchases count once.
 - "Again" chips on Home and on the add screen: one tap records a usual purchase again, with Undo. What you usually buy
   around this time of day comes first, and regular income shows up when it is about due.
-- On Android, speak: "twelve fifty lunch" is saved, turned into text by the phone itself and never sent anywhere.
+- On Android, speak: "twelve fifty lunch" is saved, from the app or a widget, turned into text by the phone itself and never sent anywhere. It knows your usual shops and asks once for what is missing.
 - On Android, add from bank notifications: when an app you picked tells you about a payment, one tap adds it. Off until
   turned on, and only the picked apps are read, on the phone. Left out of the releases on GitHub, because Play Protect
   blocks installing apps with it from outside a store. Build with `--dart-define=BANK_NOTIFICATIONS=true` to have it.
@@ -40,7 +40,7 @@ phase.
   bought picks the category: petrol goes under Fuel, also when the station calls itself a mart.
   Printed or handwritten receipts are recognized without choosing a language: Malay, Indonesian, English and others in
   Latin letters, Chinese, Japanese, Korean, Hindi, Thai, Tamil and Arabic. 
-- Scan is beside Add and opens the scanner at once: one button takes the picture, "Pictures" adds from what is there
+- Scan is at the end of the bar on every tab and opens the scanner at once: one button takes the picture, "Pictures" adds from what is there
   already, "Paste text" takes an order confirmation from an email. A receipt that leaves nothing in doubt is saved
   right away, with room for a note, Undo and Edit. Anything unclear is shown first.
 - A note can be added to any entry: under the amount while adding, after a scan, and on a saved entry.

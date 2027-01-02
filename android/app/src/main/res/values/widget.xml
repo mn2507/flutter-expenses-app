@@ -37,6 +37,8 @@
     <string name="widget_other">Other</string>
     <string name="widget_scan_button_name">Scan receipt</string>
     <string name="widget_scan_button_description">One tap opens the camera to scan a receipt.</string>
+    <string name="widget_speak_button_name">Say an expense</string>
+    <string name="widget_speak_button_description">One tap, then say it, such as “twelve fifty lunch”. Needs Android 12 or newer.</string>
     <string name="widget_expense">Expense</string>
     <string name="widget_income">Income</string>
     <string name="widget_scan">Scan</string>

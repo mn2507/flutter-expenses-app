@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../logic/quick.dart';
 import '../../logic/spoken.dart';
 import '../../services/speech.dart';
 import '../../state/actions.dart';
@@ -17,17 +18,21 @@ final speechAvailableProvider = FutureProvider<bool>((ref) => Speech.available()
 /// Listens, then saves what was said. When something is missing or unclear
 /// the add screen opens instead, with what was understood filled in.
 Future<void> addBySpeaking(BuildContext context, WidgetRef ref) async {
-  final said = await openSheet<String>(context, (_) => const _Listening());
-  if (said == null || said.trim().isEmpty || !context.mounted) return;
   final actions = ref.read(actionsProvider);
   final account = actions.defaultAccount();
-  final found = parseSpoken(
-    said,
-    currency: account?.currency ?? ref.read(settingsProvider).baseCurrency,
-    categories: ref.read(categoriesProvider),
-    txns: ref.read(transactionsProvider),
-    now: DateTime.now(),
+  final currency = account?.currency ?? ref.read(settingsProvider).baseCurrency;
+  final categories = ref.read(categoriesProvider);
+  final txns = ref.read(transactionsProvider);
+  final found = await openSheet<Found>(
+    context,
+    (_) => _Listening(
+      expected: expectedWords(currency: currency, categories: categories, txns: txns),
+      understand: (heard) =>
+          parseHeard(heard, currency: currency, categories: categories, txns: txns, now: DateTime.now()),
+      complete: (found, answer) => withAnswer(found, answer, categories),
+    ),
   );
+  if (found == null || !context.mounted) return;
   if (!found.sure || account == null || !ref.read(settingsProvider).quickSave) {
     await openTxnForm(context, type: found.type, found: found, items: found.items);
     return;
@@ -39,7 +44,11 @@ Future<void> addBySpeaking(BuildContext context, WidgetRef ref) async {
 }
 
 class _Listening extends StatefulWidget {
-  const _Listening();
+  const _Listening({required this.expected, required this.understand, required this.complete});
+
+  final List<String> expected;
+  final Found Function(List<String> heard) understand;
+  final Found Function(Found found, Found answer) complete;
 
   @override
   State<_Listening> createState() => _ListeningState();
@@ -48,6 +57,9 @@ class _Listening extends StatefulWidget {
 class _ListeningState extends State<_Listening> {
   String _heard = '';
   SpeechProblem? _problem;
+
+  /// What was understood before, while asking for the amount or what it was for.
+  Found? _found;
 
   @override
   void initState() {
@@ -61,10 +73,30 @@ class _ListeningState extends State<_Listening> {
       _problem = null;
     });
     Speech.start(
+      expected: widget.expected,
       onPartial: (t) => setState(() => _heard = t),
-      onDone: (t) => Navigator.pop(context, t),
-      onProblem: (p) => setState(() => _problem = p),
+      onDone: _done,
+      onProblem: (p) {
+        // It can give up on words that it already showed.
+        if (p == SpeechProblem.nothing && _heard.isNotEmpty) return _done([_heard]);
+        // No answer: the add screen asks instead.
+        if (_found != null) return Navigator.pop(context, _found);
+        setState(() => _problem = p);
+      },
     );
+  }
+
+  void _done(List<String> heard) {
+    final before = _found;
+    if (heard.isEmpty && before == null) return setState(() => _problem = SpeechProblem.nothing);
+    final found = widget.understand(heard);
+    if (before != null) return Navigator.pop(context, widget.complete(before, found));
+    // People stop to think between the two. Asked once, and only when the other half is there.
+    if (found.payee.isEmpty && (found.amount == null) != (found.categoryId == null)) {
+      _found = found;
+      return _start();
+    }
+    Navigator.pop(context, found);
   }
 
   @override
@@ -94,7 +126,12 @@ class _ListeningState extends State<_Listening> {
           const SizedBox(height: 18),
           Text(
             switch (problem) {
-              null => _heard.isEmpty ? 'Say the amount and what it was for' : _heard,
+              null when _heard.isNotEmpty => _heard,
+              null => switch (_found) {
+                null => 'Say the amount and what it was for',
+                Found(amount: null) => 'How much was it?',
+                _ => 'What was it for?',
+              },
               SpeechProblem.unavailable => 'This phone can\'t turn speech into text by itself',
               SpeechProblem.permission => 'Allow the microphone for Whalespend in the phone\'s settings to use this',
               SpeechProblem.language =>
@@ -107,7 +144,11 @@ class _ListeningState extends State<_Listening> {
           ),
           const SizedBox(height: 8),
           Text(
-            problem == null ? 'Such as "twelve fifty lunch". Your voice stays on this phone.' : '',
+            problem == null && _found != null
+                ? 'Your voice stays on this phone.'
+                : problem == null
+                ? 'Such as "twelve fifty lunch". Your voice stays on this phone.'
+                : '',
             textAlign: TextAlign.center,
             style: context.text.bodyMedium?.copyWith(color: muted),
           ),

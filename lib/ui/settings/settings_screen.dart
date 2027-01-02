@@ -34,7 +34,7 @@ import 'rates_screen.dart';
 import 'widgets_screen.dart';
 
 /// The same as in pubspec.yaml, which a test checks.
-const appVersion = '1.14.0';
+const appVersion = '1.15.0';
 
 /// Settings: the few that people look for first. The rest are one tap away,
 /// on the same screen opened with [more].
@@ -236,37 +236,47 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-          child: Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              for (final e in themeSeeds.entries)
-                Tooltip(
-                  message: e.key,
-                  child: GestureDetector(
-                    onTap: () => _change((x) => x.copyWith(seedColor: argb(e.value), useDynamicColor: false)),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: e.value,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: !s.useDynamicColor && s.seedColor == argb(e.value)
-                              ? context.scheme.onSurface
-                              : Colors.transparent,
-                          width: 3,
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+          // All in one row, each with the whole of its share to tap.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Row(
+              children: [
+                for (final e in themeSeeds.entries)
+                  Expanded(
+                    child: Tooltip(
+                      message: e.key,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _change((x) => x.copyWith(seedColor: argb(e.value), useDynamicColor: false)),
+                        child: SizedBox(
+                          height: 48,
+                          child: Center(
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: e.value,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: !s.useDynamicColor && s.seedColor == argb(e.value)
+                                      ? context.scheme.onSurface
+                                      : Colors.transparent,
+                                  width: 3,
+                                ),
+                              ),
+                              child: !s.useDynamicColor && s.seedColor == argb(e.value)
+                                  ? Icon(Icons.check_rounded, color: inkOn(e.value), size: 18)
+                                  : null,
+                            ),
+                          ),
                         ),
                       ),
-                      child: !s.useDynamicColor && s.seedColor == argb(e.value)
-                          ? Icon(Icons.check_rounded, color: inkOn(e.value), size: 20)
-                          : null,
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ]),

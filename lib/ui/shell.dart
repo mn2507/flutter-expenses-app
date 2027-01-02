@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -38,6 +39,9 @@ const _destinations = [
   (AppTab.friends, Icons.people_outline_rounded, Icons.people_rounded, 'Friends'),
   (AppTab.wallet, Icons.account_balance_wallet_outlined, Icons.account_balance_wallet_rounded, 'Wallet'),
 ];
+
+/// How wide Add and Scan are on the rail where it shows names.
+const _railButtonWidth = 188.0;
 
 /// The frame around the three tabs and the Add button: a bar at the bottom on
 /// phones, a rail at the side on tablets, unfolded foldables and desktops.
@@ -321,16 +325,28 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     final Widget content;
     if (isCompact(context) || (hinge != null && hinge.left < 400)) {
       content = Scaffold(
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            _rehearsing
-                ? const ExcludeSemantics(
-                    child: ExcludeFocus(child: TickerMode(enabled: false, child: TxnForm())),
-                  )
-                : const SizedBox.shrink(),
-            body,
-          ],
+        // The page ends where the bar does, except under the wave that lifts
+        // the Add button: that one rises over the page.
+        extendBody: true,
+        body: Builder(
+          builder: (context) => Padding(
+            padding: EdgeInsets.only(bottom: math.max(0, MediaQuery.paddingOf(context).bottom - _BottomBar.crest)),
+            child: MediaQuery.removePadding(
+              context: context,
+              removeBottom: true,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _rehearsing
+                      ? const ExcludeSemantics(
+                          child: ExcludeFocus(child: TickerMode(enabled: false, child: TxnForm())),
+                        )
+                      : const SizedBox.shrink(),
+                  body,
+                ],
+              ),
+            ),
+          ),
         ),
         bottomNavigationBar: _BottomBar(selected: tab.index, onSelect: select, split: split),
       );
@@ -359,12 +375,15 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                     children: [
                       if (!tight) ...[_Logo(name: extended), const SizedBox(height: 20)],
                       extended
-                          ? FloatingActionButton.extended(
-                              heroTag: 'rail-add',
-                              onPressed: add,
-                              tooltip: 'Add (N)',
-                              icon: const Icon(Icons.add_rounded),
-                              label: const Text('Add'),
+                          ? SizedBox(
+                              width: _railButtonWidth,
+                              child: FloatingActionButton.extended(
+                                heroTag: 'rail-add',
+                                onPressed: add,
+                                tooltip: 'Add (N)',
+                                icon: const Icon(Icons.add_rounded),
+                                label: const Text('Add'),
+                              ),
                             )
                           : FloatingActionButton(
                               heroTag: 'rail-add',
@@ -373,7 +392,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
                               child: const Icon(Icons.add_rounded, size: 28),
                             ),
                       SizedBox(height: tight ? 8 : 12),
-                      const _ScanButton(),
+                      _ScanButton(wide: extended),
                     ],
                   ),
                 ),
@@ -405,94 +424,208 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   }
 }
 
-/// The three tabs and, in thumb's reach, the Add button. It is part of the bar
-/// rather than floating over the page, so it never covers an amount.
-class _BottomBar extends StatelessWidget {
+/// The tabs with Add raised in the middle, where either thumb reaches it, on a
+/// wave in the bar's edge. Scan at the end evens out the two sides.
+class _BottomBar extends ConsumerWidget {
   const _BottomBar({required this.selected, required this.onSelect, required this.split});
 
   final int selected;
   final ValueChanged<int> onSelect;
   final bool split;
 
+  /// How far the wave rises above the rest of the bar.
+  static const crest = 16.0;
+
+  /// Where each tab stands among the five places of the bar.
+  static const _places = [0, 1, 3];
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    Widget tab(int i) {
+      final (_, icon, selectedIcon, label) = _destinations[i];
+      return Expanded(
+        child: _BarItem(
+          icon: i == selected ? selectedIcon : icon,
+          label: label,
+          selected: i == selected,
+          onTap: () => onSelect(i),
+        ),
+      );
+    }
+
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.2,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
+      child: CustomPaint(
+        painter: _WavePainter(
           color: context.scheme.surfaceContainerLow,
-          border: Border(top: BorderSide(color: context.scheme.outlineVariant.withValues(alpha: 0.5))),
+          line: context.scheme.outlineVariant,
+          center: _width(context) / 2,
         ),
         child: SafeArea(
           top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Stack(
-                    children: [
-                      // One mark that swims from tab to tab.
-                      Positioned.fill(
-                        child: AnimatedAlign(
-                          duration: const Duration(milliseconds: 420),
-                          curve: Curves.easeOutBack,
-                          alignment: Alignment(selected * 2 / (_destinations.length - 1) - 1, -1),
-                          child: FractionallySizedBox(
-                            widthFactor: 1 / _destinations.length,
-                            child: Center(
-                              heightFactor: 1,
-                              child: Container(
-                                margin: const EdgeInsets.only(top: 3),
-                                width: 54,
-                                height: 30,
-                                decoration: ShapeDecoration(
-                                  color: context.scheme.primaryContainer,
-                                  shape: const StadiumBorder(),
+          child: Align(
+            alignment: Alignment.topLeft,
+            heightFactor: 1,
+            child: SizedBox(
+              width: _width(context),
+              child: Stack(
+                alignment: Alignment.topCenter,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, crest + 6, 4, 6),
+                    child: Stack(
+                      children: [
+                        // One mark that swims from tab to tab.
+                        Positioned.fill(
+                          child: AnimatedAlign(
+                            duration: const Duration(milliseconds: 420),
+                            curve: Curves.easeOutBack,
+                            alignment: Alignment(_places[selected] / 2 - 1, -1),
+                            child: FractionallySizedBox(
+                              widthFactor: 1 / 5,
+                              child: Center(
+                                heightFactor: 1,
+                                child: Container(
+                                  margin: const EdgeInsets.only(top: 3),
+                                  width: 54,
+                                  height: 30,
+                                  decoration: ShapeDecoration(
+                                    color: context.scheme.primaryContainer,
+                                    shape: const StadiumBorder(),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      Row(
-                        children: [
-                          for (final (i, (_, icon, selectedIcon, label)) in _destinations.indexed)
+                        Row(
+                          children: [
+                            tab(0),
+                            tab(1),
+                            const Expanded(child: SizedBox.shrink()),
+                            tab(2),
                             Expanded(
-                              child: _BarItem(
-                                icon: i == selected ? selectedIcon : icon,
-                                label: label,
-                                selected: i == selected,
-                                onTap: () => onSelect(i),
+                              child: Tooltip(
+                                message: 'Scan a receipt',
+                                child: _BarItem(
+                                  icon: Icons.document_scanner_outlined,
+                                  label: 'Scan',
+                                  onTap: () {
+                                    tapFeedback(ref);
+                                    startScanFlow(context, ref);
+                                  },
+                                ),
                               ),
                             ),
-                        ],
-                      ),
-                    ],
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                const _ScanButton(),
-                const SizedBox(width: 8),
-                // The button grows into the screen it opens.
-                GrowButton(
-                  color: colors.accent,
-                  page: ModalPage(child: TxnForm(split: split)),
-                  child: SizedBox(
-                    height: 56,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 0, 20, 0),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.add_rounded, color: colors.onAccent, size: 26),
-                          const SizedBox(width: 6),
-                          Text('Add', style: context.text.titleMedium?.copyWith(color: colors.onAccent)),
-                        ],
+                  Padding(
+                    padding: const EdgeInsets.only(top: 7),
+                    child: Tooltip(
+                      message: 'Add',
+                      // The button grows into the screen it opens.
+                      child: GrowButton(
+                        color: colors.accent,
+                        page: ModalPage(child: TxnForm(split: split)),
+                        child: SizedBox.square(
+                          dimension: 62,
+                          child: Icon(Icons.add_rounded, color: colors.onAccent, size: 34),
+                        ),
                       ),
                     ),
                   ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The room for the buttons. On a foldable held like a book that is the left
+  /// page, clear of the hinge.
+  static double _width(BuildContext context) => verticalHingeOf(context)?.left ?? MediaQuery.sizeOf(context).width;
+}
+
+/// The bar, whose top edge swells into a wave around [center].
+class _WavePainter extends CustomPainter {
+  const _WavePainter({required this.color, required this.line, required this.center});
+
+  final Color color;
+  final Color line;
+  final double center;
+
+  Path _edge(Size size) => Path()
+    ..moveTo(0, _BottomBar.crest)
+    ..lineTo(center - 62, _BottomBar.crest)
+    ..cubicTo(center - 38, _BottomBar.crest, center - 32, 0.5, center, 0.5)
+    ..cubicTo(center + 32, 0.5, center + 38, _BottomBar.crest, center + 62, _BottomBar.crest)
+    ..lineTo(size.width, _BottomBar.crest);
+
+  Path _shape(Size size) => _edge(size)
+    ..lineTo(size.width, size.height)
+    ..lineTo(0, size.height)
+    ..close();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawPath(_shape(size), Paint()..color = color);
+    canvas.drawPath(
+      _edge(size),
+      Paint()
+        ..color = line
+        ..style = PaintingStyle.stroke,
+    );
+  }
+
+  /// Beside the wave, a tap is meant for the page.
+  @override
+  bool hitTest(Offset position) => position.dy >= _BottomBar.crest || (position.dx - center).abs() < 40;
+
+  @override
+  bool shouldRepaint(_WavePainter old) => old.color != color || old.line != line || old.center != center;
+}
+
+/// Scans a receipt from any tab, on the rail. Quieter than Add, and not in the
+/// color of the chosen tab.
+class _ScanButton extends ConsumerWidget {
+  const _ScanButton({required this.wide});
+
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final color = context.scheme.onSurface;
+    return Tooltip(
+      message: 'Scan a receipt',
+      child: Material(
+        color: context.scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            tapFeedback(ref);
+            startScanFlow(context, ref);
+          },
+          child: SizedBox(
+            width: wide ? _railButtonWidth : 56,
+            height: 56,
+            child: Flex(
+              direction: wide ? Axis.horizontal : Axis.vertical,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.document_scanner_outlined, size: 24, color: color),
+                SizedBox(width: wide ? 8 : 0, height: 3),
+                Text(
+                  'Scan',
+                  style: wide
+                      ? context.text.labelLarge?.copyWith(color: color, fontSize: 16)
+                      : context.text.labelMedium?.copyWith(color: color, fontWeight: FontWeight.w700),
                 ),
               ],
             ),
@@ -501,45 +634,6 @@ class _BottomBar extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Scans a receipt from any tab.
-class _ScanButton extends ConsumerWidget {
-  const _ScanButton();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Tooltip(
-    message: 'Scan a receipt',
-    child: Material(
-      color: context.scheme.primaryContainer,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () {
-          tapFeedback(ref);
-          startScanFlow(context, ref);
-        },
-        child: SizedBox(
-          width: 56,
-          height: 56,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.document_scanner_rounded, size: 24, color: context.scheme.onPrimaryContainer),
-              const SizedBox(height: 3),
-              Text(
-                'Scan',
-                style: context.text.labelMedium?.copyWith(
-                  color: context.scheme.onPrimaryContainer,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 /// The whale, with the app's name where there is room for it.
@@ -565,7 +659,7 @@ class _Logo extends StatelessWidget {
 }
 
 class _BarItem extends StatelessWidget {
-  const _BarItem({required this.icon, required this.label, required this.selected, required this.onTap});
+  const _BarItem({required this.icon, required this.label, this.selected = false, required this.onTap});
 
   final IconData icon;
   final String label;

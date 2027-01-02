@@ -393,6 +393,10 @@ final _asideLine = RegExp(
   r'|facebook|instagram|wifi|password)\b|\b\d{5}\b|@',
 );
 
+/// The id of the built-in category that something [said], such as "60 at Shell",
+/// is about, and whether that is clear.
+(String?, bool) spokenCategory(String said) => _categoryOf(said);
+
 /// The id of the built-in category that [lines], in lower case, are about, and
 /// whether that is clear. [name] is who was paid. Null when nothing gives it
 /// away.

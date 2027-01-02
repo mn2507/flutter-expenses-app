@@ -9,6 +9,7 @@ import '../../state/actions.dart';
 import '../../state/providers.dart';
 import '../app_keys.dart';
 import '../theme.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/private.dart';
 import 'category_grid.dart';
@@ -82,6 +83,8 @@ class _AgainRowState extends ConsumerState<AgainRow> {
         height: 48,
         child: ListView(
           scrollDirection: Axis.horizontal,
+          // On a phone the row runs to the edge of the screen, not of the cards.
+          clipBehavior: hasTwoPanes(context) ? Clip.hardEdge : Clip.none,
           children: [
             // These come first, so they never move.
             Center(

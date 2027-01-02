@@ -19,23 +19,26 @@ abstract final class Speech {
     }
   }
 
+  /// Listens for one sentence. [onDone] gets what was heard in up to five ways,
+  /// the likeliest first. The [expected] words help to tell names apart, and
+  /// like the sound they stay on the phone.
   static Future<void> start({
+    required List<String> expected,
     required ValueChanged<String> onPartial,
-    required ValueChanged<String> onDone,
+    required ValueChanged<List<String>> onDone,
     required ValueChanged<SpeechProblem> onProblem,
   }) async {
     _channel.setMethodCallHandler((call) async {
-      final text = call.arguments as String;
       switch (call.method) {
         case 'partial':
-          onPartial(text);
+          onPartial((call.arguments as List).cast<String>().firstOrNull ?? '');
         case 'done':
-          onDone(text);
+          onDone((call.arguments as List).cast<String>());
         case 'error':
-          onProblem(SpeechProblem.values.byName(text));
+          onProblem(SpeechProblem.values.byName(call.arguments as String));
       }
     });
-    await _channel.invokeMethod<void>('start');
+    await _channel.invokeMethod<void>('start', {'expected': expected});
   }
 
   /// Lets go of the microphone.
