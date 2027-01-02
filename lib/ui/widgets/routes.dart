@@ -44,9 +44,36 @@ class _AfterFirstFrame extends Simulation {
   bool isDone(double time) => _start != null && time - _start! >= seconds;
 }
 
+/// Lays a page out at the size of the window.
+///
+/// Flutter doesn't resize a page that another one covers, but does tell it the
+/// new size of the window when a phone is unfolded. A layout for that size in
+/// the space of the old one would fail.
+class WindowSized extends StatelessWidget {
+  const WindowSized({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final Size(:width, :height) = MediaQuery.sizeOf(context);
+    return OverflowBox(
+      alignment: Alignment.topLeft,
+      minWidth: width,
+      maxWidth: width,
+      minHeight: height,
+      maxHeight: height,
+      child: child,
+    );
+  }
+}
+
 /// The platform's own page transition, with a smooth start.
 class SmoothPageRoute<T> extends MaterialPageRoute<T> with _SmoothStart<T> {
   SmoothPageRoute({required super.builder, super.fullscreenDialog});
+
+  @override
+  Widget buildContent(BuildContext context) => WindowSized(child: super.buildContent(context));
 }
 
 /// A bottom sheet with a smooth start, set up as `showModalBottomSheet` does.
@@ -130,7 +157,7 @@ class _GrowRoute<T> extends PageRoute<T> with _SmoothStart<T> {
 
   @override
   Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) =>
-      Semantics(scopesRoute: true, explicitChildNodes: true, child: page);
+      Semantics(scopesRoute: true, explicitChildNodes: true, child: WindowSized(child: page));
 
   @override
   Widget buildTransitions(

@@ -27,7 +27,10 @@ beforeEach(() => {
 		return Response.json(google, { status: google.error === undefined ? 200 : 400 });
 	});
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
+});
 
 const call = (path: string, init: RequestInit = {}) =>
 	exports.default.fetch(new Request(SITE + path, { redirect: "manual", ...init }));
@@ -130,4 +133,45 @@ it("needs the page's secret once the app lock was used, until it is turned off",
 
 	const open = cookies(await post("/auth/token?lock=off", locked, SITE, unlocked))[0] ?? "";
 	expect((await post("/auth/token", open)).status).toBe(200);
+});
+
+it("passes reports of the page on to Sentry without anything of the visitor", async () => {
+	vi.stubEnv("PROD", true);
+	const sent: Array<[string, RequestInit]> = [];
+	vi.stubGlobal("fetch", async (to: string, init: RequestInit) => {
+		sent.push([to, init]);
+		return new Response();
+	});
+	const headers = { Origin: SITE, Cookie: "__Host-session=x", "CF-Connecting-IP": "203.0.113.7" };
+	const problem = (body: string, extra = {}) =>
+		call("/api/problem", { method: "POST", headers: { ...headers, ...extra }, body });
+
+	expect((await problem("{}\n{}")).status).toBe(204);
+	const [to, init] = sent[0] ?? ["", {}];
+	expect(new URL(to).host).toBe("o4512654469693440.ingest.de.sentry.io");
+	expect(init.headers).toEqual({ "Content-Type": "application/x-sentry-envelope" });
+	expect(await new Response(init.body).text()).toBe("{}\n{}");
+
+	expect((await problem("{}", { Origin: "https://evil.example" })).status).toBe(403);
+	expect((await problem("x".repeat(300_000))).status).toBe(413);
+	expect(sent).toHaveLength(1);
+});
+
+it("reports that Google refused, without what it said", async () => {
+	const { session } = await signIn();
+	vi.stubEnv("PROD", true);
+	const sent: Array<string> = [];
+	vi.stubGlobal("fetch", async (to: string, init: RequestInit) => {
+		if (to.startsWith("https://oauth2.googleapis.com/")) {
+			return Response.json({ error: "Secret text of Google" }, { status: 500 });
+		}
+		sent.push(String(init.body));
+		return new Response();
+	});
+	expect((await post("/auth/token", session)).status).toBe(502);
+	expect((await post("/auth/token", session)).status).toBe(502);
+	expect(sent).toHaveLength(1);
+	expect(sent[0]).toContain('"value":"Answered 500 "');
+	expect(sent[0]).toContain('"infer_ip":"never"');
+	expect(sent[0]).not.toMatch(/secret/i);
 });

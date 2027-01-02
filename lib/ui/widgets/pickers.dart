@@ -323,6 +323,17 @@ class ColorSwatches extends StatelessWidget {
 // Date
 // ---------------------------------------------------------------------------
 
+/// Lets a picker lie on its side where it only has half of the screen, above the
+/// fold of a phone that stands on a table.
+Widget fitShort(BuildContext context, Widget? picker) => LayoutBuilder(
+  builder: (context, constraints) => MediaQuery(
+    data: constraints.maxHeight < 480
+        ? MediaQuery.of(context).copyWith(size: constraints.biggest)
+        : MediaQuery.of(context),
+    child: picker!,
+  ),
+);
+
 /// Picks a date and, when [withTime] is set, a time of day.
 Future<DateTime?> pickDate(
   BuildContext context,
@@ -337,6 +348,7 @@ Future<DateTime?> pickDate(
     initialDate: initial,
     firstDate: first ?? DateTime(2000),
     lastDate: last ?? DateTime(DateTime.now().year + 10, 12, 31),
+    builder: fitShort,
   );
   if (date == null) return null;
   if (!withTime || !context.mounted) {
@@ -346,6 +358,7 @@ Future<DateTime?> pickDate(
     context: context,
     useRootNavigator: true,
     initialTime: TimeOfDay.fromDateTime(initial),
+    builder: fitShort,
   );
   final t = time ?? TimeOfDay.fromDateTime(initial);
   return DateTime(date.year, date.month, date.day, t.hour, t.minute);

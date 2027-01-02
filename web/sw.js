@@ -9,6 +9,12 @@ const isAppFile = (url) =>
   url.origin === location.origin && !url.pathname.startsWith('/auth/') && !url.pathname.startsWith('/privacy');
 const versionOf = (url) => new URL(url).pathname.match(/^\/v\/[^/]+\//)?.[0];
 
+// The page knows whether problems may be reported, see reports.js.
+const tell = async ({ name, stack }) => {
+  for (const page of await clients.matchAll()) page.postMessage({ name, stack });
+};
+addEventListener('error', (event) => event.error && tell(event.error));
+
 addEventListener('install', () => skipWaiting());
 addEventListener('activate', (event) =>
   event.waitUntil(
@@ -54,7 +60,7 @@ addEventListener('fetch', (event) => {
       }
       try {
         const response = await fetch(request);
-        if (response.ok) event.waitUntil(cache.put(key, response.clone()));
+        if (response.ok) event.waitUntil(cache.put(key, response.clone()).catch(tell));
         return response;
       } catch (e) {
         const stored = await cache.match(key);

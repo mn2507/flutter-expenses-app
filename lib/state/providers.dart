@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../logic/ledger.dart';
 import '../logic/quick.dart';
 import '../logic/split.dart';
+import '../services/problem_reports.dart';
 import '../services/rates_service.dart';
 
 /// The open database. Overridden in `main` once it has been opened.
@@ -204,7 +205,8 @@ class RatesNotifier extends Notifier<Rates> {
       state = state.copyWith(live: live, fetchedAt: DateTime.now());
       await _save();
       return true;
-    } catch (_) {
+    } catch (e, stack) {
+      problemReports.report(e, stack, 'rates.refresh');
       return false;
     }
   }
@@ -397,3 +399,16 @@ final groupExpensesProvider = Provider.family<List<SharedExpense>, String?>((ref
       if (groupId == null ? !groups.containsKey(e.groupId) : e.groupId == groupId) e,
   ];
 });
+
+/// Whether problem reports are sent from this device. Null until the person has answered.
+class ReportsChoice extends Notifier<bool?> {
+  @override
+  bool? build() => problemReports.choice;
+
+  Future<void> choose(bool on) {
+    state = on;
+    return problemReports.choose(on);
+  }
+}
+
+final reportsChoiceProvider = NotifierProvider<ReportsChoice, bool?>(ReportsChoice.new);

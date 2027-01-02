@@ -88,6 +88,11 @@ final _money = RegExp(
 
 /// Repairs what text recognition does to prices: "12 .50", "1O.5O", "l2.50".
 String _mend(String line) => line
+    // The digits of other scripts, as in ٤٥ and ४५.
+    .replaceAllMapped(RegExp('[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F\u0BE6-\u0BEF\u0E50-\u0E59]'), (m) {
+      final c = m[0]!.codeUnitAt(0);
+      return '${c - const [0xE50, 0xBE6, 0x966, 0x6F0, 0x660].firstWhere((nought) => c >= nought)}';
+    })
     // Full-width signs, as in １２０ and ￥.
     .replaceAllMapped(RegExp('[\uFF01-\uFF5E\uFFE5]'), (m) {
       final c = m[0]!.codeUnitAt(0);

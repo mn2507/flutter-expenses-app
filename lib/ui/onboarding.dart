@@ -60,26 +60,28 @@ class _OnboardingState extends ConsumerState<Onboarding> {
       _ => ('login', _login()),
     };
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(28),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const _Tiles(),
-                  const SizedBox(height: 36),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
-                    child: Column(
-                      key: ValueKey(step),
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: content,
+      body: DisplayFeatureSubScreen(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _Tiles(),
+                    const SizedBox(height: 36),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      child: Column(
+                        key: ValueKey(step),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: content,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

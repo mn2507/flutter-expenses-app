@@ -10,6 +10,7 @@ import '../core/currencies.dart';
 import '../core/dates.dart';
 import '../data/models.dart' show TxType;
 import '../logic/quick.dart';
+import 'problem_reports.dart';
 
 /// What a quick entry point can ask for.
 enum QuickKind { expense, income, transfer, scan, split, speak, repeat, edit, shared, home, wallet }
@@ -153,8 +154,9 @@ abstract final class QuickEntry {
         ShortcutItem(type: 'scan', localizedTitle: 'Scan receipt', icon: 'ic_shortcut_scan'),
         ShortcutItem(type: 'split', localizedTitle: 'Split a bill', icon: 'ic_shortcut_split'),
       ]);
-    } catch (e) {
+    } catch (e, stack) {
       debugPrint('Could not set up widgets and shortcuts: $e');
+      problemReports.report(e, stack, 'widgets.setup');
     }
   }
 
@@ -212,9 +214,10 @@ abstract final class QuickEntry {
           'repeat${i}_amount': r.amount,
         },
       }, keep: shown);
-    } catch (e) {
+    } catch (e, stack) {
       _sent = null;
       debugPrint('Could not update widgets: $e');
+      problemReports.report(e, stack, 'widgets.update');
     }
   }
 
@@ -241,8 +244,9 @@ abstract final class QuickEntry {
       } else {
         await _saveIos(const {});
       }
-    } catch (e) {
+    } catch (e, stack) {
       debugPrint('Could not clear the widgets: $e');
+      problemReports.report(e, stack, 'widgets.clear');
     }
   }
 
@@ -266,8 +270,9 @@ abstract final class QuickEntry {
       if (entries.isEmpty) return;
       await record(entries);
       await _channel.invokeMethod<void>('clearInbox', {'count': entries.length});
-    } catch (e) {
+    } catch (e, stack) {
       debugPrint('Could not take over the entries made on widgets: $e');
+      problemReports.report(e, stack, 'widgets.take');
     }
   }
 
@@ -280,8 +285,9 @@ abstract final class QuickEntry {
     if (!_android) return false;
     try {
       return await _channel.invokeMethod<bool>('leave', {'message': message}) ?? false;
-    } catch (e) {
+    } catch (e, stack) {
       debugPrint('Could not leave the app: $e');
+      problemReports.report(e, stack, 'app.leave');
       return false;
     }
   }
@@ -349,8 +355,9 @@ abstract final class QuickEntry {
     if (!_android) return false;
     try {
       return await _channel.invokeMethod<bool>('addTile') ?? false;
-    } catch (e) {
+    } catch (e, stack) {
       debugPrint('Could not offer the quick settings tile: $e');
+      problemReports.report(e, stack, 'tile.offer');
       return false;
     }
   }

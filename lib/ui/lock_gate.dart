@@ -132,30 +132,32 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
         Positioned.fill(
           child: Material(
             color: context.scheme.surface,
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.lock_rounded, size: 56, color: context.scheme.primary),
-                  if (_locked) ...[
-                    const SizedBox(height: 16),
-                    Text('Whalespend is locked', style: context.text.titleLarge),
-                    if (_noScreenLock)
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(32, 8, 32, 0),
-                        child: Text(
-                          'This device no longer has a screen lock. Set one up in its settings to unlock the app.',
-                          textAlign: TextAlign.center,
+            child: DisplayFeatureSubScreen(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.lock_rounded, size: 56, color: context.scheme.primary),
+                    if (_locked) ...[
+                      const SizedBox(height: 16),
+                      Text('Whalespend is locked', style: context.text.titleLarge),
+                      if (_noScreenLock)
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(32, 8, 32, 0),
+                          child: Text(
+                            'This device no longer has a screen lock. Set one up in its settings to unlock the app.',
+                            textAlign: TextAlign.center,
+                          ),
                         ),
+                      const SizedBox(height: 24),
+                      FilledButton.icon(
+                        onPressed: _unlock,
+                        icon: const Icon(Icons.fingerprint_rounded),
+                        label: const Text('Unlock'),
                       ),
-                    const SizedBox(height: 24),
-                    FilledButton.icon(
-                      onPressed: _unlock,
-                      icon: const Icon(Icons.fingerprint_rounded),
-                      label: const Text('Unlock'),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

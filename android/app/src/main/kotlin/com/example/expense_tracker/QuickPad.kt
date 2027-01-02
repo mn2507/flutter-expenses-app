@@ -71,7 +71,8 @@ object WidgetData {
     private val prefs = SealedPrefs(HomeWidgetPlugin::getData)
 
     /** Null too when the phone can't read it just now. The widget then asks to open the app, which sends it again. */
-    fun read(context: Context, key: String): JSONObject? = runCatching { prefs.read(context, key) }.getOrNull()?.let(::JSONObject)
+    fun read(context: Context, key: String): JSONObject? = runCatching { prefs.read(context, key) }
+        .onFailure { ProblemReports.report(it, "widgets.read") }.getOrNull()?.let(::JSONObject)
 
     fun update(context: Context, pad: String, alerts: String) {
         val hidden = MoneyAlerts.hides(context)
@@ -118,7 +119,8 @@ internal class Money(json: JSONObject) {
  */
 class QuickPad(private val context: Context, private val surface: String) {
     private val config = WidgetData.read(context, "pad")
-    private val state = JSONObject(runCatching { states.read(context, surface) }.getOrNull() ?: "{}")
+    private val state = JSONObject(runCatching { states.read(context, surface) }
+        .onFailure { ProblemReports.report(it, "pad.read") }.getOrNull() ?: "{}")
 
     /** False until the app has been opened once. */
     val ready get() = config != null
@@ -333,7 +335,7 @@ class QuickPad(private val context: Context, private val surface: String) {
     }
 
     // Losing a digit is better than stopping the app.
-    private fun store() { runCatching { states.write(context, surface, state.toString()) } }
+    private fun store() { runCatching { states.write(context, surface, state.toString()) }.onFailure { ProblemReports.report(it, "pad.store") } }
 
     fun forget() = states.remove(context, surface)
 

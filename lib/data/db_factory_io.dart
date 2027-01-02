@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sembast/sembast_io.dart';
 import 'package:sembast/utils/sembast_import_export.dart';
 
+import '../services/problem_reports.dart';
 import 'vault.dart';
 
 // The key is kept by the phone: in the Android Keystore or the iOS Keychain.
@@ -42,8 +43,9 @@ Future<Uint8List?> _makeKey() async {
     final key = Vault.newKey();
     await _keys.write(key: _keyName, value: base64Encode(key));
     return const ListEquality<int>().equals(await _readKey(), key) ? key : null;
-  } catch (e) {
+  } catch (e, stack) {
     debugPrint('This phone cannot keep a key: $e');
+    problemReports.report(e, stack, 'storage.key.make');
     return null;
   }
 }
@@ -68,14 +70,16 @@ Future<Database> openAppDatabase() async {
     }
     // The file came here without its key, from a backup of another phone. It
     // cannot be read anymore. Google Drive or a saved backup still can.
+    problemReports.report(StateError('No key'), StackTrace.current, 'storage.key.gone');
     await sealed.rename(p.join(root, 'unreadable-${DateTime.now().millisecondsSinceEpoch}.db'));
   }
 
   Uint8List? key;
   try {
     key = await _readKey();
-  } catch (e) {
+  } catch (e, stack) {
     debugPrint('Could not read the key: $e');
+    problemReports.report(e, stack, 'storage.key.read');
   }
   key ??= await _makeKey();
   if (key == null) return databaseFactoryIo.openDatabase(plain.path);
@@ -121,9 +125,10 @@ Future<void> _sealOldPhotos() async {
       await writeAttachment(p.basename(f.path), await f.readAsBytes());
     }
     await old.delete(recursive: true);
-  } catch (e) {
+  } catch (e, stack) {
     // What is left can still be read, and is tried again next time.
     debugPrint('Could not encrypt all photos yet: $e');
+    problemReports.report(e, stack, 'storage.photos');
   }
 }
 
@@ -149,7 +154,8 @@ Future<Uint8List?> readAttachment(String id) async {
   if (vault != null && await file.exists()) {
     try {
       return await vault.open(await file.readAsBytes(), context: id);
-    } catch (_) {
+    } catch (e, stack) {
+      problemReports.report(e, stack, 'photo.open');
       return null;
     }
   }

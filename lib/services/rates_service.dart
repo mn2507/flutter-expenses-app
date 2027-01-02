@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'problem_reports.dart';
+
 /// Where live exchange rates come from. The service is free without a key
 /// and asks for a visible credit, which the currency screen shows.
 const ratesSourceName = 'Exchange Rate API';
@@ -13,9 +15,7 @@ Future<Map<String, double>> fetchLatestRates({http.Client? client}) async {
   final c = client ?? http.Client();
   try {
     final response = await c.get(Uri.parse(_endpoint)).timeout(const Duration(seconds: 12));
-    if (response.statusCode != 200) {
-      throw Exception('Rate service answered ${response.statusCode}');
-    }
+    if (response.statusCode != 200) throw BadAnswer(response.statusCode);
     return parseRatesResponse(response.body);
   } finally {
     if (client == null) c.close();

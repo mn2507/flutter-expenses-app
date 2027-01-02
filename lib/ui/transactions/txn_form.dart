@@ -711,7 +711,9 @@ class _TxnFormState extends ConsumerState<TxnForm> {
         },
       ),
     );
-    final keys = Padding(
+    final haptics = ref.watch(settingsProvider.select((s) => s.haptics));
+    final operators = ref.watch(settingsProvider.select((s) => s.calculatorKeys));
+    Widget keys(double? keyHeight) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -720,8 +722,9 @@ class _TxnFormState extends ConsumerState<TxnForm> {
             child: AmountKeypad(
               controller: _calc,
               onSubmit: _save,
-              haptics: ref.watch(settingsProvider.select((s) => s.haptics)),
-              operators: ref.watch(settingsProvider.select((s) => s.calculatorKeys)),
+              haptics: haptics,
+              operators: operators,
+              keyHeight: keyHeight,
             ),
           ),
           AnimatedSize(
@@ -745,32 +748,50 @@ class _TxnFormState extends ConsumerState<TxnForm> {
       ),
     );
 
+    final header = _header();
+
     // Everything has to fit above the keypad, so the largest text sizes stop
     // growing here. The amount itself is already large.
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.2,
-      child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: [
-              _header(),
-              if (isShort(context))
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      entry,
-                      SizedBox(width: 300, child: keys),
-                    ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // In a wide but short space, such as a phone held sideways or half of
+          // one that stands on a table, the keypad goes to the side.
+          final Size(:width, :height) = constraints.biggest;
+          final beside = height < 480 && width >= 500;
+          // On a narrower phone that stands on a table the keypad lies flat.
+          final fold = beside ? null : tableFoldOf(context);
+          final insets = MediaQuery.paddingOf(context);
+          return Scaffold(
+            body: SafeArea(
+              child: Column(
+                children: [
+                  header,
+                  Expanded(
+                    child: Flex(
+                      direction: beside ? Axis.horizontal : Axis.vertical,
+                      crossAxisAlignment: beside ? CrossAxisAlignment.end : CrossAxisAlignment.center,
+                      children: [
+                        entry,
+                        SizedBox(
+                          width: beside ? math.min(300, width * 0.45) : null,
+                          height: fold == null ? null : height - fold.bottom - insets.bottom,
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            heightFactor: fold == null ? 1 : null,
+                            // Beside, the header above and the button below need room too.
+                            child: keys(beside ? ((height - insets.vertical - 136) / 4).clamp(32, 46) : null),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                )
-              else ...[
-                entry,
-                keys,
-              ],
-            ],
-          ),
-        ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

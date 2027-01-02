@@ -84,7 +84,7 @@ class MainActivity : FlutterFragmentActivity() {
         val done = runCatching(change)
         runOnUiThread {
             redrawWidgets(applicationContext)
-            done.fold({ result.success(null) }, { result.error("widgets", it.toString(), null) })
+            done.fold({ result.success(null) }, { result.error(it.javaClass.simpleName, null, null) })
         }
     }
 
@@ -94,6 +94,21 @@ class MainActivity : FlutterFragmentActivity() {
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "expense_tracker/quick")
         this.channel = channel
         speech = Speech(this, flutterEngine.dartExecutor.binaryMessenger)
+        // The Dart side is lib/services/problem_reports_mobile.dart.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "expense_tracker/reports").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "choice" -> result.success(ProblemReports.choice(this))
+                "start" -> {
+                    ProblemReports.start(applicationContext, call.argument<String>("dsn")!!)
+                    result.success(null)
+                }
+                "stop" -> {
+                    ProblemReports.stop(this)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 // A quick entry was saved: confirm it and get out of the way.

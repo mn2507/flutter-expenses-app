@@ -16,6 +16,7 @@ import '../../logic/ledger.dart';
 import '../../logic/quick.dart';
 import '../../logic/receipt_parser.dart';
 import '../../services/ocr.dart';
+import '../../services/problem_reports.dart';
 import '../../services/temp_files.dart';
 import '../../state/actions.dart';
 import '../../state/providers.dart';
@@ -229,7 +230,8 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
       files = source == ImageSource.camera
           ? [?await ImagePicker().pickImage(source: source, maxWidth: 2200, imageQuality: 85)]
           : await ImagePicker().pickMultiImage(maxWidth: 2200, imageQuality: 85);
-    } catch (_) {
+    } catch (e, stack) {
+      problemReports.report(e, stack, 'scan.camera');
       setState(() => _message = 'The camera or photo library could not be opened.');
       return;
     }
@@ -252,7 +254,8 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
       var text = '';
       try {
         bytes = await file.readAsBytes();
-      } catch (_) {
+      } catch (e, stack) {
+        problemReports.report(e, stack, 'scan.photo');
         continue;
       }
       if (!mounted) return;
@@ -263,8 +266,10 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
         _progress = files.length == 1 ? 'Reading the picture…' : 'Reading ${i + 1} of ${files.length}…';
       });
       try {
-        text = await recognizeReceiptText(file.path);
-      } catch (_) {}
+        text = await recognizeReceiptText(bytes);
+      } catch (e, stack) {
+        problemReports.report(e, stack, 'scan.read');
+      }
       if (!mounted) return;
       final here = _parse(text, image: bytes);
       // Two screenshots of one history often overlap.

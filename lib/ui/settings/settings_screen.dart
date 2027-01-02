@@ -13,6 +13,7 @@ import '../../data/models.dart';
 import '../../services/app_lock.dart';
 import '../../services/backup.dart';
 import '../../services/demo_data.dart';
+import '../../services/problem_reports.dart';
 import '../../services/reminders.dart';
 import '../../services/quick_entry.dart';
 import '../../services/sync/sync.dart';
@@ -69,7 +70,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await work();
     } on FormatException catch (e) {
       toast(e.message);
-    } catch (e) {
+    } catch (e, stack) {
+      problemReports.report(e, stack, 'settings.data');
       toast('Something went wrong: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -174,6 +176,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       useRootNavigator: true,
       initialTime: TimeOfDay(hour: s.reminderHour, minute: s.reminderMinute),
+      builder: fitShort,
     );
     if (t == null) return;
     await _change((x) => x.copyWith(reminderHour: t.hour, reminderMinute: t.minute));
@@ -475,6 +478,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           subtitle: const Text('A CSV file with Date and Amount columns.'),
           onTap: _importCsv,
         ),
+        if (problemReports.available)
+          SwitchListTile(
+            secondary: const Icon(Icons.healing_rounded),
+            title: const Text('Send problem reports'),
+            subtitle: const Text('Helps fix crashes and errors. Your entries are never part of it.'),
+            value: ref.watch(reportsChoiceProvider) ?? false,
+            onChanged: ref.read(reportsChoiceProvider.notifier).choose,
+          ),
         if (isEmpty)
           ListTile(
             leading: const Icon(Icons.auto_awesome_rounded),
@@ -496,7 +507,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           leading: const Icon(Icons.info_outline_rounded),
           title: const Text('Whalespend'),
           subtitle: Text(
-            'Version $appVersion. Your data stays on this device'
+            'Version $appVersion. Your entries stay on this device'
             '${ref.watch(syncProvider).isOn ? ' and in your own Google Drive' : ''}.',
           ),
           onTap: () => showLicensePage(

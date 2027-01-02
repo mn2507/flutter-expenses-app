@@ -95,6 +95,7 @@
         } catch (e) {
           if (!(e instanceof NoSecret)) return;
           if (isNew) return withoutLock();
+          reportProblem(e, 'lock.key');
           element('lock-problem').textContent =
             'This browser could not get the key from your passkey. Please try again.';
         }

@@ -37,9 +37,9 @@ phase.
 - Receipts and screenshots: take a photo or choose pictures, and what was paid is read on the device or in the
   browser. A payment screen becomes an expense or an income, a bank or e-wallet history becomes a list to tick and
   add together, and a receipt keeps its items. What is already there is left out. Receipt text can be pasted too.
-  Receipts in Malay, Indonesian, English and other languages in Latin letters, Chinese, Japanese, Korean and Hindi are
-  recognized without choosing one; Tamil only on the web, and on the iPhone only Latin letters. Scan is beside Add, and
-  on phones it opens the camera at once: on Android the document camera, which cuts the receipt out and straightens it.
+  Printed or handwritten receipts are recognized without choosing a language: Malay, Indonesian, English and others in
+  Latin letters, Chinese, Japanese, Korean, Hindi, Thai, Tamil and Arabic. Scan is beside Add, and on phones it opens
+  the camera at once: on Android the document camera, which cuts the receipt out and straightens it.
 - On Android, share a screenshot to Whalespend from any app. Several at once work too.
 - Shops and items that come up often are recognised, put in their usual category and offered when it is held.
 - Home screen and lock screen widgets and app icon shortcuts for expense, income, scan and split. The larger
@@ -79,6 +79,8 @@ phase.
 - On phones, entries and receipt photos are encrypted with a key kept by the phone (Android Keystore, iOS Keychain).
   What the Android widgets work with is encrypted the same way.
   Phone backups don't include any of it on Android; use Google Drive sync or a saved backup to move to another phone.
+- Crashes, errors and loading times can be reported to fix them. Off until you agree, and never with anything you entered:
+  see [Problem reports](#problem-reports).
 
 ## Run it
 
@@ -94,7 +96,7 @@ flutter test                # unit tests for the money, splitting, planning and 
 Build an installable Android app with `flutter build apk`. The website, receipt reading included, is built and put
 online from `server/`. That and setting up Google sign-in are in [docs/google-drive-sync.md](docs/google-drive-sync.md).
 
-iOS needs a Mac with Xcode. The widgets and receipt scanning need a few manual steps there, listed in
+iOS needs a Mac with Xcode. The widgets need a few manual steps there, listed in
 [docs/ios-setup.md](docs/ios-setup.md).
 
 ## Before publishing
@@ -105,6 +107,27 @@ iOS needs a Mac with Xcode. The widgets and receipt scanning need a few manual s
 - Exchange rates come from the free [ExchangeRate-API](https://www.exchangerate-api.com) open endpoint, which asks
   for the attribution shown on the exchange rates screen.
 
+## Problem reports
+
+Home asks once whether problems may be reported to [Sentry](https://sentry.io), and **More settings → Send problem
+reports** changes the answer on that device. Until someone agrees, nothing is sent. Only release builds ask.
+
+- A report is the kind of error, where in the code it happened, a fixed word for the part of the app such as `sync.run`,
+  the versions of the app and system, and the device model. Error messages can quote entries, so they are left out, except
+  for a few fixed ones. Nothing in a report tells people or devices apart.
+- Each cause is sent once, and at most five each time the app starts.
+- Besides errors there are two figures: how long the app took to open (`app.start`) and the share of late frames
+  (`frames.slow`).
+- Reports are built from a list of allowed facts in `lib/services/problem_reports.dart` for Dart, `ProblemReports.kt` for
+  Android, which also covers the widgets and bank notifications, `ProblemReports.swift` for iOS, `web/reports.js` for the
+  page around the web app and `server/src/problems.ts` for the server. Keep their `area` a fixed word.
+- The web app sends reports to `/api/problem` on its own server, which passes them on. The server always reports its own
+  faults, as they hold nothing about anyone.
+- An error that the app gets over by itself is still reported: catch it as `(e, stack)` and call
+  `problemReports.report(e, stack, 'fixed.word')`. A lost connection, a full phone and a refusal are not.
+- Errors in Dart on the web, and crashes outside Dart on iOS, show places in the compiled code only, as no source maps or
+  symbols are uploaded.
+
 ## Releasing
 
 Android versions go on the [releases page](https://github.com/mn2507/flutter-expenses-app/releases). Every release gets a
@@ -113,6 +136,8 @@ new version number:
 - Raise `version` in `pubspec.yaml` and `appVersion` in `lib/ui/settings/settings_screen.dart`: the last number for fixes
   only (1.1.1), the middle one for new features (1.2.0). The number after the `+` goes up by one every time.
 - The tag and the title are both `v1.1.0`, and the file is `whalespend-1.1.0.apk`.
+- Build it with `flutter build apk --release --target-platform android-arm64 --split-per-abi`, so that it holds only what
+  today's phones need, and `--dart-define=GOOGLE_SYNC=true`.
 - It is a normal release, marked as the latest, never a pre-release.
 
 ## How the code is laid out
@@ -124,9 +149,10 @@ new version number:
 | `lib/logic` | Pure rules: balances, budgets, repeating schedules, bill splitting, receipt reading |
 | `lib/state` | Riverpod providers and the actions screens call |
 | `lib/services/sync` | Keeping devices the same through Google Drive |
-| `lib/services` | Exchange rates, backup and CSV, reminders, app lock, widgets and shortcuts |
+| `lib/services` | Exchange rates, backup and CSV, reminders, app lock, widgets and shortcuts, problem reports |
 | `lib/ui` | Screens and shared widgets |
 | `android/app/src/main` | Android widgets, shortcut icons and permissions |
-| `web` | The page around the web app: loading screen, offline use, reading receipts |
+| `web` | The page around the web app: loading screen, offline use, running the models that read receipts |
+| `assets/ocr` | The models that read receipts, made by `tool/ocr_models.py` from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) (Apache 2.0) |
 | `server` | Hosts the web app and keeps people signed in to Google there |
 | `ios/WidgetSources` | The iOS widget, added to the project by following `docs/ios-setup.md` |

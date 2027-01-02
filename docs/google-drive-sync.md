@@ -24,7 +24,7 @@ Logging in and out:
 
 In a browser, Google gives a page access for one hour at a time. `server/` hosts the web app on Cloudflare Workers and
 renews that access. It has no database: the permission is in an encrypted cookie in the user's browser, and entries go
-straight between the browser and Google Drive.
+straight between the browser and Google Drive. It also passes on problem reports, see the README.
 
 With the app lock on, the web app is locked with a passkey (WebAuthn with its `prf` extension, see `web/lock.js`):
 
