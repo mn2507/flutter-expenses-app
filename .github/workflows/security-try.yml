@@ -11,7 +11,7 @@ jobs:
       - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: 21}
       - run: git clone --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter" && echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
-      - run: flutter pub get --enforce-lockfile && (cd android && ./gradlew :app:testDebugUnitTest) && flutter build apk --release --target-platform android-x64
+      - run: flutter pub get --enforce-lockfile && flutter build apk --release --target-platform android-x64 && cd android && bash ./gradlew :app:testDebugUnitTest
       - run: bash .github/emu.sh build/app/outputs/flutter-apk/app-release.apk com.whalespend.app
       - if: always()
         uses: actions/upload-artifact@v5
