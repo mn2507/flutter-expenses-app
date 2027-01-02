@@ -348,9 +348,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: PeriodBar(value: _period, onChanged: (p) => setState(() => _period = p)),
+          ContentWidth(
+            maxWidth: double.infinity,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: PeriodBar(value: _period, onChanged: (p) => setState(() => _period = p)),
+            ),
           ),
           Expanded(
             child: SingleChildScrollView(

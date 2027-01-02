@@ -129,6 +129,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           );
 
     final wide = hasTwoPanes(context);
+    final hinge = verticalHingeOf(context);
+    final width = MediaQuery.sizeOf(context).width;
     final side = wide ? 24.0 : 16.0;
     final list = dayCards.isEmpty
         ? SliverToBoxAdapter(child: empty)
@@ -142,15 +144,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           if (wide)
             SliverPadding(
               padding: EdgeInsets.fromLTRB(side, 6, side, 32),
-              sliver: SliverCrossAxisGroup(
-                slivers: [
-                  SliverConstrainedCrossAxis(
-                    maxExtent: math.min(420, MediaQuery.sizeOf(context).width * 0.4),
-                    sliver: SliverList.list(children: [for (final w in summary) Arrive(child: w)]),
-                  ),
-                  const SliverConstrainedCrossAxis(maxExtent: 24, sliver: SliverToBoxAdapter()),
-                  SliverCrossAxisExpanded(flex: 1, sliver: list),
-                ],
+              sliver: SliverLayoutBuilder(
+                builder: (context, constraints) => SliverCrossAxisGroup(
+                  slivers: [
+                    SliverConstrainedCrossAxis(
+                      // The columns part where a foldable held like a book does.
+                      maxExtent: hinge == null
+                          ? math.min(420, width * 0.4)
+                          : hinge.left - (width - side - constraints.crossAxisExtent) - 12,
+                      sliver: SliverList.list(children: [for (final w in summary) Arrive(child: w)]),
+                    ),
+                    SliverConstrainedCrossAxis(maxExtent: 24 + (hinge?.width ?? 0), sliver: const SliverToBoxAdapter()),
+                    SliverCrossAxisExpanded(flex: 1, sliver: list),
+                  ],
+                ),
               ),
             )
           else ...[
@@ -295,6 +302,7 @@ class _HeroState extends ConsumerState<_Hero> {
     final scrubbing = _day != null;
     final date = DateTime(month.start.year, month.start.month, month.start.day + day);
     final label = context.text.titleSmall?.copyWith(color: quiet);
+    final hinge = verticalHingeOf(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -356,8 +364,14 @@ class _HeroState extends ConsumerState<_Hero> {
                       if (previous.last > 0 && !hidden)
                         Container(
                           padding: const EdgeInsets.only(top: 2),
-                          // Leaves room for the whale.
-                          constraints: BoxConstraints(maxWidth: width < 600 ? width * 0.68 : width),
+                          // Leaves room for the whale, and ends before a hinge.
+                          constraints: BoxConstraints(
+                            maxWidth: hinge != null
+                                ? hinge.left - (MediaQuery.sizeOf(context).width - width) - 40
+                                : width < 600
+                                ? width * 0.68
+                                : width,
+                          ),
                           child: Text(
                             diff == 0
                                 ? 'The same as $beforeName'

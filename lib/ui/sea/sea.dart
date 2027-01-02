@@ -521,9 +521,9 @@ class _SkyPainter extends CustomPainter {
         canvas.drawCircle(at, radius, paint);
       }
     }
-    // High up it stands beside the month, where a phone has room for it.
+    // High up it stands beside the month, clear of what is written further right.
     final high = look.sunAt.dy < 0.5;
-    final sun = size.width < 600 && high
+    final sun = size.width < 900 && high
         ? Offset(size.width * 0.62, top + 31)
         : Offset(look.sunAt.dx * size.width, look.sunAt.dy * size.height);
     final radius = high ? 17.0 : 34.0;

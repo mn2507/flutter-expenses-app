@@ -57,6 +57,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   final Set<String> _selected = {};
   String? _detailId;
 
+  /// Keeps the list where it was when a second pane comes or goes.
+  final _list = GlobalKey();
+
   @override
   void dispose() {
     _search.dispose();
@@ -242,6 +245,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           );
 
     final list = Scaffold(
+      key: _list,
       appBar: appBar,
       body: Column(
         children: [
