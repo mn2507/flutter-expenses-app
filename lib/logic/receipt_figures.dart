@@ -28,6 +28,7 @@ final _taxSummary = RegExp(r'(?:gst|tax|sst|vat).{0,12}(?:summary|analysis|code|
 final _paidLine = RegExp(
   r'\b(?:cash|tender(?:ed)?|paid|payment|received|visa|master(?:card)?|amex|debit|credit|card|e-?wallet|tng|qr)\b',
 );
+final _roundLine = RegExp(r'\bround');
 final _changeLine = RegExp(r'\b(?:change)\b');
 
 /// The prices on [line] with where they stand. Where money has decimals, only
@@ -38,15 +39,32 @@ List<(RegExpMatch, int)> _prices(String line, String currency) {
       ? RegExp(r'^-?\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?$|^-?\d{3,7}$|^0$')
       : RegExp('[.,]\\d{$decimals}\$');
   // Small sums without decimals look like any other number.
-  final marked = RegExp(r'(?:[¥₩₫]|Rp\.?)\s?$');
+  final marked = RegExp(decimals == 0 ? r'(?:[¥₩₫]|Rp\.?)\s?$' : r'(?:[€£₹$]|\b(?:RM|Rs)\.?)\s?$');
   return [
     for (final m in _money.allMatches(line))
-      if ((strict.hasMatch(m[0]!) || (decimals == 0 && marked.hasMatch(line.substring(0, m.start)))) &&
+      if ((strict.hasMatch(m[0]!) || marked.hasMatch(line.substring(0, m.start))) &&
           m[0]!.replaceAll(RegExp(r'\D'), '').length <= 10 &&
           // No percentage, and no size such as 1.25L. Tax codes do follow.
           !RegExp(r'^\s?%|^(?!(?:SR|ZR|[SZTEN])(?![a-zA-Z]))[a-zA-Z]').hasMatch(line.substring(m.end)) &&
           !(m.end < line.length && '/:-'.contains(line[m.end]) && RegExp(r'^.\d').hasMatch(line.substring(m.end))))
         if (_number(m[0]!, decimals) case final v?) (m, fromMajor(v, currency)),
+  ];
+}
+
+/// The prices on every line. Written by hand, sums often have no cents, as in
+/// "Teh ais 5" or "25/-", so where no line has any, whole numbers count.
+List<List<(RegExpMatch, int)>> _allPrices(List<String> lines, String currency) {
+  final prices = [for (final l in lines) _prices(l, currency)];
+  if (_shownDecimals(currency) == 0 ||
+      prices.any((p) => p.isNotEmpty && p.last.$1[0]!.contains(RegExp(r'[.,]\d\d$')))) {
+    return prices;
+  }
+  final whole = RegExp(r'(?<![\d.,/:-])(?:[1-9]\d{0,3}|[1-9]\d{0,2}(?:,\d{3})+)(?=\s*(?:/[-=]|[.=]?-+|=)?\s*$)');
+  return [
+    for (final (i, l) in lines.indexed)
+      prices[i].isNotEmpty
+          ? prices[i]
+          : [for (final m in whole.allMatches(l)) (m, fromMajor(double.parse(m[0]!.replaceAll(',', '')), currency))],
   ];
 }
 
@@ -59,7 +77,7 @@ List<(RegExpMatch, int)> _prices(String line, String currency) {
   required int? subtotal,
   required List<int> parts,
 }) {
-  final prices = [for (final l in lines) _prices(l, currency)];
+  final prices = _allPrices(lines, currency);
   bool bare(int i) => !RegExp(r'[a-zA-Z]{3,}').hasMatch(lines[i]);
 
   /// The figure belonging to the label on line [i]: beside it, else below it.
@@ -77,7 +95,7 @@ List<(RegExpMatch, int)> _prices(String line, String currency) {
   for (var i = 0; i < lines.length; i++) {
     final v = figure(i);
     if (v == null) continue;
-    if (lower[i].contains('round') &&
+    if (lower[i].contains(_roundLine) &&
         v.abs() < fromMajor(_shownDecimals(currency) == 0 ? 1000 : 1, currency) &&
         !lower[i].contains('total')) {
       rounding.addAll([v.abs(), -v.abs()]);
@@ -120,7 +138,7 @@ List<(RegExpMatch, int)> _prices(String line, String currency) {
       if (e.key.hasMatch(lower[i])) label += e.value;
     }
     // "Rounding 45.35" is what the total was rounded to.
-    if (label == 0 && lower[i].contains('round') && (figure(i) ?? 0) >= fromMajor(1, currency)) label = 4;
+    if (label == 0 && lower[i].contains(_roundLine) && (figure(i) ?? 0) >= fromMajor(1, currency)) label = 4;
     if (label <= 0) continue;
     // Totals come after what they add up.
     label += i / lines.length;
@@ -143,6 +161,28 @@ List<(RegExpMatch, int)> _prices(String line, String currency) {
   }
   for (final MapEntry(key: v, value: count) in sums.entries) {
     if (count > 0 && printed.containsKey(v)) offer(v, 0.5, 0);
+  }
+
+  // Under a list without a word beside it, as on a handwritten bill.
+  if (scores.isEmpty) {
+    final priced = [
+      for (final (i, p) in prices.indexed)
+        if (p.isNotEmpty) i,
+    ];
+    final last = priced.lastOrNull;
+    if (last != null && priced.length > 2 && prices[last].length == 1 && bare(last)) {
+      final v = prices[last].single.$2;
+      var sum = 0;
+      for (final i in priced.reversed.skip(1)) {
+        sum += prices[i].last.$2;
+        if (sum == v) sums[v] = 1;
+      }
+      // One of the others may have been misread.
+      if (sums[v] == 1 || priced.every((i) => i == last || prices[i].last.$2 < v)) {
+        offer(v, 3, last);
+        offer(itemsTotal, 1, 0);
+      }
+    }
   }
 
   bool proven(int v) =>
@@ -178,7 +218,7 @@ final _columnHead = RegExp(
 /// Lines that end in a number but are not something that was bought. The words
 /// that could also be part of a product only count before the columns' heads.
 final _neverItem = RegExp(
-  r'total|round|\b(?:tot|customer|cash|change|visa|mastercard|amex|tender\w*|payment|balance|invoice|receipt|tel|fax|www|http\w*'
+  r'total|\bround|\b(?:tot|customer|cash|change|visa|mastercard|amex|tender\w*|payment|balance|invoice|receipt|tel|fax|www|http\w*'
   r'|gst|sst|vat|tax|tip|gratuity|member|points|cashier|pax|(?:service|serv|svc)\.? (?:charge|chg))\b|@[a-z]+\.',
 );
 final _maybeItem = RegExp(
@@ -190,7 +230,7 @@ final _letters = RegExp(r'[a-zA-Z\u00C0-\uFFFF]');
 
 List<LineItem> _items(List<String> lines, String currency, bool monthFirst, DateTime? now) {
   final lower = [for (final l in lines) _inEnglish(l)];
-  final prices = [for (final l in lines) _prices(l, currency)];
+  final prices = _allPrices(lines, currency);
   // The first line with a sum ends the list.
   var end = lines.length;
   for (var i = 0; i < lines.length; i++) {

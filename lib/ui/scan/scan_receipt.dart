@@ -266,7 +266,7 @@ class _ScanReceiptPageState extends ConsumerState<ScanReceiptPage> {
         _progress = files.length == 1 ? 'Reading the picture…' : 'Reading ${i + 1} of ${files.length}…';
       });
       try {
-        text = await recognizeReceiptText(file.path);
+        text = await recognizeReceiptText(bytes);
       } catch (e, stack) {
         problemReports.report(e, stack, 'scan.read');
       }

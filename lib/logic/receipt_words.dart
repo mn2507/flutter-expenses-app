@@ -34,7 +34,32 @@ const _wordsInside = <String, String>{
   '품명': 'item', '주문': 'order', '봉사료': 'service charge', '날짜': 'date', '일시': 'date', '사업자': 'reg', '포인트': 'points',
   '감사합니다': 'thank', '테이블': 'table', '계산원': 'cashier',
   // Thai.
-  'ยอดรวม': 'total', 'รวม': 'total', 'เงินสด': 'cash', 'เงินทอน': 'change', 'ภาษี': 'tax', 'ส่วนลด': 'discount', //
+  'ยอดสุทธิ': 'grand total',
+  'รวมทั้งสิ้น': 'grand total',
+  'รวมเงิน': 'total',
+  'ยอดรวม': 'total',
+  'รวม': 'total',
+  'เงินสด': 'cash',
+  'เงินทอน': 'change',
+  'ภาษี': 'tax',
+  'ส่วนลด': 'discount', //
+  'วันที่': 'date', 'จำนวน': 'qty', 'ราคา': 'price', 'ใบเสร็จ': 'receipt', 'โทร': 'tel', 'ขอบคุณ': 'thank',
+  // Arabic.
+  'المجموع الفرعي': 'subtotal', 'الإجمالي': 'total', 'الاجمالي': 'total', 'إجمالي': 'total', 'اجمالي': 'total',
+  'المجموع': 'total',
+  'مجموع': 'total',
+  'ضريبة': 'tax',
+  'الضريبة': 'tax',
+  'نقدا': 'cash',
+  'نقدي': 'cash',
+  'الباقي': 'change',
+  'خصم': 'discount',
+  'التاريخ': 'date',
+  'تاريخ': 'date',
+  'الكمية': 'qty',
+  'السعر': 'price',
+  'فاتورة': 'invoice',
+  'شكرا': 'thank',
 };
 
 /// Languages that do, so that only whole words count.
@@ -117,6 +142,7 @@ String? _currencyOfLanguage(String text) {
   if (RegExp(r'\d\s?元|人民币|微信支付|支付宝').hasMatch(text)) return 'CNY';
   if (RegExp(r'\d\s?[đ₫]').hasMatch(text)) return 'VND';
   if (RegExp(r'[\u0900-\u097F]{2}').hasMatch(text)) return 'INR';
+  if (RegExp(r'[\u0E00-\u0E7F]{2}').hasMatch(text)) return 'THB';
   // Malaysia has the same words, with sen.
   if (_thousandsOnly(text) &&
       RegExp(

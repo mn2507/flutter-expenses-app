@@ -84,10 +84,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
-    // Receipts in other scripts. All share one engine, so each adds only about half a megabyte.
-    for (script in listOf("chinese", "devanagari", "japanese", "korean")) {
-        implementation("com.google.mlkit:text-recognition-$script:16.0.1")
-    }
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18")
 }
