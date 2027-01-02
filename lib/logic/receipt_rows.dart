@@ -24,15 +24,6 @@ class OcrPiece {
   final String text;
   final List<math.Point<double>> corners;
   final double confidence;
-
-  math.Point<double> get center => corners.reduce((a, b) => a + b) * (1 / corners.length);
-
-  /// Whether [p] is inside the box around it.
-  bool covers(math.Point<double> p) =>
-      p.x >= corners.map((c) => c.x).reduce(math.min) &&
-      p.x <= corners.map((c) => c.x).reduce(math.max) &&
-      p.y >= corners.map((c) => c.y).reduce(math.min) &&
-      p.y <= corners.map((c) => c.y).reduce(math.max);
 }
 
 /// Turns what was read on a photo taken at an angle, or even sideways, so that
@@ -67,53 +58,6 @@ List<OcrLine> straighten(List<OcrPiece> pieces) {
           slope: width.abs() < height.abs() * 2 ? 0 : (fall / width).clamp(-0.2, 0.2),
         );
       }(),
-  ];
-}
-
-/// Scripts that a reader for Latin letters can't read.
-enum OcrScript {
-  chinese(r'[\u4E00-\u9FFF\u3400-\u4DBF]'),
-  japanese(r'[\u3040-\u30FF]'),
-  korean(r'[\uAC00-\uD7AF]'),
-  devanagari(r'[\u0900-\u097F]'),
-  tamil(r'[\u0B80-\u0BFF]');
-
-  const OcrScript(this.letters);
-
-  final String letters;
-}
-
-/// Puts together what the readers for several scripts saw on the same photo.
-/// Every reader knows Latin letters, and sees something in all others, so the
-/// text in another script only counts where its own reader found enough of it.
-List<OcrPiece> mergeScripts(List<OcrPiece> latin, Map<OcrScript, List<OcrPiece>> others) {
-  OcrScript? script;
-  var most = 0;
-  for (final e in others.entries) {
-    final own = RegExp(e.key.letters);
-    final pieces = [
-      for (final p in e.value)
-        if (p.confidence >= 0.4 && own.hasMatch(p.text)) p,
-    ];
-    var count = 0;
-    for (final p in pieces) {
-      count += own.allMatches(p.text).length;
-      // Japanese is written with Chinese characters as well, but never only.
-      if (e.key == OcrScript.japanese) count += RegExp(OcrScript.chinese.letters).allMatches(p.text).length * 2;
-    }
-    if (pieces.length < 2 || count < 5 || count <= most) continue;
-    (script, most) = (e.key, count);
-  }
-  if (script == null) return latin;
-  final own = RegExp(script == OcrScript.japanese ? '${script.letters}|${OcrScript.chinese.letters}' : script.letters);
-  final read = [
-    for (final p in others[script]!)
-      if (own.hasMatch(p.text)) p,
-  ];
-  return [
-    ...read,
-    for (final p in latin)
-      if (!read.any((r) => r.covers(p.center) || p.covers(r.center))) p,
   ];
 }
 
