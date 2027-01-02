@@ -443,6 +443,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
       if (_category?.kind != _kind) _category = null;
       _category = found.category ?? _category;
       _pendingPhoto = found.image;
+      if (found.note.isNotEmpty) _note.text = found.note;
     });
     if (result.choice == ScanChoice.save) await _save();
   }
@@ -616,7 +617,7 @@ class _TxnFormState extends ConsumerState<TxnForm> {
   // UI
   // -------------------------------------------------------------------------
 
-  static const _amountHeight = 92.0;
+  static const _amountHeight = 124.0;
   static const _optionsHeight = 40.0;
   static const _guideHeight = 44.0;
   static const _noteHeight = 62.0;
@@ -966,9 +967,38 @@ class _TxnFormState extends ConsumerState<TxnForm> {
               '= ${formatMoney(_amount, _currency)}',
               style: context.text.titleMedium?.copyWith(color: context.scheme.onSurfaceVariant),
             ),
+          _noteButton(),
         ],
       ),
     );
+  }
+
+  /// The note, right below the amount. Nothing waits for it.
+  Widget _noteButton() => TextButton.icon(
+    onPressed: _editNote,
+    style: TextButton.styleFrom(
+      foregroundColor: context.scheme.onSurfaceVariant,
+      minimumSize: const Size(48, 32),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    icon: const Icon(Icons.notes_rounded, size: 18),
+    label: Text(
+      _note.text.trim().isEmpty ? 'Add a note' : _note.text.trim(),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
+
+  Future<void> _editNote() async {
+    final note = await promptText(
+      context,
+      title: 'Note',
+      initial: _note.text,
+      hint: 'Such as lunch with Mei',
+      confirmLabel: 'Done',
+    );
+    if (note != null && mounted) setState(() => _note.text = note);
   }
 
   /// What most entries never change, each saying what it is set to: the

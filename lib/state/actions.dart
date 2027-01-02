@@ -303,11 +303,7 @@ class AppActions {
     final shop = knownShop(ref.read(transactionsProvider), t.payee, t.type);
     final id =
         ref.read(categoryMapProvider)[shop?.categoryId]?.id ??
-        categoryNamed(
-          ref.read(categoriesProvider),
-          paymentHint(t.payee, t.type == TxType.income),
-          t.type == TxType.income ? CategoryKind.income : CategoryKind.expense,
-        )?.id;
+        builtInCategory(ref.read(categoriesProvider), paymentHint(t.payee, t.type == TxType.income))?.id;
     return id == null ? t : t.copyWith(categoryId: id, payee: shop?.payee);
   }
 

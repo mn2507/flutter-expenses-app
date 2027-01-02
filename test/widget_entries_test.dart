@@ -150,7 +150,7 @@ void main() {
 
     final byId = {for (final t in txns()) t.id: t};
     expect((byId['2']!.categoryId, byId['2']!.payee), ('cat_food_coffee', 'Corner Cafe'));
-    expect(app.read(categoryMapProvider)[byId['3']!.categoryId]?.name, 'Transport');
+    expect(app.read(categoryMapProvider)[byId['3']!.categoryId]?.name, 'Fuel');
     expect((byId['4']!.categoryId, byId['4']!.accountId), (null, 'card'));
   });
 

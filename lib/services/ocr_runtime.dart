@@ -1,9 +1,6 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
-
-bool get mayHaveDocumentCamera => Platform.isAndroid;
 
 /// One of the models in assets/ocr.
 class TextModel {

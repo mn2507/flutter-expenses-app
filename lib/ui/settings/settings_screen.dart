@@ -34,7 +34,7 @@ import 'rates_screen.dart';
 import 'widgets_screen.dart';
 
 /// The same as in pubspec.yaml, which a test checks.
-const appVersion = '1.13.0';
+const appVersion = '1.14.0';
 
 /// Settings: the few that people look for first. The rest are one tap away,
 /// on the same screen opened with [more].
@@ -396,7 +396,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         SwitchListTile(
           secondary: const Icon(Icons.bolt_rounded),
           title: const Text('Save when I pick a category'),
-          subtitle: const Text('Type the amount, tap a category, done. Turn off to always press Save.'),
+          subtitle: const Text(
+            'Type the amount, tap a category, done. Clearly read receipts save by themselves too. '
+            'Turn off to always press Save.',
+          ),
           value: s.quickSave,
           onChanged: (v) => _change((x) => x.copyWith(quickSave: v)),
         ),

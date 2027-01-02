@@ -57,6 +57,11 @@ class TxnDetail extends ConsumerWidget {
       if (context.mounted && Navigator.of(context).canPop()) Navigator.pop(context);
     }
 
+    Future<void> editNote() async {
+      final note = await promptText(context, title: 'Note', initial: txn.note, hint: 'Such as lunch with Mei');
+      if (note != null && note != txn.note) await ref.read(actionsProvider).saveTxn(txn.copyWith(note: note));
+    }
+
     Widget row(IconData icon, String label, String value, {Widget? trailing}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
@@ -168,7 +173,18 @@ class TxnDetail extends ConsumerWidget {
                       txn.type == TxType.income ? 'From' : 'Paid to',
                       txn.payee,
                     ),
-                  if (txn.note.isNotEmpty) row(Icons.notes_rounded, 'Note', txn.note),
+                  // A shared bill has its own.
+                  if (isMirror && txn.note.isNotEmpty) row(Icons.notes_rounded, 'Note', txn.note),
+                  if (!isMirror)
+                    InkWell(
+                      onTap: editNote,
+                      child: row(
+                        Icons.notes_rounded,
+                        'Note',
+                        txn.note.isEmpty ? 'Add a note' : txn.note,
+                        trailing: Icon(Icons.edit_rounded, size: 18, color: muted),
+                      ),
+                    ),
                 ],
               ),
             ),

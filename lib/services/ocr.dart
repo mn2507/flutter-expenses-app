@@ -1,20 +1,61 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 
 import '../logic/receipt_parser.dart';
 import '../logic/text_finder.dart';
 import 'ocr_runtime.dart' if (dart.library.js_interop) 'ocr_runtime_web.dart';
+
+/// The models every receipt needs, one that finds text and one that reads it.
+Future<(TextModel, _Reader)>? _models;
+Future<void> _reading = Future.value();
+
+Future<(TextModel, _Reader)> _openModels() async => (await TextModel.open('find'), await _Reader.open('main'));
+
+/// Gets the models ready while the user is still aiming the camera, so that
+/// reading starts as soon as the picture is taken. Call [endReading] after.
+void prepareReading() {
+  final opening = _models ??= _openModels();
+  // Reading tries again, and says what went wrong.
+  opening.then<void>(
+    (_) {},
+    onError: (_) {
+      if (identical(_models, opening)) _models = null;
+    },
+  );
+}
+
+/// Frees the memory that the models take.
+Future<void> endReading() async {
+  final open = _models;
+  _models = null;
+  if (open == null) return;
+  // One may still be in the middle of a picture.
+  await _reading;
+  try {
+    final (find, main) = await open;
+    await find.close();
+    await main.close();
+  } catch (_) {
+    // They never opened.
+  }
+}
 
 /// Reads the text on a receipt photo, printed or handwritten and in whichever
 /// language, entirely on the device, and returns it row by row so each price
 /// sits next to its item.
 ///
 /// The models are in assets/ocr, which says where they come from.
-Future<String> recognizeReceiptText(Uint8List photo) async {
+Future<String> recognizeReceiptText(Uint8List photo) {
+  final text = _recognize(photo);
+  _reading = text.then<void>((_) {}, onError: (_) {});
+  return text;
+}
+
+Future<String> _recognize(Uint8List photo) async {
+  prepareReading();
+  final models = _models!;
   final image = (await (await ui.instantiateImageCodec(photo)).getNextFrame()).image;
   final Pixels small, large;
   try {
@@ -23,14 +64,9 @@ Future<String> recognizeReceiptText(Uint8List photo) async {
   } finally {
     image.dispose();
   }
-  final boxes = await _findText(small, large);
-  final main = await _Reader.open('main');
-  final List<_Line> lines;
-  try {
-    lines = await _readLines(main, large, boxes);
-  } finally {
-    await main.close();
-  }
+  final (find, main) = await models;
+  final boxes = await _findText(find, small, large);
+  final lines = await _readLines(main, large, boxes);
   await _readOtherScript(large, lines);
   return rowsFromLines(
     straighten([
@@ -70,20 +106,15 @@ Future<Pixels> _pixels(ui.Image image, int longest, {int multipleOf = 1}) async 
   return Pixels(bytes!.buffer.asUint8List(), width, height);
 }
 
-Future<List<List<Corner>>> _findText(Pixels small, Pixels large) async {
-  final model = await TextModel.open('find');
-  try {
-    final out = await model.run(pictureInput(small), [1, 3, small.height, small.width]);
-    return findText(
-      out.single.cast<double>(),
-      small.width,
-      small.height,
-      large.width / small.width,
-      large.height / small.height,
-    );
-  } finally {
-    await model.close();
-  }
+Future<List<List<Corner>>> _findText(TextModel model, Pixels small, Pixels large) async {
+  final out = await model.run(pictureInput(small), [1, 3, small.height, small.width]);
+  return findText(
+    out.single.cast<double>(),
+    small.width,
+    small.height,
+    large.width / small.width,
+    large.height / small.height,
+  );
 }
 
 /// A model that reads lines, with the letters it knows.
@@ -117,15 +148,22 @@ Future<List<_Line>> _readLines(_Reader reader, Pixels picture, List<List<Corner>
   List<Corner> turned(List<Corner> c) => [c[2], c[3], c[0], c[1]];
   // On a photo taken upside down, the long lines make sense the other way.
   final longest = [...boxes]..sort((a, b) => length(b).compareTo(length(a)));
+  final read = <List<Corner>, (String, double)>{};
   var ahead = 0.0, back = 0.0;
   for (final box in longest.take(4)) {
-    ahead += (await reader.read(picture, box)).$2;
-    back += (await reader.read(picture, turned(box))).$2;
+    ahead += (read[box] = await reader.read(picture, box)).$2;
   }
+  // Nothing can be 0.4 surer than this, so don't spend time on it.
+  if (ahead < 3.6) {
+    for (final box in longest.take(4)) {
+      back += (await reader.read(picture, turned(box))).$2;
+    }
+  }
+  final upsideDown = back > ahead + 0.4;
   final lines = <_Line>[];
   for (final box in boxes) {
-    final corners = back > ahead + 0.4 ? turned(box) : box;
-    final (text, sure) = await reader.read(picture, corners);
+    final corners = upsideDown ? turned(box) : box;
+    final (text, sure) = (upsideDown ? null : read[box]) ?? await reader.read(picture, corners);
     lines.add(_Line(corners, text, sure));
   }
   return lines;
@@ -183,23 +221,5 @@ Future<void> _readOtherScript(Pixels picture, List<_Line> lines) async {
     }
   } finally {
     await best?.close();
-  }
-}
-
-/// Opens the phone's document camera, which finds the edges of a receipt, cuts
-/// it out, straightens it and removes shadows. Returns the pictures taken, none
-/// when the user left it, or null where there is no such camera.
-Future<List<String>?> scanPages() async {
-  if (!mayHaveDocumentCamera) return null;
-  final scanner = DocumentScanner(options: DocumentScannerOptions(pageLimit: 10));
-  try {
-    return (await scanner.scanDocument()).images ?? const [];
-  } on Exception catch (e) {
-    if ('$e'.contains('cancelled')) return const [];
-    // It comes with Google Play services, which some phones don't have.
-    debugPrint('No document camera: $e');
-    return null;
-  } finally {
-    await scanner.close();
   }
 }

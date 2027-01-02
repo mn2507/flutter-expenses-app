@@ -1,8 +1,6 @@
 import 'dart:js_interop';
 import 'dart:typed_data';
 
-const mayHaveDocumentCamera = false;
-
 // These are in `web/page.js`.
 @JS('openTextModel')
 external JSPromise<JSObject> _open(String name);

@@ -36,7 +36,7 @@ Thank you!
     expect(r.items.map((i) => i.name), ['Margherita Pizza', 'Caesar Salad', 'Sparkling Water']);
     expect(r.items.map((i) => i.amount), [2800, 950, 600]);
     expect(r.items.first.quantity, 2);
-    expect(r.categoryHint, 'Food & Drink');
+    expect(r.categoryHint, 'cat_food_restaurants');
   });
 
   test('reads a Malaysian grocery receipt with day-first dates', () {
@@ -67,7 +67,66 @@ CHANGE                    21.45
     expect(r.date, DateTime(2026, 12, 25, 14, 3));
     expect(r.items.length, 4);
     expect(r.items.last.name, 'Banana');
-    expect(r.categoryHint, 'Groceries');
+    expect(r.categoryHint, 'cat_groceries');
+  });
+
+  group('works out what was bought', () {
+    (String?, bool) category(String text) {
+      final r = parseReceipt(text, defaultCurrency: 'MYR', now: now);
+      return (r.categoryHint, r.categoryClear);
+    }
+
+    test('petrol, even from a station with a shop', () {
+      expect(category('PETRONAS\nKEDAI MESRA MART\nPump 4\nPRIMAX 95\n29.27 LITRE x 2.05\nTotal RM 60.00'), (
+        'cat_transport_fuel',
+        true,
+      ));
+      expect(category('SHELL SELECT\nV-POWER 97\nPUMP NO: 3\n20.100 L   3.35\nTOTAL   67.34'), (
+        'cat_transport_fuel',
+        true,
+      ));
+      // The name of the station did not come out.
+      expect(category('ABC ENTERPRISE\nRON95\nPump 2\n12.20 litre\nTotal 25.00'), ('cat_transport_fuel', true));
+    });
+
+    test('words inside other words do not count', () {
+      // "Steak" is not tea, "Smart" is not a mart.
+      expect(category('SMART SOLUTIONS\nService   10.00\nTotal 10.00').$1, isNull);
+    });
+
+    test('nothing to go by', () => expect(category('ALPHA BETA\nThing 5.00\nTotal 5.00'), (null, false)));
+  });
+
+  group('dates that came out badly', () {
+    DateTime? date(String line) =>
+        parseReceipt('SHOP\n$line\nTotal 5.00', defaultCurrency: 'MYR', monthFirst: false, now: now).date;
+
+    test('without the lines between', () {
+      expect(date('ID:22092026 10:52'), DateTime(2026, 9, 22, 10, 52));
+      expect(date('Date 2209-2026'), DateTime(2026, 9, 22));
+      expect(date('22-04   26 18:37'), DateTime(2026, 4, 22, 18, 37));
+    });
+
+    test('with letters for digits', () {
+      expect(date('Date: O3/1O/2O26'), DateTime(2026, 10, 3));
+      expect(date('Date: 1l/0S/2026'), DateTime(2026, 5, 11));
+    });
+
+    test('the day and month swapped, when it would be in the future', () {
+      final r = parseReceipt(
+        'SHOP\n02/12/2026 08:14',
+        defaultCurrency: 'USD',
+        monthFirst: false,
+        now: DateTime(2026, 3),
+      );
+      expect(r.date, DateTime(2026, 2, 12, 8, 14));
+    });
+
+    test('other numbers stay numbers', () {
+      expect(date('Tel 03 12 2026'), isNull);
+      expect(date('GST ID: 000120122026'), isNull);
+      expect(date('Receipt 10:52'), isNull);
+    });
   });
 
   test('handles European decimals and the euro', () {
@@ -96,7 +155,7 @@ Grand Total
     final r = parseReceipt(text, defaultCurrency: 'USD', now: now);
     expect(r.total, 1200);
     expect(r.date, DateTime(2026, 12, 1));
-    expect(r.categoryHint, 'Health');
+    expect(r.categoryHint, 'cat_health_pharmacy');
   });
 
   test('zero-decimal currencies', () {

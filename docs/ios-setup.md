@@ -9,8 +9,6 @@ Already in the project:
 - Minimum iOS version 16.0.
 - Camera, photo library and Face ID permission texts in `ios/Runner/Info.plist`.
 - The `expensetracker://` link scheme that widgets use to open the app.
-- The linker flags `-ObjC -all_load` that the plugin of Android's document camera needs, in `ios/Flutter/Debug.xcconfig` and
-  `ios/Flutter/Release.xcconfig`.
 
 ## 1. Signing and bundle id
 

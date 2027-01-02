@@ -36,10 +36,14 @@ phase.
 - Tap a category before typing and it offers the amounts usual there, such as last month's salary. One tap saves it.
 - Receipts and screenshots: take a photo or choose pictures, and what was paid is read on the device or in the
   browser. A payment screen becomes an expense or an income, a bank or e-wallet history becomes a list to tick and
-  add together, and a receipt keeps its items. What is already there is left out. Receipt text can be pasted too.
+  add together, and a receipt keeps its items. What is already there is left out. What was
+  bought picks the category: petrol goes under Fuel, also when the station calls itself a mart.
   Printed or handwritten receipts are recognized without choosing a language: Malay, Indonesian, English and others in
-  Latin letters, Chinese, Japanese, Korean, Hindi, Thai, Tamil and Arabic. Scan is beside Add, and on phones it opens
-  the camera at once: on Android the document camera, which cuts the receipt out and straightens it.
+  Latin letters, Chinese, Japanese, Korean, Hindi, Thai, Tamil and Arabic. 
+- Scan is beside Add and opens the scanner at once: one button takes the picture, "Pictures" adds from what is there
+  already, "Paste text" takes an order confirmation from an email. A receipt that leaves nothing in doubt is saved
+  right away, with room for a note, Undo and Edit. Anything unclear is shown first.
+- A note can be added to any entry: under the amount while adding, after a scan, and on a saved entry.
 - On Android, share a screenshot to Whalespend from any app. Several at once work too.
 - Shops and items that come up often are recognised, put in their usual category and offered when it is held.
 - Home screen and lock screen widgets and app icon shortcuts for expense, income, scan and split. The larger
