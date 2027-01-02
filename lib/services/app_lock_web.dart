@@ -61,7 +61,12 @@ abstract final class AppLock {
     }
   }
 
+  /// A browser can't.
+  static const blocksScreenshots = false;
+
   static Future<void> setPrivate(bool on) async {}
+
+  static Future<void> hideInRecents(bool on) async {}
 
   /// Starts the app again with the lock on or off, once that is saved.
   static Future<void> apply() async {

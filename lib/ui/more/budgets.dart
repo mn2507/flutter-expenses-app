@@ -16,6 +16,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/period_bar.dart';
 import '../widgets/pickers.dart';
+import '../widgets/private.dart';
 
 /// Where every active budget stands right now.
 final budgetStatusesProvider = Provider<List<BudgetStatus>>((ref) {
@@ -233,7 +234,7 @@ class BudgetsScreen extends ConsumerWidget {
                 ],
               ),
             ),
-    );
+    ).private(PrivateScreen.wallet);
   }
 }
 
@@ -475,6 +476,6 @@ class _BudgetFormState extends ConsumerState<BudgetForm> {
           ],
         ),
       ),
-    );
+    ).private(PrivateScreen.wallet);
   }
 }

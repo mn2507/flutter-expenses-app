@@ -338,18 +338,27 @@ List<String> bucketLabels(List<Bucket> buckets, Grain grain) => [
 
 /// Income and spending side by side for each bucket.
 class CashFlowBars extends ConsumerWidget {
-  const CashFlowBars({super.key, required this.buckets, required this.grain, required this.currency});
+  const CashFlowBars({
+    super.key,
+    required this.buckets,
+    required this.grain,
+    required this.currency,
+    this.withIncome = true,
+  });
 
   final List<Bucket> buckets;
   final Grain grain;
   final String currency;
+
+  /// Otherwise only spending shows.
+  final bool withIncome;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hidden = ref.watch(settingsProvider.select((s) => s.hideAmounts));
     var top = 0.0;
     for (final b in buckets) {
-      top = math.max(top, math.max(b.income, b.expense).toDouble());
+      top = math.max(top, math.max(withIncome ? b.income : 0, b.expense).toDouble());
     }
     final step = _niceStep(top);
     final labels = bucketLabels(buckets, grain);
@@ -377,7 +386,7 @@ class CashFlowBars extends ConsumerWidget {
                   fitInsideHorizontally: true,
                   fitInsideVertically: true,
                   getTooltipItem: (group, _, rod, rodIndex) => BarTooltipItem(
-                    '${labels[group.x]}\n${rodIndex == 0 ? 'In' : 'Out'} ${formatMoney(rod.toY.round(), currency)}',
+                    '${labels[group.x]}\n${withIncome && rodIndex == 0 ? 'In' : 'Out'} ${formatMoney(rod.toY.round(), currency)}',
                     TextStyle(color: context.scheme.onInverseSurface, fontWeight: FontWeight.w600, fontSize: 12),
                   ),
                 ),
@@ -387,7 +396,10 @@ class CashFlowBars extends ConsumerWidget {
                   BarChartGroupData(
                     x: i,
                     barsSpace: 2,
-                    barRods: [rod(b.income, context.colors.income), rod(b.expense, context.colors.expense)],
+                    barRods: [
+                      if (withIncome) rod(b.income, context.colors.income),
+                      rod(b.expense, context.colors.expense),
+                    ],
                   ),
               ],
             ),

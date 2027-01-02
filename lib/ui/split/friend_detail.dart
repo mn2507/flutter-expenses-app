@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/money.dart';
+import '../../data/models.dart';
 import '../../logic/split.dart';
 import '../../state/providers.dart';
 import '../theme.dart';
 import '../transactions/txn_form.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
+import '../widgets/private.dart';
 import 'expense_detail.dart';
 import 'person_form.dart';
 import 'settle_up.dart';
@@ -170,7 +172,7 @@ class FriendDetail extends ConsumerWidget {
           ],
         ),
       ),
-    );
+    ).private(PrivateScreen.friends);
   }
 }
 

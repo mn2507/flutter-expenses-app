@@ -76,6 +76,8 @@ class QuickPadActivity : Activity() {
 
     /** Draws the same pad the widget shows, with taps answered right here instead of by a broadcast. */
     private fun draw() {
+        val secure = WindowManager.LayoutParams.FLAG_SECURE
+        window.setFlags(if (pad.isPrivate) secure else 0, secure)
         val views = pad.views(click = { null }, open = { null }, discreet = locked)
         val height = (minOf(resources.configuration.screenHeightDp - 40, 430) * resources.displayMetrics.density).toInt()
         val old = frame.getChildAt(0)

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/catalog.dart';
 import '../../core/dates.dart';
 import '../../core/money.dart';
+import '../../data/models.dart';
 import '../../logic/split.dart';
 import '../../state/actions.dart';
 import '../../state/providers.dart';
@@ -12,6 +13,7 @@ import '../theme.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/pickers.dart';
+import '../widgets/private.dart';
 import 'split_widgets.dart';
 
 /// A payment that would settle a debt, in the group it belongs to.
@@ -273,6 +275,6 @@ class _PaymentFormState extends ConsumerState<_PaymentForm> {
           ],
         ),
       ),
-    );
+    ).private(PrivateScreen.friends);
   }
 }

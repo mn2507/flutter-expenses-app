@@ -13,6 +13,7 @@ import '../transactions/txn_form.dart';
 import '../transactions/txn_tile.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
+import '../widgets/private.dart';
 import '../widgets/swipe.dart';
 
 /// A month at a glance: what was spent and earned each day, and what
@@ -183,7 +184,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 leading: IconBadge(icon: Icons.autorenew_rounded, color: context.scheme.tertiary, size: 40),
                 title: Text(r.template.title('Repeating')),
                 subtitle: Text('Repeats ${r.frequency.describe(r.interval).toLowerCase()}'),
-                trailing: MoneyText(r.template.amount, r.template.currency, style: context.text.labelLarge),
+                trailing: MoneyText(
+                  r.template.amount,
+                  r.template.currency,
+                  income: r.template.type == TxType.income,
+                  style: context.text.labelLarge,
+                ),
               ),
             if (dayTxns.isEmpty && dayRules.isEmpty)
               Padding(
@@ -225,7 +231,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 ],
               ),
       ),
-    );
+    ).private(PrivateScreen.insights);
   }
 }
 
